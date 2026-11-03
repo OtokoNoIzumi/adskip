@@ -31,47 +31,67 @@ function getCurrentAdRanges() {
     return [];
   }
   return currentAdTimestamps.map((item) => ({
-    start: Number(item.start_time ?? item.start ?? 0),
-    end: Number(item.end_time ?? item.end ?? 0),
+    start: Number(item.start_time),
+    end: Number(item.end_time),
   }));
+}
+
+function parseDatasetList(text) {
+  if (!text) return [];
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    return [];
+  }
 }
 
 function getTimelineInsightData() {
   const button = document.getElementById("adskip-button");
   if (!button) {
-    return { mainpoint: "", keyPoints: [] };
+    return {
+      timeline: [],
+      timeline_gaps: [],
+      visual_anchors: [],
+      value_score: null,
+      recommendation_reason: "",
+      main_point: "",
+    };
   }
 
-  const mainpoint = String(button.dataset.mainpoint || "").trim();
-  let keyPoints = [];
-  if (button.dataset.keyPoints) {
-    try {
-      keyPoints = JSON.parse(button.dataset.keyPoints);
-    } catch (e) {
-      keyPoints = [];
-    }
-  }
-  keyPoints = (Array.isArray(keyPoints) ? keyPoints : [])
-    .map((item) => ({
-      start_time: Number(item?.start_time ?? 0),
-      point: String(item?.point ?? "").trim(),
-    }))
-    .filter(
-      (item) =>
-        !Number.isNaN(item.start_time) && item.start_time >= 0 && item.point,
-    )
-    .slice(0, 3)
-    .sort((a, b) => a.start_time - b.start_time);
+  const mainPoint = String(button.dataset.mainPoint || "").trim();
+  const recommendationReason = String(
+    button.dataset.recommendationReason || "",
+  ).trim();
+  const valueScore = button.dataset.valueScore
+    ? Number(button.dataset.valueScore)
+    : null;
 
-  return { mainpoint, keyPoints };
+  return {
+    timeline: parseDatasetList(button.dataset.timeline),
+    timeline_gaps: parseDatasetList(button.dataset.timelineGaps),
+    visual_anchors: parseDatasetList(button.dataset.visualAnchors),
+    value_score: valueScore,
+    recommendation_reason: recommendationReason,
+    main_point: mainPoint,
+  };
 }
 
 function buildInsightHash(insightData) {
-  const mainpoint = insightData?.mainpoint || "";
-  const keyPointsHash = (insightData?.keyPoints || [])
-    .map((item) => `${item.start_time}:${item.point}`)
+  const mainPoint = insightData?.main_point || "";
+  const recommendationReason = insightData?.recommendation_reason || "";
+  const valueScore = insightData?.value_score ?? "";
+  const timelineHash = (insightData?.timeline || [])
+    .map((item) => {
+      const grouped = Array.isArray(item.items) && item.items.length >= 2;
+      const label = grouped ? item.summary || "" : item.text || "";
+      return `${item.start_time}-${item.end_time}:${label}:${grouped ? item.items.length : 0}`;
+    })
     .join("|");
-  return `${mainpoint}__${keyPointsHash}`;
+  const rangeHash = (ranges) =>
+    (ranges || [])
+      .map((item) => `${item.start_time}-${item.end_time}`)
+      .join("|");
+  return `${mainPoint}__${recommendationReason}__${valueScore}__${timelineHash}__${rangeHash(insightData?.timeline_gaps)}__${rangeHash(insightData?.visual_anchors)}`;
 }
 
 function jumpToPlayerTime(targetTime) {
@@ -83,33 +103,237 @@ function jumpToPlayerTime(targetTime) {
   }
 }
 
+let hoverTip = null;
+
+function ensureHoverTip() {
+  if (hoverTip) return hoverTip;
+  hoverTip = document.createElement("div");
+  hoverTip.className = "adskip-hover-tip";
+  document.body.appendChild(hoverTip);
+  document.addEventListener("scroll", hideHoverTip, true);
+  return hoverTip;
+}
+
+function showHoverTip(anchorEl, text) {
+  const tip = ensureHoverTip();
+  tip.textContent = text;
+  tip.style.display = "block";
+  const anchorRect = anchorEl.getBoundingClientRect();
+  const tipRect = tip.getBoundingClientRect();
+  const gap = 6;
+  let top = anchorRect.top - tipRect.height - gap;
+  if (top < 8) top = anchorRect.bottom + gap;
+  let left = anchorRect.left;
+  const maxLeft = window.innerWidth - tipRect.width - 8;
+  if (left > maxLeft) left = Math.max(8, maxLeft);
+  tip.style.top = `${top}px`;
+  tip.style.left = `${left}px`;
+}
+
+function hideHoverTip() {
+  if (hoverTip) hoverTip.style.display = "none";
+}
+
+function bindHoverTip(el, text) {
+  const content = String(text || "").trim();
+  if (!content) return;
+  el.addEventListener("mouseenter", () => showHoverTip(el, content));
+  el.addEventListener("mouseleave", hideHoverTip);
+}
+
+function appendTimelineEntry(parent, entry, fallbackTime) {
+  const entryType = entry.type === "practice" ? "practice" : "takeaway";
+  const itemRow = document.createElement("div");
+  itemRow.className = `adskip-timeline-item type-${entryType}`;
+
+  const iconSpan = document.createElement("span");
+  iconSpan.className = "adskip-item-icon";
+  iconSpan.textContent = entryType === "practice" ? "🛠️" : "💡";
+  iconSpan.title = entryType === "practice" ? "实操做法" : "观点结论";
+  itemRow.appendChild(iconSpan);
+
+  const textSpan = document.createElement("span");
+  textSpan.className = "adskip-item-text";
+  textSpan.textContent = entry.text ?? "";
+  itemRow.appendChild(textSpan);
+
+  if (typeof entry.score === "number") {
+    const itemScoreClass =
+      entry.score >= 8 ? "high" : entry.score >= 5 ? "mid" : "low";
+    const scoreSpan = document.createElement("span");
+    scoreSpan.className = `adskip-item-score score-${itemScoreClass}`;
+    scoreSpan.textContent = entry.score;
+    scoreSpan.title = `条目评分: ${entry.score}/10`;
+    itemRow.appendChild(scoreSpan);
+  }
+
+  if (entry.reason && String(entry.reason).trim()) {
+    const bubbleSpan = document.createElement("span");
+    bubbleSpan.className = "adskip-item-reason-bubble";
+    bubbleSpan.textContent = "⚠️";
+    bindHoverTip(bubbleSpan, entry.reason);
+    itemRow.appendChild(bubbleSpan);
+  }
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "adskip-item-copy-btn";
+  copyBtn.title = "复制此条内容";
+  copyBtn.textContent = "📋";
+  const jumpTime = Number(entry.start_time ?? fallbackTime ?? 0);
+  copyBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const kind = entryType === "practice" ? "【做法】" : "【观点】";
+    const copyContent = `[${formatSubtitleTime(jumpTime)}] ${kind} ${entry.text || ""}`;
+    navigator.clipboard.writeText(copyContent).then(() => {
+      if (typeof updateStatusDisplay === "function") {
+        updateStatusDisplay("已复制到剪切板", "success", 1800);
+      }
+    });
+  });
+  itemRow.appendChild(copyBtn);
+  itemRow.addEventListener("click", (e) => {
+    if (e.target.closest(".adskip-item-copy-btn")) return;
+    jumpToPlayerTime(jumpTime);
+  });
+  parent.appendChild(itemRow);
+}
+
+function anchorsWithin(anchors, startTime, endTime) {
+  return anchors.filter((anchor) => {
+    const time = Number(anchor.start_time);
+    return time >= startTime && time < endTime;
+  });
+}
+
+function anchorNoteTitle(anchor) {
+  return anchor.featured ? String(anchor.note || "") : "";
+}
+
+function appendAnchorChips(parent, anchors) {
+  if (!anchors.length) return;
+  const chipRow = document.createElement("div");
+  chipRow.className = "adskip-anchor-chips";
+  anchors.forEach((anchor) => {
+    const startTime = Number(anchor.start_time);
+    const chip = document.createElement("span");
+    chip.className = "adskip-anchor-chip";
+    chip.textContent = `👁️ ${formatSubtitleTime(startTime)} (${Math.round(Number(anchor.duration))}s)`;
+    bindHoverTip(chip, anchorNoteTitle(anchor));
+    chip.addEventListener("click", (e) => {
+      e.stopPropagation();
+      jumpToPlayerTime(startTime);
+    });
+    chipRow.appendChild(chip);
+  });
+  parent.appendChild(chipRow);
+}
+
+function appendTimelineGap(parent, gap) {
+  const startTime = Number(gap.start_time);
+  const gapRow = document.createElement("div");
+  gapRow.className = "adskip-timeline-gap";
+  gapRow.title = "点击跳转至该区间起点";
+  gapRow.textContent = `⋯ ${formatSubtitleTime(startTime)} - ${formatSubtitleTime(Number(gap.end_time))} 未归入章节（${Math.round(Number(gap.duration))}秒）`;
+  gapRow.addEventListener("click", () => jumpToPlayerTime(startTime));
+  parent.appendChild(gapRow);
+}
+
+function appendAnchorDivider(parent, anchor) {
+  const startTime = Number(anchor.start_time);
+  const divider = document.createElement("div");
+  divider.className = "adskip-subtitle-gap-divider";
+  divider.dataset.time = String(startTime);
+  bindHoverTip(divider, anchorNoteTitle(anchor));
+
+  const leftLine = document.createElement("span");
+  leftLine.className = "adskip-gap-line";
+  const pill = document.createElement("span");
+  pill.className = "adskip-gap-pill";
+  pill.textContent = `👁️ ${formatSubtitleTime(startTime)} - ${formatSubtitleTime(Number(anchor.end_time))} · ${Math.round(Number(anchor.duration))}s`;
+  const rightLine = document.createElement("span");
+  rightLine.className = "adskip-gap-line";
+
+  divider.appendChild(leftLine);
+  divider.appendChild(pill);
+  divider.appendChild(rightLine);
+  divider.addEventListener("click", () => jumpToPlayerTime(startTime));
+  parent.appendChild(divider);
+}
+
 function renderSubtitleInsightPanel(insightData) {
   const panel = document.getElementById("adskip-subtitle-insight");
   if (!panel) return;
 
-  console.log(insightData);
-  const mainpoint = insightData?.mainpoint || "";
-  const keyPoints = insightData?.keyPoints || [];
-  const hasRecommendation = !!mainpoint;
-  const hasKeyPoints = keyPoints.length > 0;
+  const timeline = Array.isArray(insightData?.timeline)
+    ? insightData.timeline
+    : [];
+  const timelineGaps = Array.isArray(insightData?.timeline_gaps)
+    ? insightData.timeline_gaps
+    : [];
+  const visualAnchors = Array.isArray(insightData?.visual_anchors)
+    ? insightData.visual_anchors
+    : [];
+  const valueScore =
+    typeof insightData?.value_score === "number"
+      ? insightData.value_score
+      : null;
+  const recommendationReason =
+    typeof insightData?.recommendation_reason === "string"
+      ? insightData.recommendation_reason.trim()
+      : "";
+  const mainPoint =
+    typeof insightData?.main_point === "string"
+      ? insightData.main_point.trim()
+      : "";
+
+  const hasTimeline = timeline.length > 0;
 
   // 记住上次折叠状态
   const wasCollapsed = panel.dataset.collapsed === "1";
 
   panel.innerHTML = "";
-  if (!hasRecommendation && !hasKeyPoints) {
-    panel.style.display = "none";
-    return;
-  }
-
+  // 保持面板永远常驻可见，绝不使用 display: none 藏匿！
   panel.style.display = "block";
 
-  // 标题栏（含折叠按钮）
+  // 标题栏（含总分徽标、重分析按钮与折叠按钮）
   const headerBar = document.createElement("div");
   headerBar.className = "adskip-subtitle-insight-header";
 
+  const headerLeft = document.createElement("div");
+  headerLeft.className = "adskip-insight-header-left";
+
   const headerLabel = document.createElement("span");
-  headerLabel.textContent = "内容要点";
+  headerLabel.className = "adskip-insight-header-title";
+  headerLabel.textContent = hasTimeline ? "视频结构与评价" : "内容要点";
+  headerLeft.appendChild(headerLabel);
+
+  if (valueScore !== null) {
+    const scoreClass =
+      valueScore >= 8 ? "high" : valueScore >= 5 ? "mid" : "low";
+    const scoreBadge = document.createElement("span");
+    scoreBadge.className = `adskip-badge-score score-${scoreClass}`;
+    scoreBadge.textContent = `${valueScore}分`;
+    scoreBadge.title = `大模型综合价值评分：${valueScore}/10`;
+    headerLeft.appendChild(scoreBadge);
+  }
+
+  const headerRight = document.createElement("div");
+  headerRight.className = "adskip-insight-header-right";
+
+  // 重分析按钮（开发者与测试调试利器）
+  const reanalyzeBtn = document.createElement("button");
+  reanalyzeBtn.type = "button";
+  reanalyzeBtn.className = "adskip-subtitle-insight-reanalyze";
+  reanalyzeBtn.title = "强制重新分析该视频（绕过缓存）";
+  reanalyzeBtn.innerHTML = "🔄";
+  reanalyzeBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const url = new URL(window.location.href);
+    url.searchParams.set("reanalyze", "1");
+    window.location.href = url.toString();
+  });
+  headerRight.appendChild(reanalyzeBtn);
 
   const toggleBtn = document.createElement("button");
   toggleBtn.type = "button";
@@ -129,48 +353,159 @@ function renderSubtitleInsightPanel(insightData) {
     applyCollapsed(nextCollapsed);
   });
 
-  headerBar.appendChild(headerLabel);
-  headerBar.appendChild(toggleBtn);
+  headerRight.appendChild(toggleBtn);
+  headerBar.appendChild(headerLeft);
+  headerBar.appendChild(headerRight);
   panel.appendChild(headerBar);
 
-  if (hasRecommendation) {
-    const reasonSection = document.createElement("div");
-    reasonSection.className = "adskip-subtitle-insight-section";
+  // 【第一层：讲了什么】全片核心结论
+  if (mainPoint) {
+    const pointSection = document.createElement("div");
+    pointSection.className =
+      "adskip-subtitle-insight-section adskip-summary-section";
 
-    const reasonTitle = document.createElement("div");
-    reasonTitle.className = "adskip-subtitle-insight-title";
-    reasonTitle.textContent = "核心观点";
+    const pointTitle = document.createElement("div");
+    pointTitle.className = "adskip-subtitle-insight-title";
+    pointTitle.textContent = "核心结论";
 
-    const reasonText = document.createElement("div");
-    reasonText.className = "adskip-subtitle-insight-reason";
-    reasonText.textContent = mainpoint;
+    const pointText = document.createElement("div");
+    pointText.className = "adskip-subtitle-insight-reason";
+    pointText.textContent = mainPoint;
 
-    reasonSection.appendChild(reasonTitle);
-    reasonSection.appendChild(reasonText);
-    bodyWrap.appendChild(reasonSection);
+    pointSection.appendChild(pointTitle);
+    pointSection.appendChild(pointText);
+    bodyWrap.appendChild(pointSection);
   }
 
-  if (hasKeyPoints) {
-    const navSection = document.createElement("div");
-    navSection.className = "adskip-subtitle-insight-section";
+  // 【第二层：值不值得看】审阅评价，默认收起，低分时默认展开
+  if (recommendationReason) {
+    const verdictSection = document.createElement("details");
+    verdictSection.className =
+      "adskip-subtitle-insight-section adskip-verdict-section";
+    verdictSection.open = valueScore !== null && valueScore < 5;
+
+    const verdictTitle = document.createElement("summary");
+    verdictTitle.className =
+      "adskip-subtitle-insight-title adskip-verdict-title";
+    verdictTitle.textContent = "审阅评价";
+
+    const verdictText = document.createElement("div");
+    verdictText.className = "adskip-verdict-text";
+    verdictText.textContent = recommendationReason;
+
+    verdictSection.appendChild(verdictTitle);
+    verdictSection.appendChild(verdictText);
+    bodyWrap.appendChild(verdictSection);
+  }
+
+  // 【第三层：挑着看】新版 Timeline 树状骨架
+  if (hasTimeline) {
+    const timelineSection = document.createElement("div");
+    timelineSection.className =
+      "adskip-subtitle-insight-section adskip-timeline-section";
+
+    const navTitleWrap = document.createElement("div");
+    navTitleWrap.className = "adskip-timeline-title-wrap";
 
     const navTitle = document.createElement("div");
     navTitle.className = "adskip-subtitle-insight-title";
-    navTitle.textContent = "快速导航";
-    navSection.appendChild(navTitle);
+    navTitle.textContent = "全片时间轴大纲";
+    navTitleWrap.appendChild(navTitle);
 
-    const navList = document.createElement("div");
-    navList.className = "adskip-subtitle-keypoint-list";
-    keyPoints.forEach((item) => {
-      const navBtn = document.createElement("button");
-      navBtn.type = "button";
-      navBtn.className = "adskip-subtitle-keypoint-btn";
-      navBtn.innerHTML = `<span class="time">${formatSubtitleTime(item.start_time)}</span><span class="point">${item.point}</span>`;
-      navBtn.addEventListener("click", () => jumpToPlayerTime(item.start_time));
-      navList.appendChild(navBtn);
+    timelineSection.appendChild(navTitleWrap);
+
+    const timelineContainer = document.createElement("div");
+    timelineContainer.className = "adskip-timeline-container";
+
+    let gapIndex = 0;
+    timeline.forEach((segment) => {
+      while (
+        gapIndex < timelineGaps.length &&
+        Number(timelineGaps[gapIndex].start_time) <
+          Number(segment.start_time ?? 0)
+      ) {
+        appendTimelineGap(timelineContainer, timelineGaps[gapIndex]);
+        gapIndex++;
+      }
+      const segBox = document.createElement("div");
+      const items = Array.isArray(segment.items) ? segment.items : [];
+      const grouped = items.length >= 2;
+      segBox.className = grouped
+        ? "adskip-timeline-segment is-group"
+        : `adskip-timeline-segment is-single type-${segment.type === "practice" ? "practice" : "takeaway"}`;
+
+      const segHeader = document.createElement("div");
+      segHeader.className = "adskip-timeline-seg-header";
+      segHeader.title = "点击跳转至本段起始";
+
+      const startTimeSec = Number(segment.start_time ?? 0);
+      const endTimeSec = Number(segment.end_time ?? 0);
+      const timeSpan = document.createElement("span");
+      timeSpan.className = "adskip-seg-time";
+      timeSpan.textContent = `${formatSubtitleTime(startTimeSec)} - ${formatSubtitleTime(endTimeSec)}`;
+      segHeader.appendChild(timeSpan);
+      if (grouped) {
+        const summarySpan = document.createElement("span");
+        summarySpan.className = "adskip-seg-statement";
+        summarySpan.textContent = segment.summary || "";
+        segHeader.appendChild(summarySpan);
+      }
+      segHeader.addEventListener("click", () => jumpToPlayerTime(startTimeSec));
+      segBox.appendChild(segHeader);
+
+      const itemsList = document.createElement("div");
+      itemsList.className = "adskip-timeline-items-list";
+      if (grouped) {
+        items.forEach((item, index) => {
+          appendTimelineEntry(itemsList, item, startTimeSec);
+          const itemStart = Number(item.start_time ?? startTimeSec);
+          const itemEnd =
+            index + 1 < items.length
+              ? Number(items[index + 1].start_time)
+              : endTimeSec;
+          appendAnchorChips(
+            itemsList,
+            anchorsWithin(visualAnchors, itemStart, itemEnd),
+          );
+        });
+      } else {
+        appendTimelineEntry(itemsList, segment, startTimeSec);
+        appendAnchorChips(
+          itemsList,
+          anchorsWithin(visualAnchors, startTimeSec, endTimeSec),
+        );
+      }
+      segBox.appendChild(itemsList);
+      timelineContainer.appendChild(segBox);
     });
-    navSection.appendChild(navList);
-    bodyWrap.appendChild(navSection);
+    timelineGaps
+      .slice(gapIndex)
+      .forEach((gap) => appendTimelineGap(timelineContainer, gap));
+
+    timelineSection.appendChild(timelineContainer);
+    bodyWrap.appendChild(timelineSection);
+  }
+
+  // 若完全无任何大纲数据，展示空状态提示与显式触发按钮（绝不隐形藏匿）
+  if (!hasTimeline && !mainPoint && !recommendationReason) {
+    const emptySection = document.createElement("div");
+    emptySection.className =
+      "adskip-subtitle-insight-section adskip-insight-empty-section";
+    emptySection.innerHTML = `
+      <div style="font-size: 12px; color: #888; text-align: center; padding: 12px 6px; line-height: 1.5;">
+        <span>暂无当前视频的大纲与评价数据</span><br>
+        <button type="button" class="adskip-trigger-analyze-btn" style="margin-top: 6px; border: 1px solid #f3bfd0; background: #fffafc; color: #fb7299; border-radius: 4px; padding: 3px 10px; font-size: 11px; cursor: pointer; font-weight: 600;">🚀 开始分析</button>
+      </div>
+    `;
+    const triggerBtn = emptySection.querySelector(
+      ".adskip-trigger-analyze-btn",
+    );
+    triggerBtn.addEventListener("click", () => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("reanalyze", "1");
+      window.location.href = url.toString();
+    });
+    bodyWrap.appendChild(emptySection);
   }
 
   panel.appendChild(bodyWrap);
@@ -515,37 +850,17 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
   }
 
   const maskGroupEls = new Map();
-  const keyPoints = insightData.keyPoints || [];
-  let keyPointIndex = 0;
-  const appendKeyPointRow = (keyPoint) => {
-    const markerRow = document.createElement("div");
-    markerRow.className = "adskip-subtitle-item key-point-segment";
-    markerRow.dataset.time = String(keyPoint.start_time || 0);
-
-    const markerTime = document.createElement("div");
-    markerTime.className = "adskip-subtitle-time";
-    markerTime.textContent = formatSubtitleTime(keyPoint.start_time || 0);
-
-    const markerText = document.createElement("div");
-    markerText.className = "adskip-subtitle-text";
-    markerText.textContent = keyPoint.point || "";
-
-    markerRow.appendChild(markerTime);
-    markerRow.appendChild(markerText);
-    markerRow.addEventListener("click", () =>
-      jumpToPlayerTime(keyPoint.start_time),
-    );
-    list.appendChild(markerRow);
-  };
+  const visualAnchors = insightData.visual_anchors;
+  let anchorIndex = 0;
 
   subtitles.forEach((item, index) => {
     const subtitleTime = Number(item.from || 0);
     while (
-      keyPointIndex < keyPoints.length &&
-      keyPoints[keyPointIndex].start_time <= subtitleTime
+      anchorIndex < visualAnchors.length &&
+      Number(visualAnchors[anchorIndex].start_time) <= subtitleTime
     ) {
-      appendKeyPointRow(keyPoints[keyPointIndex]);
-      keyPointIndex++;
+      appendAnchorDivider(list, visualAnchors[anchorIndex]);
+      anchorIndex++;
     }
 
     const row = document.createElement("div");
@@ -577,11 +892,9 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
     row.addEventListener("click", () => jumpToPlayerTime(subtitleTime));
     list.appendChild(row);
   });
-
-  while (keyPointIndex < keyPoints.length) {
-    appendKeyPointRow(keyPoints[keyPointIndex]);
-    keyPointIndex++;
-  }
+  visualAnchors
+    .slice(anchorIndex)
+    .forEach((anchor) => appendAnchorDivider(list, anchor));
 
   maskGroupEls.forEach((group, groupKey) => {
     let isGroupHovered = false;
@@ -702,7 +1015,10 @@ async function ensureSubtitleTimelineUI() {
     panel.className = "adskip-subtitle-panel";
     panel.innerHTML = `
             <div class="adskip-subtitle-header">
-                <span>字幕轴</span>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span>字幕轴</span>
+                    <button id="adskip-quick-reanalyze-btn" type="button" title="重新分析该视频（绕过缓存）" style="border:none;background:transparent;cursor:pointer;font-size:13px;padding:0;color:#fb7299;line-height:1;">🔄</button>
+                </div>
                 <button id="adskip-subtitle-collapse-btn" type="button">收起</button>
             </div>
             <div id="adskip-subtitle-insight" class="adskip-subtitle-insight"></div>
@@ -739,6 +1055,19 @@ async function ensureSubtitleTimelineUI() {
     collapseBtn.addEventListener("click", async () => {
       setCollapse(true);
       await adskipStorage.setSubtitleTimelineDefaultCollapsed(true);
+    });
+  }
+
+  const quickReanalyzeBtn = document.getElementById(
+    "adskip-quick-reanalyze-btn",
+  );
+  if (quickReanalyzeBtn && !quickReanalyzeBtn.dataset.bound) {
+    quickReanalyzeBtn.dataset.bound = "1";
+    quickReanalyzeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const url = new URL(window.location.href);
+      url.searchParams.set("reanalyze", "1");
+      window.location.href = url.toString();
     });
   }
 
@@ -1510,6 +1839,7 @@ function createLinkGenerator() {
               return {
                 start_time: start,
                 end_time: end,
+                description: "",
               };
             });
 
@@ -1533,7 +1863,7 @@ function createLinkGenerator() {
               if (typeof adskipAdDetection !== "undefined") {
                 adskipAdDetection.updateVideoStatus(
                   adskipAdDetection.VIDEO_STATUS.HAS_ADS,
-                  { adTimestamps },
+                  { ad_timestamps: adTimestamps },
                   "Apply: 设置时间段",
                 );
               }

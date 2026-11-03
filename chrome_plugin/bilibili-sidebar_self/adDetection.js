@@ -235,19 +235,43 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     data,
   );
 
-  const mainpoint =
-    typeof data.mainpoint === "string" ? data.mainpoint.trim() : "";
-  if (mainpoint) {
-    button.dataset.mainpoint = mainpoint;
+  if (Array.isArray(data.timeline) && data.timeline.length > 0) {
+    button.dataset.timeline = JSON.stringify(data.timeline);
   } else {
-    delete button.dataset.mainpoint;
+    delete button.dataset.timeline;
   }
 
-  const keyPoints = Array.isArray(data.keyPoints) ? data.keyPoints : [];
-  if (keyPoints.length > 0) {
-    button.dataset.keyPoints = JSON.stringify(keyPoints);
+  if (Array.isArray(data.timeline_gaps) && data.timeline_gaps.length > 0) {
+    button.dataset.timelineGaps = JSON.stringify(data.timeline_gaps);
   } else {
-    delete button.dataset.keyPoints;
+    delete button.dataset.timelineGaps;
+  }
+
+  if (Array.isArray(data.visual_anchors) && data.visual_anchors.length > 0) {
+    button.dataset.visualAnchors = JSON.stringify(data.visual_anchors);
+  } else {
+    delete button.dataset.visualAnchors;
+  }
+
+  if (typeof data.value_score === "number") {
+    button.dataset.valueScore = String(data.value_score);
+  } else {
+    delete button.dataset.valueScore;
+  }
+
+  if (
+    data.recommendation_reason &&
+    typeof data.recommendation_reason === "string"
+  ) {
+    button.dataset.recommendationReason = data.recommendation_reason;
+  } else {
+    delete button.dataset.recommendationReason;
+  }
+
+  if (data.main_point && typeof data.main_point === "string") {
+    button.dataset.mainPoint = data.main_point;
+  } else {
+    delete button.dataset.mainPoint;
   }
 
   // 移除所有状态类
@@ -278,18 +302,18 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     case VIDEO_STATUS.HAS_ADS:
       button.classList.add("has-ads");
       button.innerHTML = "已处理广告";
-      // 保存广告时间戳数据
-      if (data.adTimestamps) {
-        button.dataset.adTimestamps = JSON.stringify(data.adTimestamps);
+      const adTimestamps = data.ad_timestamps;
+      if (adTimestamps) {
+        button.dataset.adTimestamps = JSON.stringify(adTimestamps);
       } else {
-        delete button.dataset.adTimestamps; // 清除旧数据
+        delete button.dataset.adTimestamps;
       }
       break;
 
     case VIDEO_STATUS.UNDETECTED:
       button.classList.add("undetected");
       button.innerHTML = "点击检测广告";
-      delete button.dataset.adTimestamps; // 清除旧数据
+      delete button.dataset.adTimestamps;
       break;
 
     case VIDEO_STATUS.DETECTING:
@@ -297,19 +321,19 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
       button.innerHTML = "在检测啦！";
       // 应用动画
       button.style.animation = "adskip-pulse 1.5s infinite";
-      delete button.dataset.adTimestamps; // 清除旧数据
+      delete button.dataset.adTimestamps;
       break;
 
     case VIDEO_STATUS.PREPARE:
       button.classList.add("prepare");
       button.innerHTML = "少女准备中...";
-      delete button.dataset.adTimestamps; // 清除旧数据
+      delete button.dataset.adTimestamps;
       break;
 
     case VIDEO_STATUS.QUOTA_EXHAUSTED:
       button.classList.add("quota-exhausted");
       button.innerHTML = "今日次数已用完";
-      delete button.dataset.adTimestamps; // 清除旧数据
+      delete button.dataset.adTimestamps;
       break;
 
     default:
@@ -319,7 +343,7 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
       );
       button.classList.add("undetected");
       button.innerHTML = "点击检测广告";
-      delete button.dataset.adTimestamps; // 清除旧数据
+      delete button.dataset.adTimestamps;
   }
 
   // 存储当前状态
@@ -427,11 +451,13 @@ async function processVideoAdStatus(
 
         return statusResult;
       } else if (urlAdSkipResult.type === "HAS_ADS") {
-        adskipUtils.logDebug("[AdSkip广告检测] 使用URL参数中的时间戳.");
+        adskipUtils.logDebug(
+          "[AdSkip广告检测] 使用URL参数中的时间戳 (继续执行后续分析流程).",
+        );
         statusResult.status = VIDEO_STATUS.HAS_ADS;
         statusResult.source = "url";
         statusResult.currentAdTimestamps = urlAdSkipResult.timestamps;
-        statusResult.statusData.adTimestamps = urlAdSkipResult.timestamps;
+        statusResult.statusData.ad_timestamps = urlAdSkipResult.timestamps;
         updateVideoStatus(
           statusResult.status,
           statusResult.statusData,
@@ -443,7 +469,7 @@ async function processVideoAdStatus(
           urlAdSkipResult.timestamps,
         );
 
-        return statusResult;
+        // 移除 return statusResult; 允许后续获取字幕并请求大纲分析
       } else if (urlAdSkipResult.type === "NO_PARAM") {
         adskipUtils.logDebug(
           `[AdSkip广告检测] URL参数类型为 NO_PARAM，继续检查其他来源.`,
@@ -507,17 +533,34 @@ async function processVideoAdStatus(
       adskipUtils.logDebug("[AdSkip广告检测] 检查时间戳数据时出错:", e);
     }
 
-    if (storedTimestamps && storedTimestamps.length > 0) {
+    const urlParamsForReanalyze = new URLSearchParams(window.location.search);
+    const forceReanalyzeFromUrl =
+      urlParamsForReanalyze.get("reanalyze") === "1" ||
+      urlParamsForReanalyze.get("force_reanalyze") === "1";
+
+    if (
+      storedTimestamps &&
+      storedTimestamps.length > 0 &&
+      !forceReanalyzeFromUrl
+    ) {
       adskipUtils.logDebug("[AdSkip广告检测] 从本地存储加载了广告时间戳.");
       statusResult.status = VIDEO_STATUS.HAS_ADS;
       statusResult.source = "storage";
       statusResult.currentAdTimestamps = storedTimestamps;
-      statusResult.statusData.adTimestamps = storedTimestamps;
-      // 同时加载缓存的 insight 数据
+      statusResult.statusData.ad_timestamps = storedTimestamps;
       const cachedInsight = await adskipStorage.loadVideoInsightData(videoId);
-      if (cachedInsight.mainpoint || cachedInsight.keyPoints.length > 0) {
-        statusResult.statusData.mainpoint = cachedInsight.mainpoint;
-        statusResult.statusData.keyPoints = cachedInsight.keyPoints;
+      if (
+        cachedInsight.main_point ||
+        cachedInsight.recommendation_reason ||
+        cachedInsight.timeline?.length > 0
+      ) {
+        statusResult.statusData.main_point = cachedInsight.main_point;
+        statusResult.statusData.recommendation_reason =
+          cachedInsight.recommendation_reason;
+        statusResult.statusData.timeline = cachedInsight.timeline || [];
+        statusResult.statusData.timeline_gaps = cachedInsight.timeline_gaps;
+        statusResult.statusData.visual_anchors = cachedInsight.visual_anchors;
+        statusResult.statusData.value_score = cachedInsight.value_score ?? null;
       }
       updateVideoStatus(
         statusResult.status,
@@ -530,15 +573,23 @@ async function processVideoAdStatus(
     // 8. 检查本地储存的无广告白名单 (优先级 4)
     const isInWhitelist =
       await adskipStorage.checkVideoInNoAdsWhitelist(videoId);
-    if (isInWhitelist) {
+    if (isInWhitelist && !forceReanalyzeFromUrl) {
       adskipUtils.logDebug("[AdSkip广告检测] 视频在无广告白名单中.");
       statusResult.status = VIDEO_STATUS.NO_ADS;
       statusResult.source = "whitelist";
-      // 同时加载缓存的 insight 数据
       const cachedInsight = await adskipStorage.loadVideoInsightData(videoId);
-      if (cachedInsight.mainpoint || cachedInsight.keyPoints.length > 0) {
-        statusResult.statusData.mainpoint = cachedInsight.mainpoint;
-        statusResult.statusData.keyPoints = cachedInsight.keyPoints;
+      if (
+        cachedInsight.main_point ||
+        cachedInsight.recommendation_reason ||
+        cachedInsight.timeline?.length > 0
+      ) {
+        statusResult.statusData.main_point = cachedInsight.main_point;
+        statusResult.statusData.recommendation_reason =
+          cachedInsight.recommendation_reason;
+        statusResult.statusData.timeline = cachedInsight.timeline || [];
+        statusResult.statusData.timeline_gaps = cachedInsight.timeline_gaps;
+        statusResult.statusData.visual_anchors = cachedInsight.visual_anchors;
+        statusResult.statusData.value_score = cachedInsight.value_score ?? null;
       }
       updateVideoStatus(
         statusResult.status,
@@ -866,7 +917,11 @@ async function sendDetectionRequest(subtitleData) {
       duration: subtitleData.duration || 0,
       // subtitles: subtitleData.subtitle_contents[0] || [],
       autoDetect: true, // 非付费用户
-      forceReanalyze: subtitleData.forceReanalyze === true,
+      forceReanalyze:
+        subtitleData.forceReanalyze === true ||
+        new URLSearchParams(window.location.search).get("reanalyze") === "1" ||
+        new URLSearchParams(window.location.search).get("force_reanalyze") ===
+          "1",
       clientVersion: chrome.runtime.getManifest().version, // 从manifest获取客户端版本
       videoData: subtitleData, // 保留完整原始数据，对服务器端处理很重要
       user: userInfo
@@ -991,7 +1046,7 @@ async function sendDetectionRequest(subtitleData) {
         return {
           success: false,
           hasAds: false,
-          adTimestamps: [],
+          ad_timestamps: [],
           message: result.message,
           quotaExhausted: true,
         };
@@ -1010,38 +1065,43 @@ async function sendDetectionRequest(subtitleData) {
       return {
         success: false,
         hasAds: false,
-        adTimestamps: [],
+        ad_timestamps: [],
         message: result.message || "检测失败",
       };
     }
 
-    // --- 检测成功 ---
-    const adTimestamps = result.adTimestamps || [];
-    const mainpoint =
+    const adTimestamps = Array.isArray(result.ad_timestamps)
+      ? result.ad_timestamps
+      : [];
+    const timeline = Array.isArray(result.timeline) ? result.timeline : [];
+    const timelineGaps = Array.isArray(result.timeline_gaps)
+      ? result.timeline_gaps
+      : [];
+    const visualAnchors = Array.isArray(result.visual_anchors)
+      ? result.visual_anchors
+      : [];
+    const valueScore =
+      typeof result.value_score === "number" ? result.value_score : null;
+    const recommendationReason =
+      typeof result.recommendation_reason === "string"
+        ? result.recommendation_reason.trim()
+        : "";
+    const mainPoint =
       typeof result.main_point === "string" ? result.main_point.trim() : "";
-    const keyPoints = (
-      Array.isArray(result.key_points) ? result.key_points : []
-    )
-      .map((item) => ({
-        start_time: Number(item?.start_time ?? 0),
-        point: String(item?.point ?? "").trim(),
-      }))
-      .filter(
-        (item) =>
-          !Number.isNaN(item.start_time) && item.start_time >= 0 && item.point,
-      )
-      .slice(0, 3);
-    // 基于实际时间戳数量判断是否有广告，而不是依赖后端的hasAds字段
+
     const newStatus =
       adTimestamps.length > 0 ? VIDEO_STATUS.HAS_ADS : VIDEO_STATUS.NO_ADS;
 
-    // 更新按钮状态和数据
     updateVideoStatus(
       newStatus,
       {
-        adTimestamps: adTimestamps,
-        mainpoint: mainpoint,
-        keyPoints: keyPoints,
+        ad_timestamps: adTimestamps,
+        timeline: timeline,
+        timeline_gaps: timelineGaps,
+        visual_anchors: visualAnchors,
+        value_score: valueScore,
+        recommendation_reason: recommendationReason,
+        main_point: mainPoint,
       },
       "检测成功",
     );
@@ -1065,10 +1125,13 @@ async function sendDetectionRequest(subtitleData) {
       adskipUtils.logDebug("[AdSkip广告检测] - 已加入无广告白名单");
     }
 
-    // 持久化 insight 数据（核心观点 + 关键段落），有广告和无广告的视频都保存
     await adskipStorage.saveVideoInsightData(videoId, {
-      mainpoint: mainpoint,
-      keyPoints: keyPoints,
+      main_point: mainPoint,
+      recommendation_reason: recommendationReason,
+      timeline: timeline,
+      timeline_gaps: timelineGaps,
+      visual_anchors: visualAnchors,
+      value_score: valueScore,
     });
 
     // 无论检测到广告与否，都增加处理视频计数
@@ -1090,16 +1153,11 @@ async function sendDetectionRequest(subtitleData) {
       typeof adskipCore !== "undefined" &&
       adskipCore.applyNewAdTimestamps
     ) {
-      const convertedTimestamps = adTimestamps.map((ts) => ({
-        start_time: ts.start,
-        end_time: ts.end,
-        ...ts, // 保留其他可能的字段
-      }));
       adskipUtils.logDebug(
         "[AdSkip广告检测] - 检测到广告，调用核心应用函数处理",
-        convertedTimestamps,
+        adTimestamps,
       );
-      adskipCore.applyNewAdTimestamps(convertedTimestamps);
+      adskipCore.applyNewAdTimestamps(adTimestamps);
     }
 
     return result; // 返回原始成功结果

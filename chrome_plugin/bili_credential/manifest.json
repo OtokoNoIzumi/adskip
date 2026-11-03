@@ -3,15 +3,8 @@
   "name": "bili_credential",
   "version": "1.0.0",
   "description": "B站认证数据获取和同步工具",
-  "permissions": [
-    "cookies",
-    "storage",
-    "scripting",
-    "tabs"
-  ],
-  "host_permissions": [
-    "https://www.bilibili.com/*"
-  ],
+  "permissions": ["cookies", "storage", "scripting", "tabs"],
+  "host_permissions": ["https://www.bilibili.com/*"],
   "background": {
     "service_worker": "background.js"
   },

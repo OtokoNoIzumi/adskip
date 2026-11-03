@@ -1040,6 +1040,55 @@ input:checked + .adskip-slider:before {
   border-bottom: 1px solid #f5e0e8;
 }
 
+.adskip-insight-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adskip-insight-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adskip-subtitle-insight-reanalyze {
+  border: none;
+  background: transparent;
+  color: #fb7299;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+
+.adskip-subtitle-insight-reanalyze:hover {
+  transform: rotate(180deg);
+  color: #e0567b;
+}
+
+.adskip-badge-score {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 10px;
+  color: #fff;
+  line-height: 1.3;
+}
+
+.adskip-badge-score.score-high {
+  background: #20bf6b;
+}
+
+.adskip-badge-score.score-mid {
+  background: #fa8231;
+}
+
+.adskip-badge-score.score-low {
+  background: #eb3b5a;
+}
+
 .adskip-subtitle-insight-toggle {
   border: 1px solid #f3bfd0;
   border-radius: 4px;
@@ -1057,6 +1106,18 @@ input:checked + .adskip-slider:before {
 
 .adskip-subtitle-insight-body {
   padding: 8px 10px;
+  max-height: 38vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 自定义轻量滚动条 */
+.adskip-subtitle-insight-body::-webkit-scrollbar {
+  width: 4px;
+}
+.adskip-subtitle-insight-body::-webkit-scrollbar-thumb {
+  background: #f5d0dc;
+  border-radius: 4px;
 }
 
 .adskip-subtitle-insight-section + .adskip-subtitle-insight-section {
@@ -1074,6 +1135,240 @@ input:checked + .adskip-slider:before {
   font-size: 12px;
   line-height: 1.5;
   color: #333;
+  background: #fffafc;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border-left: 3px solid #fb7299;
+}
+
+.adskip-verdict-title {
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 0;
+}
+
+.adskip-verdict-section[open] .adskip-verdict-title {
+  margin-bottom: 4px;
+}
+
+.adskip-verdict-text {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #666;
+  padding: 4px 8px;
+  border-left: 2px solid #f3bfd0;
+}
+
+/* --- 新版时间轴骨架样式 --- */
+.adskip-timeline-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adskip-timeline-segment {
+  border: 1px solid #f5d8e2;
+  border-radius: 6px;
+  background: #fff;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.adskip-timeline-segment:hover {
+  border-color: #f0a8bf;
+}
+
+.adskip-timeline-seg-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  background: #fffafc;
+  cursor: pointer;
+  border-bottom: 1px solid #faeef3;
+}
+
+.adskip-timeline-seg-header:hover {
+  background: #fff3f7;
+}
+
+.adskip-timeline-segment.is-single .adskip-timeline-seg-header {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.adskip-seg-time {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fb7299;
+}
+
+.adskip-seg-statement {
+  font-size: 12px;
+  font-weight: 600;
+  color: #222;
+  line-height: 1.4;
+}
+
+.adskip-timeline-items-list {
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adskip-timeline-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #444;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.15s ease;
+}
+
+.adskip-timeline-item:hover {
+  background: #fff7fa;
+}
+
+.adskip-item-icon {
+  font-size: 12px;
+  line-height: 1.2;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.adskip-item-text {
+  flex: 1;
+  word-break: break-word;
+}
+
+.adskip-item-score {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: #fff;
+  flex-shrink: 0;
+  line-height: 1.3;
+}
+
+.adskip-item-score.score-high {
+  background: #20bf6b;
+}
+
+.adskip-item-score.score-mid {
+  background: #fa8231;
+}
+
+.adskip-item-score.score-low {
+  background: #eb3b5a;
+}
+
+/* 挑刺气泡。说明文字不放在卡片里，见 .adskip-hover-tip */
+.adskip-item-reason-bubble {
+  cursor: help;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.adskip-hover-tip {
+  display: none;
+  position: fixed;
+  z-index: 10002;
+  max-width: 220px;
+  background: rgba(33, 37, 41, 0.95);
+  color: #fff;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+
+/* 章节条目下的画面标记点胶囊 */
+.adskip-anchor-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 6px 0 24px;
+}
+
+.adskip-anchor-chip {
+  font-size: 10px;
+  line-height: 1.6;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #f4f5f7;
+  color: #61666d;
+  cursor: pointer;
+}
+
+.adskip-anchor-chip:hover {
+  background: #e9eaec;
+}
+
+/* 时间轴大纲里广告以外、未归入章节的区间 */
+.adskip-timeline-gap {
+  font-size: 11px;
+  color: #9499a0;
+  padding: 3px 8px;
+  border: 1px dashed #e3e5e7;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.adskip-timeline-gap:hover {
+  background: #f6f7f8;
+}
+
+/* 字幕流里的画面标记点分隔带 */
+.adskip-subtitle-gap-divider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.adskip-gap-line {
+  flex: 1;
+  border-top: 1px dashed #e3e5e7;
+}
+
+.adskip-gap-pill {
+  font-size: 10px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #f4f5f7;
+  color: #61666d;
+  white-space: nowrap;
+}
+
+/* 一键复制微按钮 */
+.adskip-item-copy-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 11px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+
+.adskip-timeline-item:hover .adskip-item-copy-btn {
+  opacity: 0.7;
+}
+
+.adskip-item-copy-btn:hover {
+  opacity: 1 !important;
 }
 
 .adskip-subtitle-keypoint-list {

@@ -275,7 +275,7 @@ function parseAdSkipParam() {
       if (isNaN(start) || isNaN(end) || start < 0 || end < 0 || start > end) {
         throw new Error(`无效的时间段: ${segment}`);
       }
-      return { start_time: start, end_time: end };
+      return { start_time: start, end_time: end, description: "" };
     });
 
     logDebug(`解析URL adskip参数成功:`, timestamps);

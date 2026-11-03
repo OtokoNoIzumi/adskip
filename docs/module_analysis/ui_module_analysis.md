@@ -403,3 +403,11 @@ ui.js模块在处理白名单相关的UI交互方面存在一些值得优化的�
 5. **提高模块间协作**：统一白名单状态的获取和更新机制，减少跨模块的重复操作。
 
 这些优化可以使ui.js模块更加高效、可维护，同时提供更好的用户体验。
+
+## 8. 导航面板：画面标记与未归入章节（2026-11）
+
+`getTimelineInsightData` 从按钮 dataset 读取 `timeline`、`timelineGaps`、`visualAnchors`。`buildInsightHash` 把后两者计入，数据变化时重绘。
+
+- 上层大纲：`renderSubtitleInsightPanel` 按时间把 `timeline_gaps` 插在章节之间，灰色虚线行，点击跳到区间起点。每个条目下，起点落在该条目时间范围内的 `visual_anchors` 画成胶囊 `👁️ 时间 (时长)`；`featured` 为 true 时悬停显示 `note`。
+- 下层字幕流：`renderSubtitleTimelinePanel` 在 `from >= anchor.start_time` 的第一条字幕前插入虚线分隔带；晚于最后一条字幕的标记点加在末尾。点击跳转。
+- 悬停说明不放在卡片内部。审评理由、胶囊 `note`、分隔带 `note` 共用挂在 `document.body` 上的 `.adskip-hover-tip`（`position: fixed`），避免被 `overflow` 裁切。滚动时收起。

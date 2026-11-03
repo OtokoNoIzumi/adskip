@@ -272,3 +272,7 @@ storage.js模块，特别是白名单相关功能，存在显著的优化空间�
    - 进一步提高日志节流阈值
 
 通过这些优化，可以显著提高插件性能，降低资源消耗，同时保持功能完整性。
+
+## 7. 视频导航缓存（2026-11）
+
+`saveVideoInsightData` / `loadVideoInsightData` 使用独立 key `insight_${videoId}`，与广告时间戳、白名单分开。存取字段：`main_point`、`recommendation_reason`、`timeline`、`timeline_gaps`、`visual_anchors`、`value_score`。后两个数组缺省为 `[]`。旧缓存没有这两个字段时，读出来也是空数组。核心结论、总评、时间轴都空时不写入。

@@ -639,12 +639,15 @@ function saveAdTimestampsForVideo(videoId, timestamps) {
 }
 
 /**
- * 保存视频的 AI 洞察数据（核心观点 + 关键段落）
+ * 保存视频的导航数据：核心结论、时间轴、未覆盖区间、画面标记点和总评。
  * 使用独立的存储 key，与广告时间戳和白名单解耦
  * @param {string} videoId 视频ID
  * @param {Object} insightData 洞察数据
- * @param {string} [insightData.mainpoint] 核心观点
- * @param {Array}  [insightData.keyPoints] 关键段落数组
+ * @param {string} [insightData.main_point] 核心结论
+ * @param {string} [insightData.recommendation_reason] 总评
+ * @param {Array}  [insightData.timeline] 时间轴
+ * @param {Array}  [insightData.timeline_gaps] 广告以外、未被时间轴覆盖的区间
+ * @param {Array}  [insightData.visual_anchors] 画面标记点
  * @returns {Promise<boolean>} 保存是否成功
  */
 function saveVideoInsightData(videoId, insightData) {
@@ -652,23 +655,40 @@ function saveVideoInsightData(videoId, insightData) {
     return Promise.resolve(false);
   }
 
-  const reason =
-    typeof insightData.mainpoint === "string"
-      ? insightData.mainpoint.trim()
+  const mainPoint =
+    typeof insightData.main_point === "string"
+      ? insightData.main_point.trim()
       : "";
-  const points = Array.isArray(insightData.keyPoints)
-    ? insightData.keyPoints
+  const recommendationReason =
+    typeof insightData.recommendation_reason === "string"
+      ? insightData.recommendation_reason.trim()
+      : "";
+  const timeline = Array.isArray(insightData.timeline)
+    ? insightData.timeline
     : [];
+  const timelineGaps = Array.isArray(insightData.timeline_gaps)
+    ? insightData.timeline_gaps
+    : [];
+  const visualAnchors = Array.isArray(insightData.visual_anchors)
+    ? insightData.visual_anchors
+    : [];
+  const valueScore =
+    typeof insightData.value_score === "number"
+      ? insightData.value_score
+      : null;
 
-  // 两个字段都为空时不写入
-  if (!reason && points.length === 0) {
+  if (!mainPoint && !recommendationReason && timeline.length === 0) {
     return Promise.resolve(false);
   }
 
   const key = `${STORAGE_KEYS.VIDEO_PREFIX}insight_${videoId}`;
   const data = JSON.stringify({
-    mainpoint: reason,
-    keyPoints: points,
+    main_point: mainPoint,
+    recommendation_reason: recommendationReason,
+    timeline: timeline,
+    timeline_gaps: timelineGaps,
+    visual_anchors: visualAnchors,
+    value_score: valueScore,
     savedAt: new Date().toISOString(),
   });
 
@@ -678,7 +698,9 @@ function saveVideoInsightData(videoId, insightData) {
     chrome.storage.local.set(saveObj, () => {
       const success = !chrome.runtime.lastError;
       if (success) {
-        adskipUtils.logDebug(`[AdSkip存储] 已保存视频 ${videoId} 的洞察数据`);
+        adskipUtils.logDebug(
+          `[AdSkip存储] 已保存视频 ${videoId} 的洞察数据 (含时间轴)`,
+        );
       } else {
         adskipUtils.logDebug(
           `[AdSkip存储] 保存洞察数据失败: ${chrome.runtime.lastError?.message}`,
@@ -690,13 +712,21 @@ function saveVideoInsightData(videoId, insightData) {
 }
 
 /**
- * 加载视频的 AI 洞察数据
+ * 加载视频的导航数据
  * @param {string} videoId 视频ID
- * @returns {Promise<Object>} { mainpoint: string, keyPoints: Array }
+ * @returns {Promise<Object>} { main_point: string, recommendation_reason: string, timeline: Array, timeline_gaps: Array, visual_anchors: Array, value_score: number|null }
  */
 function loadVideoInsightData(videoId) {
+  const empty = {
+    main_point: "",
+    recommendation_reason: "",
+    timeline: [],
+    timeline_gaps: [],
+    visual_anchors: [],
+    value_score: null,
+  };
   if (!videoId) {
-    return Promise.resolve({ mainpoint: "", keyPoints: [] });
+    return Promise.resolve(empty);
   }
 
   const key = `${STORAGE_KEYS.VIDEO_PREFIX}insight_${videoId}`;
@@ -705,20 +735,28 @@ function loadVideoInsightData(videoId) {
     chrome.storage.local.get(key, (result) => {
       const raw = result[key];
       if (!raw) {
-        resolve({ mainpoint: "", keyPoints: [] });
+        resolve(empty);
         return;
       }
       try {
         const parsed = JSON.parse(raw);
         resolve({
-          mainpoint: parsed.mainpoint || "",
-          keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints : [],
+          main_point: parsed.main_point || "",
+          recommendation_reason: parsed.recommendation_reason || "",
+          timeline: Array.isArray(parsed.timeline) ? parsed.timeline : [],
+          timeline_gaps: Array.isArray(parsed.timeline_gaps)
+            ? parsed.timeline_gaps
+            : [],
+          visual_anchors: Array.isArray(parsed.visual_anchors)
+            ? parsed.visual_anchors
+            : [],
+          value_score: parsed.value_score ?? null,
         });
       } catch (e) {
         adskipUtils.logDebug(
           `[AdSkip存储] 解析视频 ${videoId} 洞察数据失败: ${e.message}`,
         );
-        resolve({ mainpoint: "", keyPoints: [] });
+        resolve(empty);
       }
     });
   });

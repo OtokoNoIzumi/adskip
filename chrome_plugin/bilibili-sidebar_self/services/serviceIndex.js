@@ -535,7 +535,7 @@ window.adskipSubtitleService = window.adskipSubtitleService || {};
       // 返回标准格式的字幕数据
       let processedData = {
         originalData: null, // 原始完整数据，供需要的地方使用
-        subtitles: [], // 标准化处理后的字幕数组 [{ from, content }]
+        subtitles: [], // 标准化处理后的字幕数组 [{ from, to, content }]
         preview: [], // 前10条预览 [{ time: "mm:ss", text: "内容" }]
       };
 
@@ -548,9 +548,10 @@ window.adskipSubtitleService = window.adskipSubtitleService || {};
         // 保存原始数据引用（可以用于特殊场景）
         processedData.originalData = rawSubtitleData;
 
-        // 提取标准化字幕内容（只保留from和content字段）
+        // 提取标准化字幕内容（保留from、to和content字段）
         processedData.subtitles = rawSubtitleData.body.map((item) => ({
           from: item.from,
+          to: item.to,
           content: item.content,
         }));
 
