@@ -453,6 +453,7 @@ window.adskipSubtitleService = window.adskipSubtitleService || {};
             result.pubdate = data.data.pubdate;
             result.dimension = data.data.dimension;
             result.subtitle = data.data.subtitle;
+            result.pic = data.data.pic || "";
           } else {
             adskipUtils.logDebug(
               "[AdSkip服务] 视频API返回失败:",
@@ -761,10 +762,99 @@ window.adskipSubtitleService = window.adskipSubtitleService || {};
     return true;
   }
 
+  function httpsCoverUrl(pic) {
+    const url = String(pic || "").trim();
+    if (url.startsWith("//")) return "https:" + url;
+    if (url.startsWith("http://"))
+      return "https://" + url.slice("http://".length);
+    return url;
+  }
+
+  function coverMime(bytes, contentType) {
+    if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+      return "image/jpeg";
+    }
+    if (
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47
+    ) {
+      return "image/png";
+    }
+    if (
+      bytes.length >= 6 &&
+      bytes[0] === 0x47 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46
+    ) {
+      return "image/gif";
+    }
+    if (
+      bytes.length >= 12 &&
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    ) {
+      return "image/webp";
+    }
+    const header = String(contentType || "")
+      .split(";")[0]
+      .trim()
+      .toLowerCase();
+    if (header.startsWith("image/")) return header;
+    return "";
+  }
+
+  function bytesToBase64(bytes) {
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  async function downloadCoverImage(pic) {
+    const url = httpsCoverUrl(pic);
+    if (!url) return null;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) {
+        adskipUtils.logDebug(
+          `[AdSkip服务] 封面下载失败 HTTP ${response.status}`,
+        );
+        return null;
+      }
+      const buffer = await response.arrayBuffer();
+      if (!buffer.byteLength || buffer.byteLength > 2000000) {
+        adskipUtils.logDebug("[AdSkip服务] 封面下载失败，体积不合适");
+        return null;
+      }
+      const bytes = new Uint8Array(buffer);
+      const mime = coverMime(bytes, response.headers.get("content-type"));
+      if (!mime) {
+        adskipUtils.logDebug("[AdSkip服务] 封面下载失败，不是可识别的图片");
+        return null;
+      }
+      return { mime, data: bytesToBase64(bytes) };
+    } catch (error) {
+      adskipUtils.logDebug("[AdSkip服务] 封面下载失败", error);
+      return null;
+    }
+  }
+
   window.adskipSubtitleService = {
     getVideoSubtitles,
     getSubtitlePreview,
     downloadSubtitleFile,
+    downloadCoverImage,
     getVideoData,
     clearCache,
   };

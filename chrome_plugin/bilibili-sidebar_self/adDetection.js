@@ -64,6 +64,7 @@ async function getVideoSubtitleData(forceRefresh = false) {
       duration: videoData.duration || 0,
       pages: videoData.pages || [],
       pubdate: videoData.pubdate || 0,
+      pic: videoData.pic || "",
       dimension: videoData.dimension,
       subtitle: videoData.subtitle || {},
       hasSubtitle:
@@ -167,6 +168,15 @@ async function getVideoSubtitleData(forceRefresh = false) {
       );
     }
 
+    if (videoData.pic) {
+      const coverImage = await adskipSubtitleService.downloadCoverImage(
+        videoData.pic,
+      );
+      if (coverImage) {
+        keyParams.cover_image = coverImage;
+      }
+    }
+
     adskipUtils.logDebug(
       "[AdSkip广告检测] 字幕数据获取完成:",
       {
@@ -177,6 +187,7 @@ async function getVideoSubtitleData(forceRefresh = false) {
         subtitlesCount: keyParams.subtitle_contents
           ? keyParams.subtitle_contents[0].length
           : 0,
+        cover: keyParams.cover_image ? keyParams.cover_image.mime : "无",
       },
       { throttle: 5000 },
     );
@@ -1185,7 +1196,15 @@ function normalizeTranscribedSubtitles(items) {
       if (!content || Number.isNaN(from) || from < 0) {
         return null;
       }
-      return { from, content };
+      const normalized = { from, content };
+      const toValue = item.to ?? item.end ?? item.end_time;
+      if (toValue != null && toValue !== "") {
+        const to = Number(toValue);
+        if (!Number.isNaN(to)) {
+          normalized.to = to;
+        }
+      }
+      return normalized;
     })
     .filter(Boolean);
 }

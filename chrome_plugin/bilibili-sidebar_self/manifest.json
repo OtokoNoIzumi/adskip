@@ -7,7 +7,11 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "host_permissions": ["*://*.bilibili.com/*", "https://localhost:3000/*"],
+  "host_permissions": [
+    "*://*.bilibili.com/*",
+    "*://*.hdslb.com/*",
+    "https://localhost:3000/*"
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
