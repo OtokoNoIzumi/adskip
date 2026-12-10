@@ -22,16 +22,33 @@ let insightOutlineProgrammaticScroll = false;
 let subtitleTimelineLastSubtitles = [];
 let subtitleTimelineLastMeta = { title: "", bvid: "", adRanges: [] };
 let subtitleToastTimerId = null;
+let revealedAdRangeKeys = new Set();
 let currentSubtitleCopyMode = "all";
 const SUBTITLE_COPY_MODE_META = {
-  all: { label: "复制全部", icon: "📋", desc: "大纲结论 + 完整字幕" },
-  all_no_ad: {
-    label: "复制全部（去广告）",
-    icon: "🧹",
-    desc: "大纲结论 + 仅正片字幕",
+  all: {
+    label: "复制全部",
+    icon: "📋",
+    desc: "要点与字幕，略去纯广告",
+    tip: "复制要点与字幕，自动略去纯广告",
   },
-  summary: { label: "仅结论", icon: "💡", desc: "核心结论 + 评分 + 时间轴" },
-  subtitles: { label: "仅字幕", icon: "📝", desc: "带时间戳字幕全文" },
+  all_no_ad: {
+    label: "不含广告",
+    icon: "🧹",
+    desc: "正片要点与字幕，全去广告",
+    tip: "复制要点与字幕，略去全部广告时段",
+  },
+  summary: {
+    label: "仅要点",
+    icon: "💡",
+    desc: "结论、评分与时间轴",
+    tip: "仅复制结论、评分与时间轴",
+  },
+  subtitles: {
+    label: "完整字幕",
+    icon: "📝",
+    desc: "未删减原文（含广告）",
+    tip: "复制未删减的完整字幕，保留广告并标注起止",
+  },
 };
 
 function formatSubtitleTime(seconds) {
@@ -126,6 +143,25 @@ function buildInsightHash(insightData) {
   return `${videoStatus}__${mainPoint}__${recommendationReason}__${valueScore}__${timelineHash}__${rangeHash(insightData?.timeline_gaps)}__${rangeHash(insightData?.visual_anchors)}`;
 }
 
+function getAdRangeKey(adRange) {
+  return `${adRange.start}-${adRange.end}`;
+}
+
+// 主动跳入广告区间时同步解开对应字幕遮罩，使用 .reveal 与悬停的 .reveal-group 隔离
+function revealAdRangeInSubtitleList(adRange) {
+  const adKey = getAdRangeKey(adRange);
+  revealedAdRangeKeys.add(adKey);
+  const list = document.getElementById("adskip-subtitle-list");
+  if (!list) return;
+  list.querySelectorAll(".adskip-subtitle-item.ad-segment").forEach((row) => {
+    if (row.dataset.adRangeKey !== adKey) return;
+    const textEl = row.querySelector(".adskip-subtitle-text.ad-mask");
+    if (textEl) {
+      textEl.classList.add("reveal");
+    }
+  });
+}
+
 function jumpToPlayerTime(targetTime) {
   const player = adskipUtils.findVideoPlayer();
   if (player) {
@@ -133,6 +169,7 @@ function jumpToPlayerTime(targetTime) {
     const matchedAd = findMatchingAdRange(time, getCurrentAdRanges());
     if (matchedAd) {
       adskipVideoMonitor.allowAdSegmentOnce(matchedAd.start, matchedAd.end);
+      revealAdRangeInSubtitleList(matchedAd);
     }
     player.currentTime = time;
     subtitleTimelineManualLock = false;
@@ -283,12 +320,12 @@ function formatAdHighlightMarkdown(ad) {
     start_time: ad.start,
   };
   return [
-    `### ${rangeLabel}（商单内看点）`,
+    `### ${rangeLabel}（广告时段）`,
     formatEntryMarkdownLine(entry, ad.start, false),
   ].join("\n");
 }
 
-function formatMarkdownSummary(meta, insightData) {
+function formatMarkdownSummary(meta, insightData, includeAdHighlights = true) {
   const timeline = Array.isArray(insightData?.timeline)
     ? insightData.timeline
     : [];
@@ -299,7 +336,9 @@ function formatMarkdownSummary(meta, insightData) {
     ? insightData.visual_anchors
     : [];
   const adRanges = Array.isArray(meta?.adRanges) ? meta.adRanges : [];
-  const highlightAds = adRanges.filter(shouldDisplayAdHighlight);
+  const highlightAds = includeAdHighlights
+    ? adRanges.filter(shouldDisplayAdHighlight)
+    : [];
   const mainPoint = String(insightData?.main_point || "").trim();
   const recommendationReason = String(
     insightData?.recommendation_reason || "",
@@ -373,63 +412,106 @@ function formatMarkdownSummary(meta, insightData) {
   return lines.join("\n");
 }
 
-function formatSubtitlesText(meta, subtitles, adRanges, excludeAds = false) {
+function formatSubtitlesText(
+  meta,
+  subtitles,
+  adRanges,
+  adFilterMode = "keep_all",
+) {
   if (!Array.isArray(subtitles) || subtitles.length === 0) {
-    return "";
+    return { text: "", omittedCount: 0 };
   }
   const cleanTitle = String(meta?.title || "")
     .replace(/_哔哩哔哩_bilibili$/i, "")
     .trim();
   const lines = [`## ${cleanTitle ? `${cleanTitle} - ` : ""}字幕时间轴`];
   const ranges = Array.isArray(adRanges) ? adRanges : [];
-  let activeAdRange = null;
+  let activeKeptAdRange = null;
+  let lastOmittedAdRange = null;
+  let omittedCount = 0;
 
   subtitles.forEach((item) => {
     const t = Number(item.from || 0);
     const matchedRange = findMatchingAdRange(t, ranges);
-    if (excludeAds) {
-      if (!matchedRange) {
-        lines.push(`[${formatSubtitleTime(t)}] ${item.content || ""}`);
+    const shouldOmit =
+      Boolean(matchedRange) &&
+      (adFilterMode === "omit_all" ||
+        (adFilterMode === "omit_pure" &&
+          !shouldDisplayAdHighlight(matchedRange)));
+
+    if (
+      activeKeptAdRange &&
+      (activeKeptAdRange !== matchedRange || shouldOmit)
+    ) {
+      lines.push("<广告结束>");
+      activeKeptAdRange = null;
+    }
+
+    if (shouldOmit) {
+      if (lastOmittedAdRange !== matchedRange) {
+        lines.push(
+          `<${formatSubtitleTime(matchedRange.start)} - ${formatSubtitleTime(matchedRange.end)} 广告已省略>`,
+        );
+        lastOmittedAdRange = matchedRange;
+        omittedCount += 1;
       }
       return;
     }
-    if (activeAdRange && activeAdRange !== matchedRange) {
-      lines.push("<植入广告结束>");
-      activeAdRange = null;
-    }
-    if (matchedRange && activeAdRange !== matchedRange) {
+
+    lastOmittedAdRange = null;
+    if (matchedRange && activeKeptAdRange !== matchedRange) {
       lines.push(
-        `<植入广告开始 ${formatSubtitleTime(matchedRange.start)} - ${formatSubtitleTime(matchedRange.end)}>`,
+        `<广告开始 ${formatSubtitleTime(matchedRange.start)} - ${formatSubtitleTime(matchedRange.end)}>`,
       );
-      activeAdRange = matchedRange;
+      activeKeptAdRange = matchedRange;
     }
     lines.push(`[${formatSubtitleTime(t)}] ${item.content || ""}`);
   });
-  if (!excludeAds && activeAdRange) {
-    lines.push("<植入广告结束>");
+  if (activeKeptAdRange) {
+    lines.push("<广告结束>");
   }
-  return lines.join("\n");
+  return { text: lines.join("\n"), omittedCount };
 }
 
-function formatCopyPayload(mode, meta, insightData, subtitles, adRanges) {
-  const summaryText = formatMarkdownSummary(meta, insightData);
-  const excludeAds = mode === "all_no_ad";
-  const subtitlesText = formatSubtitlesText(
+function buildCopyResult(mode, meta, insightData, subtitles, adRanges) {
+  const includeAdHighlights = mode !== "all_no_ad";
+  const summaryText = formatMarkdownSummary(
+    meta,
+    insightData,
+    includeAdHighlights,
+  );
+  const adFilterMode =
+    mode === "all_no_ad"
+      ? "omit_all"
+      : mode === "all"
+        ? "omit_pure"
+        : "keep_all";
+  const subtitleRes = formatSubtitlesText(
     meta,
     subtitles,
     adRanges,
-    excludeAds,
+    adFilterMode,
   );
   if (mode === "summary") {
-    return summaryText;
+    return { text: summaryText, omittedCount: 0 };
   }
   if (mode === "subtitles") {
-    return subtitlesText;
+    return { text: subtitleRes.text, omittedCount: 0 };
   }
-  if (summaryText && subtitlesText) {
-    return `${summaryText}\n\n---\n\n${subtitlesText}`;
+  if (summaryText && subtitleRes.text) {
+    return {
+      text: `${summaryText}\n\n---\n\n${subtitleRes.text}`,
+      omittedCount: subtitleRes.omittedCount,
+    };
   }
-  return summaryText || subtitlesText || "";
+  return {
+    text: summaryText || subtitleRes.text || "",
+    omittedCount: subtitleRes.omittedCount,
+  };
+}
+
+function formatCopyPayload(mode, meta, insightData, subtitles, adRanges) {
+  return buildCopyResult(mode, meta, insightData, subtitles, adRanges).text;
 }
 
 async function triggerManualVideoAnalysis(forceReanalyze = false) {
@@ -794,7 +876,7 @@ function renderSubtitleInsightPanel(insightData) {
 
         const adBadge = document.createElement("span");
         adBadge.className = "adskip-seg-ad-note-badge";
-        adBadge.textContent = "商单内看点";
+        adBadge.textContent = "广告时段";
         segTopRow.appendChild(adBadge);
 
         const segCopyBtn = document.createElement("button");
@@ -1105,6 +1187,9 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
     return;
   }
 
+  if (subtitleTimelineVideoId !== currentVideoId) {
+    revealedAdRangeKeys.clear();
+  }
   subtitleTimelineVideoId = currentVideoId;
   subtitleTimelineLastSubtitleHash = subtitleHash;
   subtitleTimelineLastAdHash = adHash;
@@ -1173,10 +1258,16 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
     textEl.textContent = item.content || "";
     const maskGroup = maskGroupByIndex[index];
     if (maskGroup) {
+      const matchedAd = findMatchingAdRange(subtitleTime, adRanges);
+      const adRangeKey = getAdRangeKey(matchedAd);
       row.classList.add("ad-segment");
       row.dataset.maskGroup = maskGroup;
+      row.dataset.adRangeKey = adRangeKey;
       textEl.classList.add("ad-mask");
       textEl.dataset.maskGroup = maskGroup;
+      if (revealedAdRangeKeys.has(adRangeKey)) {
+        textEl.classList.add("reveal");
+      }
       if (!maskGroupEls.has(maskGroup)) {
         maskGroupEls.set(maskGroup, { textEls: [], rowEls: [] });
       }
@@ -1371,7 +1462,7 @@ function updateSubtitleExportButtonState() {
 
   if (primaryBtn) {
     primaryBtn.textContent = `${modeInfo.icon} ${modeInfo.label}`;
-    primaryBtn.title = `${modeInfo.desc}（兼容 Notion / Obsidian）`;
+    primaryBtn.title = modeInfo.tip;
     const insightData = getTimelineInsightData();
     const hasAnyContent =
       subtitleTimelineLastSubtitles.length > 0 ||
@@ -1385,10 +1476,13 @@ function updateSubtitleExportButtonState() {
   }
 
   menuItems.forEach((item) => {
+    const itemMeta = SUBTITLE_COPY_MODE_META[item.dataset.mode];
     const isNoAdMode = item.dataset.mode === "all_no_ad";
     if (isNoAdMode) {
       item.disabled = !hasAds;
-      item.title = hasAds ? "" : "当前视频无植入广告";
+      item.title = hasAds ? itemMeta.tip : "当前视频无广告";
+    } else if (itemMeta) {
+      item.title = itemMeta.tip;
     }
     item.classList.toggle("active", item.dataset.mode === effectiveMode);
   });
@@ -1403,15 +1497,27 @@ function executeSubtitleCopy(mode) {
     targetMode = "all";
   }
   const insightData = getTimelineInsightData();
-  const text = formatCopyPayload(
+  const { text, omittedCount } = buildCopyResult(
     targetMode,
     subtitleTimelineLastMeta,
     insightData,
     subtitleTimelineLastSubtitles,
     subtitleTimelineLastMeta.adRanges,
   );
-  const label = SUBTITLE_COPY_MODE_META[targetMode].label;
-  copyTextWithToast(text, `已${label}（Markdown）`);
+  let toastMsg = "已复制要点与字幕";
+  if (targetMode === "all") {
+    toastMsg =
+      omittedCount > 0
+        ? `已复制，略去 ${omittedCount} 段广告`
+        : "已复制要点与字幕";
+  } else if (targetMode === "all_no_ad") {
+    toastMsg = "已复制，已略去全部广告";
+  } else if (targetMode === "summary") {
+    toastMsg = "已复制视频要点";
+  } else if (targetMode === "subtitles") {
+    toastMsg = "已复制完整字幕";
+  }
+  copyTextWithToast(text, toastMsg);
 }
 
 async function ensureSubtitleTimelineUI() {
@@ -1456,19 +1562,19 @@ async function ensureSubtitleTimelineUI() {
                     <div id="adskip-copy-menu" class="adskip-copy-menu">
                         <button type="button" class="adskip-copy-menu-item" data-mode="all">
                             <span class="mode-title">📋 复制全部</span>
-                            <span class="mode-desc">大纲结论 + 完整字幕</span>
+                            <span class="mode-desc">要点与字幕，略去纯广告</span>
                         </button>
                         <button type="button" class="adskip-copy-menu-item" data-mode="all_no_ad">
-                            <span class="mode-title">🧹 复制全部（去广告）</span>
-                            <span class="mode-desc">大纲结论 + 仅正片字幕</span>
+                            <span class="mode-title">🧹 不含广告</span>
+                            <span class="mode-desc">正片要点与字幕，全去广告</span>
                         </button>
                         <button type="button" class="adskip-copy-menu-item" data-mode="summary">
-                            <span class="mode-title">💡 仅结论</span>
-                            <span class="mode-desc">核心结论 + 评分 + 时间轴</span>
+                            <span class="mode-title">💡 仅要点</span>
+                            <span class="mode-desc">结论、评分与时间轴</span>
                         </button>
                         <button type="button" class="adskip-copy-menu-item" data-mode="subtitles">
-                            <span class="mode-title">📝 仅字幕</span>
-                            <span class="mode-desc">带时间戳字幕全文</span>
+                            <span class="mode-title">📝 完整字幕</span>
+                            <span class="mode-desc">未删减原文（含广告）</span>
                         </button>
                     </div>
                 </div>

@@ -416,4 +416,4 @@ ui.js模块在处理白名单相关的UI交互方面存在一些值得优化的�
 
 - `getCurrentAdRanges` 透传 `integration`、`non_ad_content`、`score`、`reason` 并纳入 `adHash`（不向大纲透传 `sponsor`）；`isSubtitleInAdRange` 改为左闭右开 `[start, end)`，消除广告后首句正片字幕被误遮蔽的问题。
 - 新增 `resolveReasonMeta(entry)`：对空串或纯空白 `reason` 严格不渲染；非空时按 `score <= 6`（`⚠️` 警告态 `.is-warn`）与 `score >= 7` 或空分（`💬` 中性审阅态 `.is-note`）统一分流侧栏气泡与 Markdown 引用行。
-- 新增 `shouldDisplayAdHighlight(ad)`：仅当 `non_ad_content` 非空且已评出有效数字分 `score >= 6` 时，将商单内看点按时间穿插进侧栏大纲与 `formatMarkdownSummary`；`formatSubtitlesText` 使用 `<植入广告开始 ...>` / `<植入广告结束>` 区块标记，并支持 `all_no_ad`（复制全部·去广告）模式。
+- 新增 `shouldDisplayAdHighlight(ad)`：仅当 `non_ad_content` 非空且已评出有效数字分 `score >= 6` 时，以「广告时段」徽标穿插进侧栏大纲与 `formatMarkdownSummary`。导出提供四档策略：`all`（默认略去纯广告、保留 `>= 6` 分广告看点与对应原文）、`all_no_ad`（大纲与字幕同步略去全部广告）、`summary`（仅要点）、`subtitles`（未删减完整字幕）；被略过的广告区间统一输出一行 `<MM:SS - MM:SS 广告已省略>` 占位，被保留的广告字幕以 `<广告开始 ...>` / `<广告结束>` 包裹。
