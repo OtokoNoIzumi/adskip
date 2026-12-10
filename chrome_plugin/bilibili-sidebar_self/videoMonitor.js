@@ -15,6 +15,22 @@ let _lastUploaderName = "";
 let _lastWhitelistStatus = false;
 let _lastGlobalSkipStatus = true;
 
+// 用户主动点击商单内看点时，对该广告区间授予单次免跳过豁免
+let manualAdExemption = null; // { videoId, start, end }
+
+function allowAdSegmentOnce(startTime, endTime) {
+  const videoId = adskipUtils.getCurrentVideoId().id || "";
+  const start = Number(startTime);
+  const end = Number(endTime);
+  if (Number.isNaN(start) || Number.isNaN(end)) {
+    return;
+  }
+  manualAdExemption = { videoId, start, end };
+  adskipUtils.logDebug(
+    `授予单次广告跳转豁免: [${start.toFixed(1)}s - ${end.toFixed(1)}s]`,
+  );
+}
+
 // 添加全局函数，用于获取当前播放时间（优先使用缓存的时间）
 function getCurrentRealPlaybackTime() {
   const now = Date.now();
@@ -69,7 +85,7 @@ function setupPlaybackTimeMonitor() {
   }, 100); // 每100ms更新一次
 
   // 页面卸载时清理资源
-  window.addEventListener("unload", function () {
+  window.addEventListener("pagehide", function () {
     if (window.playbackTimeMonitorInterval) {
       clearInterval(window.playbackTimeMonitorInterval);
     }
@@ -92,6 +108,7 @@ function setupAdSkipMonitor(adTimestamps) {
 
   // 更新当前生效的时间段（包括空数组的情况）
   currentAdTimestamps = adTimestamps || [];
+  manualAdExemption = null;
 
   // 保存到本地存储（包括空数组的情况）
   if (currentVideoId) {
@@ -110,8 +127,8 @@ function setupAdSkipMonitor(adTimestamps) {
     return;
   }
 
-  // 添加window unload事件监听，确保在页面卸载时清理资源
-  window.addEventListener("unload", function () {
+  // 添加window pagehide事件监听，确保在页面卸载时清理资源
+  window.addEventListener("pagehide", function () {
     if (window.adSkipCheckInterval) {
       clearInterval(window.adSkipCheckInterval);
       window.adSkipCheckInterval = null;
@@ -270,8 +287,26 @@ function checkAndSkip() {
     }
     lastCheckTime = currentTime;
 
+    // 检查主动跳转的广告单次豁免是否已失效（切视频、倒回段前或播完该段后自动收回）
+    if (manualAdExemption) {
+      if (
+        manualAdExemption.videoId !== currentVideoId ||
+        currentTime < manualAdExemption.start - 1 ||
+        currentTime >= manualAdExemption.end
+      ) {
+        manualAdExemption = null;
+      }
+    }
+
     // 广告检测逻辑：使用百分比计算
     for (const ad of currentAdTimestamps) {
+      if (
+        manualAdExemption &&
+        Math.abs(ad.start_time - manualAdExemption.start) < 1 &&
+        Math.abs(ad.end_time - manualAdExemption.end) < 1
+      ) {
+        continue;
+      }
       // 计算广告时长
       const adDuration = ad.end_time - ad.start_time;
 
@@ -304,6 +339,7 @@ function checkAndSkip() {
  * 标记视频进度条上的广告位点（包含AI广告和手动设置的跳过片段）
  */
 async function markAdPositionsOnProgressBar() {
+  if (!isExtensionContextValid()) return;
   // 查找视频播放器
   const videoPlayer = adskipUtils.findVideoPlayer();
   if (!videoPlayer) {
@@ -671,7 +707,7 @@ function setupUrlChangeMonitor() {
   }, 1000);
 
   // 页面卸载时清理资源
-  window.addEventListener("unload", function () {
+  window.addEventListener("pagehide", function () {
     if (paramCheckInterval) {
       clearInterval(paramCheckInterval);
     }
@@ -757,6 +793,7 @@ async function reinitialize() {
 
   // 清空当前广告时间戳
   currentAdTimestamps = [];
+  manualAdExemption = null;
 
   // 重置15秒已读标记兜底判断
   _hasMarkedReadForCurrentVideo = false;
@@ -1004,6 +1041,11 @@ function setupSkipIntroOutroMonitor() {
   _monitorLastUploader = null;
 
   window.skipIntroOutroInterval = setInterval(async () => {
+    if (!isExtensionContextValid()) {
+      clearInterval(window.skipIntroOutroInterval);
+      window.skipIntroOutroInterval = null;
+      return;
+    }
     // 1. 获取播放器
     const videoPlayer = document.querySelector("video");
     if (!videoPlayer || videoPlayer.paused) return;
@@ -1152,6 +1194,7 @@ function resetSkipIntroOutroState() {
 // 导出模块函数
 window.adskipVideoMonitor = {
   setupAdSkipMonitor,
+  allowAdSegmentOnce,
   checkAndSkip,
   markAdPositionsOnProgressBar,
   setupAdMarkerMonitor,

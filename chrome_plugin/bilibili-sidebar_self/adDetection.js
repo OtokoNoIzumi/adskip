@@ -168,15 +168,6 @@ async function getVideoSubtitleData(forceRefresh = false) {
       );
     }
 
-    if (videoData.pic) {
-      const coverImage = await adskipSubtitleService.downloadCoverImage(
-        videoData.pic,
-      );
-      if (coverImage) {
-        keyParams.cover_image = coverImage;
-      }
-    }
-
     adskipUtils.logDebug(
       "[AdSkip广告检测] 字幕数据获取完成:",
       {
@@ -187,7 +178,7 @@ async function getVideoSubtitleData(forceRefresh = false) {
         subtitlesCount: keyParams.subtitle_contents
           ? keyParams.subtitle_contents[0].length
           : 0,
-        cover: keyParams.cover_image ? keyParams.cover_image.mime : "无",
+        hasCoverPic: Boolean(keyParams.pic),
       },
       { throttle: 5000 },
     );
@@ -363,6 +354,8 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
   if (typeof syncExceptionBadges === "function") {
     setTimeout(() => syncExceptionBadges(), 50);
   }
+
+  adskipUI.refreshSubtitlePanel(false);
 
   return button;
 }
@@ -640,7 +633,8 @@ async function processVideoAdStatus(
       return statusResult;
     }
 
-    // 11. 获取完整字幕数据：包含字幕信息
+    // 11. 尽早切入准备态并获取完整字幕数据（避免按钮长期停留在初始状态）
+    updateVideoStatus(VIDEO_STATUS.PREPARE, {}, "准备获取字幕与分析");
     const subtitleData = await getVideoSubtitleData(!isInitialLoad);
 
     // 判断bvid和videoId是否一致，或者videoId和epid是否一致（允许epid作为videoId的情况，不加'ep'前缀）
@@ -766,8 +760,13 @@ async function processVideoAdStatus(
         }
 
         if (isVideoIdStillMatch) {
-          // 获取最新数据
-          const latestSubtitleData = await getVideoSubtitleData();
+          // 优先复用已拉取的字幕数据，避免重复调用 B 站字幕接口
+          const latestSubtitleData =
+            subtitleData?.hasSubtitle &&
+            Array.isArray(subtitleData.subtitle_contents?.[0]) &&
+            subtitleData.subtitle_contents[0].length > 0
+              ? subtitleData
+              : await getVideoSubtitleData();
           if (
             latestSubtitleData.hasSubtitle &&
             (latestSubtitleData.bvid === videoId ||
@@ -908,15 +907,33 @@ async function sendDetectionRequest(subtitleData) {
   updateVideoStatus(VIDEO_STATUS.DETECTING, {}, "发送检测请求");
 
   try {
-    // 获取用户信息
-    let userInfo = null;
-    if (typeof adskipCredentialService !== "undefined") {
-      userInfo = await adskipCredentialService
-        .getBilibiliLoginStatus()
-        .catch((error) => {
-          adskipUtils.logDebug("[AdSkip广告检测] 获取用户信息失败:", error);
-          return null;
-        });
+    // 并行获取用户信息与按需拉取封面图（仅在真正发起检测请求时才下载封面）
+    const userInfoPromise =
+      typeof adskipCredentialService !== "undefined"
+        ? adskipCredentialService
+            .getBilibiliLoginStatus()
+            .catch((error) => {
+              adskipUtils.logDebug("[AdSkip广告检测] 获取用户信息失败:", error);
+              return null;
+            })
+        : Promise.resolve(null);
+
+    const coverPromise =
+      !subtitleData.cover_image && subtitleData.pic
+        ? adskipSubtitleService
+            .downloadCoverImage(subtitleData.pic)
+            .catch((error) => {
+              adskipUtils.logDebug("[AdSkip广告检测] 获取封面图失败:", error);
+              return null;
+            })
+        : Promise.resolve(subtitleData.cover_image || null);
+
+    const [userInfo, coverImage] = await Promise.all([
+      userInfoPromise,
+      coverPromise,
+    ]);
+    if (coverImage && !subtitleData.cover_image) {
+      subtitleData.cover_image = coverImage;
     }
     adskipUtils.logDebug("[AdSkip广告检测] - 用户信息:", userInfo);
     // 准备请求数据

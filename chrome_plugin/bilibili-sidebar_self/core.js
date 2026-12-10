@@ -269,8 +269,12 @@ async function applyNewAdTimestamps(newTimestamps) {
 window.adskipCore = window.adskipCore || {};
 window.adskipCore.applyNewAdTimestamps = applyNewAdTimestamps;
 
-// 在页面加载后初始化
-window.addEventListener("load", init);
+// 在 DOM 就绪后立即初始化，避免等待整页推荐封面等外链图片加载完成
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init, { once: true });
+} else {
+  init();
+}
 
 // 消息监听器 - 响应popup的请求
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

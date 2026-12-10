@@ -207,6 +207,7 @@ const STORAGE_KEYS = {
   SKIP_INTRO_OUTRO_UPLOADER_LIST: "adskip_skip_intro_outro_uploader_list", // UP主跳过设置清单
   SUBTITLE_TIMELINE_DEFAULT_COLLAPSED:
     "adskip_subtitle_timeline_default_collapsed",
+  SUBTITLE_COPY_MODE: "adskip_subtitle_copy_mode",
   FEATURE_ENTITLEMENT_CACHE: "adskip_feature_entitlement_cache",
   AI_CHAT_TRIAL_USED_COUNT: "adskip_ai_chat_trial_used_count",
   PRO_UPDATE_ADS_LAST_DATE: "adskip_pro_update_ads_last_date",
@@ -225,6 +226,7 @@ const STORAGE_KEYS = {
     "adskip_skip_outro_duration",
     "adskip_skip_intro_outro_uploader_list",
     "adskip_subtitle_timeline_default_collapsed",
+    "adskip_subtitle_copy_mode",
   ],
   WHITELIST_KEYS: ["adskip_uploader_whitelist"],
   // 所有保留的键（不会被数据清除操作删除的键）
@@ -2901,6 +2903,35 @@ async function setSubtitleTimelineDefaultCollapsed(collapsed) {
   });
 }
 
+const VALID_SUBTITLE_COPY_MODES = ["all", "all_no_ad", "summary", "subtitles"];
+
+async function getSubtitleCopyMode() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(STORAGE_KEYS.SUBTITLE_COPY_MODE, (result) => {
+      if (chrome.runtime.lastError) {
+        resolve("all");
+        return;
+      }
+      const mode = result[STORAGE_KEYS.SUBTITLE_COPY_MODE];
+      resolve(VALID_SUBTITLE_COPY_MODES.includes(mode) ? mode : "all");
+    });
+  });
+}
+
+async function setSubtitleCopyMode(mode) {
+  const safeMode = VALID_SUBTITLE_COPY_MODES.includes(mode) ? mode : "all";
+  return new Promise((resolve) => {
+    chrome.storage.local.set(
+      {
+        [STORAGE_KEYS.SUBTITLE_COPY_MODE]: safeMode,
+      },
+      () => {
+        resolve(!chrome.runtime.lastError);
+      },
+    );
+  });
+}
+
 async function getAiChatTrialUsedCount() {
   return new Promise((resolve) => {
     chrome.storage.local.get(
@@ -3718,6 +3749,8 @@ window.adskipStorage = {
   getUsageStats,
   getSubtitleTimelineDefaultCollapsed,
   setSubtitleTimelineDefaultCollapsed,
+  getSubtitleCopyMode,
+  setSubtitleCopyMode,
   getAiChatTrialUsedCount,
   getFeatureEntitlement,
   refreshFeatureEntitlement,
