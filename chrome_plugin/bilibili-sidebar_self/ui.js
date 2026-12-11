@@ -87,6 +87,58 @@ function parseDatasetList(text) {
   }
 }
 
+function parseDatasetObject(text) {
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function buildStaleBadgeInfo(timeContext) {
+  if (!timeContext || typeof timeContext !== "object") return null;
+  const coef =
+    typeof timeContext.time_sensitive_coefficient === "number"
+      ? timeContext.time_sensitive_coefficient
+      : null;
+  const eventDate = String(timeContext["核心事件日期"] || "").trim();
+  const pubDate = String(timeContext["视频发布日期"] || "").trim();
+  const spanDays =
+    typeof timeContext["事件跨度天数"] === "number"
+      ? timeContext["事件跨度天数"]
+      : null;
+  const lagDays =
+    typeof timeContext["发布滞后天数"] === "number"
+      ? timeContext["发布滞后天数"]
+      : null;
+  const ageDays =
+    typeof timeContext["事件距今天数"] === "number"
+      ? timeContext["事件距今天数"]
+      : null;
+
+  if (!eventDate && (coef === null || coef < 60)) return null;
+
+  let label = "";
+  if (lagDays !== null && lagDays >= 14) {
+    label = `冷饭·滞后${lagDays}天`;
+  } else if (ageDays !== null && ageDays >= 60) {
+    label = `旧闻·距今${ageDays}天`;
+  }
+  if (!label) return null;
+
+  const details = [];
+  if (eventDate) details.push(`事件：${eventDate}`);
+  if (pubDate) details.push(`发布：${pubDate}`);
+  if (spanDays !== null && spanDays > 0) details.push(`跨度：${spanDays}天`);
+  if (lagDays !== null) details.push(`发布滞后：${lagDays}天`);
+  if (ageDays !== null) details.push(`距今：${ageDays}天`);
+  return { label, title: details.join(" | ") };
+}
+
 function getTimelineInsightData() {
   const button = document.getElementById("adskip-button");
   if (!button) {
@@ -94,6 +146,7 @@ function getTimelineInsightData() {
       timeline: [],
       timeline_gaps: [],
       visual_anchors: [],
+      time_context: null,
       value_score: null,
       recommendation_reason: "",
       main_point: "",
@@ -117,6 +170,7 @@ function getTimelineInsightData() {
     timeline: parseDatasetList(button.dataset.timeline),
     timeline_gaps: parseDatasetList(button.dataset.timelineGaps),
     visual_anchors: parseDatasetList(button.dataset.visualAnchors),
+    time_context: parseDatasetObject(button.dataset.timeContext),
     value_score: valueScore,
     recommendation_reason: recommendationReason,
     main_point: mainPoint,
@@ -129,6 +183,8 @@ function buildInsightHash(insightData) {
   const mainPoint = insightData?.main_point || "";
   const recommendationReason = insightData?.recommendation_reason || "";
   const valueScore = insightData?.value_score ?? "";
+  const staleInfo = buildStaleBadgeInfo(insightData?.time_context);
+  const staleKey = staleInfo ? staleInfo.label : "";
   const timelineHash = (insightData?.timeline || [])
     .map((item) => {
       const grouped = Array.isArray(item.items) && item.items.length >= 2;
@@ -140,7 +196,7 @@ function buildInsightHash(insightData) {
     (ranges || [])
       .map((item) => `${item.start_time}-${item.end_time}`)
       .join("|");
-  return `${videoStatus}__${mainPoint}__${recommendationReason}__${valueScore}__${timelineHash}__${rangeHash(insightData?.timeline_gaps)}__${rangeHash(insightData?.visual_anchors)}`;
+  return `${videoStatus}__${mainPoint}__${recommendationReason}__${valueScore}__${staleKey}__${timelineHash}__${rangeHash(insightData?.timeline_gaps)}__${rangeHash(insightData?.visual_anchors)}`;
 }
 
 function getAdRangeKey(adRange) {
@@ -699,6 +755,15 @@ function renderSubtitleInsightPanel(insightData) {
     scoreBadge.textContent = `${valueScore}分`;
     scoreBadge.title = `大模型综合价值评分：${valueScore}/10`;
     headerLeft.appendChild(scoreBadge);
+  }
+
+  const staleInfo = buildStaleBadgeInfo(insightData?.time_context);
+  if (staleInfo) {
+    const staleBadge = document.createElement("span");
+    staleBadge.className = "adskip-stale-badge";
+    staleBadge.textContent = staleInfo.label;
+    staleBadge.title = staleInfo.title;
+    headerLeft.appendChild(staleBadge);
   }
 
   const headerRight = document.createElement("div");
@@ -1889,7 +1954,7 @@ function createLinkGenerator() {
                 </div>
                 <div class="adskip-button-row">
                     <button id="adskip-restore" class="adskip-btn">↩️ 还原原始设置</button>
-                    <button id="adskip-reset" class="adskip-btn">🗑️ 清空记录</button>
+                    <button id="adskip-reset" class="adskip-btn">🗑️ 清除本片缓存</button>
                 </div>
                 <div class="adskip-button-row">
                     <button id="adskip-reanalyze" class="adskip-btn">🔁 重新分析</button>
@@ -2412,40 +2477,44 @@ function createLinkGenerator() {
             adskipAdmin.showAdminPanel();
           });
       }
-      // 重置按钮 - 清空已保存的视频广告数据
+      // 清除本片缓存按钮 - 仅清理当前视频本地缓存，不影响其他视频与设置
       document
         .getElementById("adskip-reset")
-        .addEventListener("click", function () {
-          // 使用storage模块的集中式方法，获取视频数据键
-          adskipStorage.getVideoDataKeys().then(function (videoKeys) {
-            if (videoKeys.length > 0) {
-              if (
-                confirm(
-                  "确定要清空【所有】已保存的视频广告数据吗？\n注意：此操作不会影响白名单和其他设置。",
-                )
-              ) {
-                adskipStorage.removeKeys(videoKeys).then(() => {
-                  // 清空当前设置
-                  currentAdTimestamps = [];
-                  urlAdTimestamps = [];
-
-                  // 清除现有的监控
-                  if (window.adSkipCheckInterval) {
-                    clearInterval(window.adSkipCheckInterval);
-                    window.adSkipCheckInterval = null;
-                  }
-
-                  // 更新输入框
-                  document.getElementById("adskip-input").value = "";
-                  updateStatusDisplay("已清空所有视频广告数据", "warning");
-
-                  adskipUtils.logDebug("已清空所有视频广告数据");
-                });
-              }
-            } else {
-              updateStatusDisplay("没有已保存的视频广告数据", "info");
+        .addEventListener("click", async function () {
+          const currentVideoId = adskipUtils.getCurrentVideoId().id || "";
+          if (!currentVideoId) {
+            updateStatusDisplay("未识别到当前视频 ID", "warning");
+            return;
+          }
+          try {
+            adskipAdDetection.clearForcedSubtitleCache(currentVideoId);
+            await adskipStorage.removeVideoData(currentVideoId);
+            currentAdTimestamps = [];
+            urlAdTimestamps = [];
+            if (window.adSkipCheckInterval) {
+              clearInterval(window.adSkipCheckInterval);
+              window.adSkipCheckInterval = null;
             }
-          });
+            document.getElementById("adskip-input").value = "";
+            const freshSubtitleData =
+              await adskipAdDetection.getVideoSubtitleData(true);
+            const resetStatus = freshSubtitleData?.hasSubtitle
+              ? adskipAdDetection.VIDEO_STATUS.UNDETECTED
+              : adskipAdDetection.VIDEO_STATUS.NO_SUBTITLE;
+            adskipAdDetection.updateVideoStatus(
+              resetStatus,
+              {},
+              "已清除本片本地缓存",
+            );
+            await renderSubtitleTimelinePanel(true);
+            updateStatusDisplay("已清除当前视频本地缓存", "info");
+            adskipUtils.logDebug(`已清除视频 ${currentVideoId} 本地缓存`);
+          } catch (error) {
+            updateStatusDisplay(`清除本片缓存失败: ${error.message}`, "warning");
+            adskipUtils.logDebug(
+              `清除视频 ${currentVideoId} 本地缓存失败: ${error.message}`,
+            );
+          }
         });
     });
 

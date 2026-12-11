@@ -678,6 +678,12 @@ function saveVideoInsightData(videoId, insightData) {
     typeof insightData.value_score === "number"
       ? insightData.value_score
       : null;
+  const timeContext =
+    insightData.time_context &&
+    typeof insightData.time_context === "object" &&
+    !Array.isArray(insightData.time_context)
+      ? insightData.time_context
+      : null;
 
   if (!mainPoint && !recommendationReason && timeline.length === 0) {
     return Promise.resolve(false);
@@ -691,6 +697,7 @@ function saveVideoInsightData(videoId, insightData) {
     timeline_gaps: timelineGaps,
     visual_anchors: visualAnchors,
     value_score: valueScore,
+    time_context: timeContext,
     savedAt: new Date().toISOString(),
   });
 
@@ -726,6 +733,7 @@ function loadVideoInsightData(videoId) {
     timeline_gaps: [],
     visual_anchors: [],
     value_score: null,
+    time_context: null,
   };
   if (!videoId) {
     return Promise.resolve(empty);
@@ -753,6 +761,12 @@ function loadVideoInsightData(videoId) {
             ? parsed.visual_anchors
             : [],
           value_score: parsed.value_score ?? null,
+          time_context:
+            parsed.time_context &&
+            typeof parsed.time_context === "object" &&
+            !Array.isArray(parsed.time_context)
+              ? parsed.time_context
+              : null,
         });
       } catch (e) {
         adskipUtils.logDebug(
@@ -762,6 +776,24 @@ function loadVideoInsightData(videoId) {
       }
     });
   });
+}
+
+/**
+ * 仅清除指定视频的本地缓存（广告时间轴、洞察数据、无广告白名单与独立字幕缓存），不影响其他视频与设置
+ * @param {string} videoId 视频ID
+ * @returns {Promise<boolean>}
+ */
+async function removeVideoData(videoId) {
+  if (!videoId) return false;
+  const targetKeys = [
+    `${STORAGE_KEYS.VIDEO_PREFIX}${videoId}`,
+    `${STORAGE_KEYS.VIDEO_PREFIX}insight_${videoId}`,
+    `${STORAGE_KEYS.TRANSCRIBED_SUBTITLE_PREFIX}${videoId}`,
+  ];
+  await removeKeys(targetKeys);
+  await removeVideoFromWhitelist(videoId);
+  adskipUtils.logDebug(`[AdSkip存储] 已清除视频 ${videoId} 的本地缓存`);
+  return true;
 }
 
 /**
@@ -3712,6 +3744,7 @@ window.adskipStorage = {
   // 视频 AI 洞察数据管理
   saveVideoInsightData,
   loadVideoInsightData,
+  removeVideoData,
 
   // 新添加的函数
   clearUploaderCache,

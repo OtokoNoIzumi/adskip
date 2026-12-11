@@ -22,6 +22,15 @@ let autoDetectTimerId = null; // 用于存储自动检测的setTimeout ID
 const forcedSubtitleCache = new Map(); // 强制转录结果缓存，按视频ID存储
 
 /**
+ * 清除指定视频在内存中的强制转录字幕缓存
+ * @param {string} videoId 视频ID
+ */
+function clearForcedSubtitleCache(videoId) {
+  if (!videoId) return;
+  forcedSubtitleCache.delete(videoId);
+}
+
+/**
  * 获取视频字幕数据
  * 整合来自adskipSubtitleService的视频信息和字幕数据
  * @param {boolean} forceRefresh 是否强制刷新缓存
@@ -253,6 +262,16 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     button.dataset.visualAnchors = JSON.stringify(data.visual_anchors);
   } else {
     delete button.dataset.visualAnchors;
+  }
+
+  if (
+    data.time_context &&
+    typeof data.time_context === "object" &&
+    !Array.isArray(data.time_context)
+  ) {
+    button.dataset.timeContext = JSON.stringify(data.time_context);
+  } else {
+    delete button.dataset.timeContext;
   }
 
   if (typeof data.value_score === "number") {
@@ -565,6 +584,8 @@ async function processVideoAdStatus(
         statusResult.statusData.timeline_gaps = cachedInsight.timeline_gaps;
         statusResult.statusData.visual_anchors = cachedInsight.visual_anchors;
         statusResult.statusData.value_score = cachedInsight.value_score ?? null;
+        statusResult.statusData.time_context =
+          cachedInsight.time_context || null;
       }
       updateVideoStatus(
         statusResult.status,
@@ -594,6 +615,8 @@ async function processVideoAdStatus(
         statusResult.statusData.timeline_gaps = cachedInsight.timeline_gaps;
         statusResult.statusData.visual_anchors = cachedInsight.visual_anchors;
         statusResult.statusData.value_score = cachedInsight.value_score ?? null;
+        statusResult.statusData.time_context =
+          cachedInsight.time_context || null;
       }
       updateVideoStatus(
         statusResult.status,
@@ -1108,6 +1131,12 @@ async function sendDetectionRequest(subtitleData) {
     const visualAnchors = Array.isArray(result.visual_anchors)
       ? result.visual_anchors
       : [];
+    const timeContext =
+      result.time_context &&
+      typeof result.time_context === "object" &&
+      !Array.isArray(result.time_context)
+        ? result.time_context
+        : null;
     const valueScore =
       typeof result.value_score === "number" ? result.value_score : null;
     const recommendationReason =
@@ -1127,6 +1156,7 @@ async function sendDetectionRequest(subtitleData) {
         timeline: timeline,
         timeline_gaps: timelineGaps,
         visual_anchors: visualAnchors,
+        time_context: timeContext,
         value_score: valueScore,
         recommendation_reason: recommendationReason,
         main_point: mainPoint,
@@ -1159,6 +1189,7 @@ async function sendDetectionRequest(subtitleData) {
       timeline: timeline,
       timeline_gaps: timelineGaps,
       visual_anchors: visualAnchors,
+      time_context: timeContext,
       value_score: valueScore,
     });
 
@@ -1611,6 +1642,7 @@ window.adskipAdDetection = {
   setupManualDetectionTrigger, // 手动触发设置函数
   forceTranscribeForCurrentVideo,
   reanalyzeCurrentVideo,
+  clearForcedSubtitleCache,
   // 移除了 checkAutoDetectionEligibility, startAutoDetectionProcess, initAutoDetection, onVideoUrlChange
 };
 
