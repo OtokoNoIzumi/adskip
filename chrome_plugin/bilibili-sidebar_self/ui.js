@@ -24,6 +24,31 @@ let subtitleTimelineLastMeta = { title: "", bvid: "", adRanges: [] };
 let subtitleToastTimerId = null;
 let revealedAdRangeKeys = new Set();
 let currentSubtitleCopyMode = "all";
+let currentDockTab = "notes";
+let isOpsDrawerOpen = false;
+let fullscreenWatcherBound = false;
+let dockFullscreenObserver = null;
+let insightSplitRatio = 52;
+let insightPaneCollapsed = false;
+let subtitlesPaneCollapsed = false;
+let userManualCollapseState = null;
+let savedCollapsedPreference = false;
+let smartCollapseVideoId = "";
+let currentExceptionState = {
+  globalEnabled: true,
+  whitelistEnabled: false,
+  upName: "",
+  introOutro: null,
+};
+const DOCK_STATUS_META = {
+  "no-subtitle": { label: "无字幕", iconKey: "btn_ban" },
+  "no-ads": { label: "无广告", iconKey: "btn_check" },
+  "has-ads": { label: "已跳广告", pausedLabel: "发现广告", iconKey: "btn_skip" },
+  undetected: { label: "未检测", iconKey: "btn_question" },
+  detecting: { label: "分析中", iconKey: "btn_hourglass" },
+  prepare: { label: "准备中", iconKey: "btn_hourglass" },
+  "quota-exhausted": { label: "次数已满", iconKey: "btn_ban" },
+};
 const SUBTITLE_COPY_MODE_META = {
   all: {
     label: "复制全部",
@@ -701,6 +726,432 @@ function appendAnchorDivider(parent, anchor) {
   parent.appendChild(divider);
 }
 
+function isPlayerFullscreenMode() {
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    return true;
+  }
+  const playerContainer = document.querySelector(".bpx-player-container");
+  if (!playerContainer) return false;
+  const screenMode = playerContainer.getAttribute("data-screen");
+  return screenMode === "full" || screenMode === "web";
+}
+
+function syncDockFullscreenVisibility() {
+  const isFullscreen = isPlayerFullscreenMode();
+  const panel = document.getElementById("adskip-subtitle-panel");
+  const toggleBtn = document.getElementById("adskip-subtitle-toggle");
+  if (panel) {
+    panel.classList.toggle("is-fullscreen-hidden", isFullscreen);
+  }
+  if (toggleBtn) {
+    toggleBtn.classList.toggle("is-fullscreen-hidden", isFullscreen);
+  }
+}
+
+function setupDockFullscreenAutoHide() {
+  const playerContainer = document.querySelector(".bpx-player-container");
+  if (playerContainer && !dockFullscreenObserver) {
+    dockFullscreenObserver = new MutationObserver(() => {
+      syncDockFullscreenVisibility();
+    });
+    dockFullscreenObserver.observe(playerContainer, {
+      attributes: true,
+      attributeFilter: ["data-screen"],
+    });
+  }
+
+  if (!fullscreenWatcherBound) {
+    fullscreenWatcherBound = true;
+    document.addEventListener("fullscreenchange", syncDockFullscreenVisibility);
+    document.addEventListener(
+      "webkitfullscreenchange",
+      syncDockFullscreenVisibility,
+    );
+  }
+  syncDockFullscreenVisibility();
+}
+
+function resolveStatusKeyFromButton(button) {
+  if (!button) return "undetected";
+  const statusMap = {
+    "0": "no-subtitle",
+    "1": "no-ads",
+    "2": "has-ads",
+    "3": "undetected",
+    "4": "detecting",
+    "5": "prepare",
+    "6": "quota-exhausted",
+  };
+  const code = button.dataset.status;
+  if (code !== undefined && statusMap[code]) {
+    return statusMap[code];
+  }
+  const classes = [
+    "quota-exhausted",
+    "detecting",
+    "has-ads",
+    "no-ads",
+    "no-subtitle",
+    "prepare",
+    "undetected",
+  ];
+  return classes.find((cls) => button.classList.contains(cls)) || "undetected";
+}
+
+function syncToggleStatusDot() {
+  renderCollapsedToggleCard(getTimelineInsightData());
+}
+
+function mountStatusButtonIntoDock() {
+  const slot = document.getElementById("adskip-dock-status-slot");
+  const button = document.getElementById("adskip-button");
+  if (slot && button && button.parentElement !== slot) {
+    slot.appendChild(button);
+  }
+  syncToggleStatusDot();
+}
+
+async function restoreAutoSkipFromSignal() {
+  await adskipStorage.setEnabled(true);
+  const checkbox = document.getElementById("adskip-toggle");
+  if (checkbox) checkbox.checked = true;
+
+  const desc = document.querySelector(".adskip-toggle-desc");
+  if (desc) {
+    desc.innerHTML = currentExceptionState.whitelistEnabled
+      ? `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`
+      : `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
+  }
+
+  if (
+    typeof currentAdTimestamps !== "undefined" &&
+    currentAdTimestamps.length > 0
+  ) {
+    adskipVideoMonitor.setupAdSkipMonitor(currentAdTimestamps);
+  }
+  await adskipAdDetection.syncExceptionBadges();
+  showSubtitleToast("已恢复自动跳过", "success");
+}
+
+async function disableWhitelistFromSignal(upName) {
+  if (!upName) return;
+  await adskipStorage.disableUploaderInWhitelist(upName);
+  const checkbox = document.getElementById("adskip-whitelist-toggle");
+  if (checkbox) checkbox.checked = false;
+
+  const desc = document.querySelector(".adskip-toggle-desc");
+  if (desc && currentExceptionState.globalEnabled) {
+    desc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
+  }
+  await adskipAdDetection.syncExceptionBadges();
+  showSubtitleToast(`已取消 ${upName} 的白名单`, "info");
+}
+
+function applyDockCollapseDOM(collapsed) {
+  const panel = document.getElementById("adskip-subtitle-panel");
+  const toggleBtn = document.getElementById("adskip-subtitle-toggle");
+  if (!panel || !toggleBtn) return;
+  panel.style.display = collapsed ? "none" : "flex";
+  toggleBtn.style.display = collapsed ? "flex" : "none";
+  if (collapsed) {
+    closeOpsDrawer();
+  }
+  syncDockFullscreenVisibility();
+}
+
+function applySmartDockCollapse(statusKey) {
+  const currentVid = adskipUtils.getCurrentVideoId().id || "";
+  if (smartCollapseVideoId !== currentVid) {
+    smartCollapseVideoId = currentVid;
+    userManualCollapseState = null;
+  }
+
+  let shouldCollapse = false;
+  if (userManualCollapseState !== null) {
+    shouldCollapse = userManualCollapseState;
+  } else if (savedCollapsedPreference === true) {
+    shouldCollapse = true;
+  } else {
+    shouldCollapse =
+      statusKey === "undetected" ||
+      statusKey === "no-subtitle" ||
+      statusKey === "quota-exhausted";
+  }
+
+  applyDockCollapseDOM(shouldCollapse);
+}
+
+function renderDockSignalBar() {
+  const signalBar = document.getElementById("adskip-dock-signal-bar");
+  if (!signalBar) return;
+
+  signalBar.innerHTML = "";
+
+  if (!currentExceptionState.globalEnabled) {
+    const pausePill = document.createElement("button");
+    pausePill.type = "button";
+    pausePill.className = "indew-signal-pill is-warn";
+    pausePill.title = "自动跳过已暂停，点击恢复自动跳过";
+    pausePill.innerHTML = `${IconManager.render("pause", "xs indew-icon-inline")}<span>暂停跳过</span>${IconManager.render("close", "xs indew-pill-close")}`;
+    pausePill.addEventListener("click", (e) => {
+      e.stopPropagation();
+      restoreAutoSkipFromSignal();
+    });
+    signalBar.appendChild(pausePill);
+  }
+
+  if (currentExceptionState.whitelistEnabled && currentExceptionState.upName) {
+    const wlPill = document.createElement("button");
+    wlPill.type = "button";
+    wlPill.className = "indew-signal-pill is-info";
+    wlPill.title = `UP主 ${currentExceptionState.upName} 在白名单中（仅手动跳过），点击取消`;
+    wlPill.innerHTML = `${IconManager.render("dot_whitelist", "xs indew-icon-inline")}<span>白名单</span>${IconManager.render("close", "xs indew-pill-close")}`;
+    wlPill.addEventListener("click", (e) => {
+      e.stopPropagation();
+      disableWhitelistFromSignal(currentExceptionState.upName);
+    });
+    signalBar.appendChild(wlPill);
+  }
+
+  const io = currentExceptionState.introOutro;
+  if (io && io.enabled) {
+    const parts = [];
+    if (io.skipIntro && io.introDuration > 0) {
+      parts.push(`片头${io.introDuration}s`);
+    }
+    if (io.skipOutro && io.outroDuration > 0) {
+      parts.push(`片尾${io.outroDuration}s`);
+    }
+    if (parts.length > 0) {
+      const ioPill = document.createElement("button");
+      ioPill.type = "button";
+      ioPill.className = "indew-signal-pill is-subtle";
+      ioPill.title = `当前 UP 主已启用跳过${parts.join("、")}，点击打开设置`;
+      ioPill.innerHTML = `${IconManager.render("ad_skip", "xs indew-icon-inline")}<span>已跳过 ${parts.join(" / ")}</span>`;
+      ioPill.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openOpsDrawer();
+      });
+      signalBar.appendChild(ioPill);
+    }
+  }
+
+  signalBar.hidden = signalBar.childElementCount === 0;
+}
+
+function renderCollapsedToggleCard(insightData) {
+  const toggleBtn = document.getElementById("adskip-subtitle-toggle");
+  if (!toggleBtn) return;
+
+  const button = document.getElementById("adskip-button");
+  const statusKey = resolveStatusKeyFromButton(button);
+  const statusMeta = DOCK_STATUS_META[statusKey] || DOCK_STATUS_META.undetected;
+  const isAutoSkipPaused =
+    !currentExceptionState.globalEnabled ||
+    currentExceptionState.whitelistEnabled;
+  const statusLabel =
+    statusKey === "has-ads" && isAutoSkipPaused
+      ? statusMeta.pausedLabel
+      : statusMeta.label;
+
+  toggleBtn.innerHTML = "";
+
+  const mainRow = document.createElement("div");
+  mainRow.className = "indew-ear-main";
+
+  const iconBadge = document.createElement("span");
+  iconBadge.className = `indew-ear-status-icon status-${statusKey}`;
+  iconBadge.innerHTML = IconManager.render(statusMeta.iconKey, "xs");
+  mainRow.appendChild(iconBadge);
+
+  const labelSpan = document.createElement("span");
+  labelSpan.className = "indew-ear-status-text";
+  labelSpan.textContent = statusLabel;
+  mainRow.appendChild(labelSpan);
+
+  const staleInfo = buildStaleBadgeInfo(insightData?.time_context);
+  if (staleInfo) {
+    const staleTag = document.createElement("span");
+    staleTag.className = "indew-ear-alert is-stale";
+    const lagDays = Number(insightData?.time_context?.["发布滞后天数"] ?? NaN);
+    const shortStale = Number.isFinite(lagDays) && lagDays >= 14 ? "冷饭" : "旧闻";
+    staleTag.title = staleInfo.title;
+    staleTag.innerHTML = `${IconManager.render("stale_news", "xs indew-icon-inline")}<span>${shortStale}</span>`;
+    mainRow.appendChild(staleTag);
+  }
+
+  const valueScore =
+    typeof insightData?.value_score === "number"
+      ? insightData.value_score
+      : null;
+  if (valueScore !== null) {
+    const scoreClass =
+      valueScore >= 8 ? "high" : valueScore >= 5 ? "mid" : "low";
+    const scoreBadge = document.createElement("span");
+    scoreBadge.className = `adskip-badge-score score-${scoreClass}`;
+    scoreBadge.textContent = `${valueScore}分`;
+    scoreBadge.title = `内容评分：${valueScore}/10（点击展开手书详情）`;
+    mainRow.appendChild(scoreBadge);
+  }
+
+  toggleBtn.appendChild(mainRow);
+
+  const alertsRow = document.createElement("div");
+  alertsRow.className = "indew-ear-alerts";
+
+  if (statusKey === "undetected") {
+    const detectBtn = document.createElement("button");
+    detectBtn.type = "button";
+    detectBtn.className = "indew-ear-action-btn";
+    detectBtn.title = "点击直接分析本片广告与要点";
+    detectBtn.textContent = "立即检测";
+    detectBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      detectBtn.blur();
+      document.getElementById("adskip-button")?.click();
+    });
+    alertsRow.appendChild(detectBtn);
+  } else if (statusKey === "no-subtitle") {
+    const transcribeBtn = document.createElement("button");
+    transcribeBtn.type = "button";
+    transcribeBtn.className = "indew-ear-action-btn";
+    transcribeBtn.title = "无原生字幕，点击语音转录并分析";
+    transcribeBtn.textContent = "语音转录";
+    transcribeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      transcribeBtn.blur();
+      document.getElementById("adskip-button")?.click();
+    });
+    alertsRow.appendChild(transcribeBtn);
+  }
+
+  if (!currentExceptionState.globalEnabled) {
+    const pauseBtn = document.createElement("button");
+    pauseBtn.type = "button";
+    pauseBtn.className = "indew-ear-alert is-warn";
+    pauseBtn.title = "已暂停自动跳过，点击恢复自动跳过";
+    pauseBtn.innerHTML = `${IconManager.render("pause", "xs indew-icon-inline")}<span>暂停跳过</span>${IconManager.render("close", "xs indew-pill-close")}`;
+    pauseBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      pauseBtn.blur();
+      restoreAutoSkipFromSignal();
+    });
+    alertsRow.appendChild(pauseBtn);
+  }
+
+  if (currentExceptionState.whitelistEnabled && currentExceptionState.upName) {
+    const wlBtn = document.createElement("button");
+    wlBtn.type = "button";
+    wlBtn.className = "indew-ear-alert is-info";
+    wlBtn.title = `当前 UP 主（${currentExceptionState.upName}）在白名单免跳，点击取消`;
+    wlBtn.innerHTML = `${IconManager.render("dot_whitelist", "xs indew-icon-inline")}<span>白名单</span>${IconManager.render("close", "xs indew-pill-close")}`;
+    wlBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      wlBtn.blur();
+      disableWhitelistFromSignal(currentExceptionState.upName);
+    });
+    alertsRow.appendChild(wlBtn);
+  }
+
+  if (alertsRow.childElementCount > 0) {
+    toggleBtn.appendChild(alertsRow);
+  }
+}
+
+function syncExceptionState(state) {
+  currentExceptionState = {
+    globalEnabled: state?.globalEnabled !== false,
+    whitelistEnabled: Boolean(state?.whitelistEnabled),
+    upName: String(state?.upName || ""),
+    introOutro: state?.introOutro || null,
+  };
+  renderDockHeaderMeta(getTimelineInsightData());
+}
+
+function applyNotesSplitLayout() {
+  const insightPane = document.getElementById("adskip-pane-insight");
+  const subtitlesPane = document.getElementById("adskip-pane-subtitles");
+  const resizer = document.getElementById("adskip-split-resizer");
+  const insightToggle = document.getElementById("adskip-pane-insight-toggle");
+  const subtitlesToggle = document.getElementById(
+    "adskip-pane-subtitles-toggle",
+  );
+
+  if (insightPane) {
+    insightPane.classList.toggle("is-collapsed", insightPaneCollapsed);
+    if (insightPaneCollapsed) {
+      insightPane.style.flex = "0 0 auto";
+    } else if (subtitlesPaneCollapsed) {
+      insightPane.style.flex = "1 1 auto";
+    } else {
+      insightPane.style.flex = `0 0 ${insightSplitRatio}%`;
+    }
+  }
+  if (subtitlesPane) {
+    subtitlesPane.classList.toggle("is-collapsed", subtitlesPaneCollapsed);
+    if (subtitlesPaneCollapsed) {
+      subtitlesPane.style.flex = "0 0 auto";
+    } else {
+      subtitlesPane.style.flex = "1 1 0%";
+    }
+  }
+  if (resizer) {
+    resizer.hidden = insightPaneCollapsed || subtitlesPaneCollapsed;
+  }
+  if (insightToggle) {
+    insightToggle.textContent = insightPaneCollapsed ? "展开 ▾" : "收起 ▴";
+  }
+  if (subtitlesToggle) {
+    subtitlesToggle.textContent = subtitlesPaneCollapsed ? "展开 ▾" : "收起 ▴";
+  }
+}
+
+function switchDockTab(tabName) {
+  const validTabs = ["notes", "journal"];
+  const targetTab = validTabs.includes(tabName) ? tabName : "notes";
+  currentDockTab = targetTab;
+
+  const tablist = document.getElementById("adskip-dock-tablist");
+  if (tablist) {
+    tablist.querySelectorAll('[role="tab"]').forEach((tabBtn) => {
+      const selected = tabBtn.dataset.tab === targetTab;
+      tabBtn.setAttribute("aria-selected", selected ? "true" : "false");
+    });
+  }
+
+  validTabs.forEach((name) => {
+    const tabPanel = document.getElementById(`adskip-tab-panel-${name}`);
+    if (tabPanel) {
+      tabPanel.hidden = name !== targetTab;
+    }
+  });
+
+  if (targetTab === "notes") {
+    syncSubtitleTimelineCurrentLine();
+  }
+}
+
+function renderDockHeaderMeta(insightData) {
+  mountStatusButtonIntoDock();
+  renderDockSignalBar();
+  renderCollapsedToggleCard(insightData);
+  applySmartDockCollapse(
+    resolveStatusKeyFromButton(document.getElementById("adskip-button")),
+  );
+
+  const reanalyzeBtn = document.getElementById("adskip-dock-reanalyze-btn");
+
+  if (reanalyzeBtn) {
+    const videoStatus = insightData?.video_status ?? null;
+    const showReanalyzeBtn =
+      videoStatus === null ||
+      videoStatus === 1 ||
+      videoStatus === 2 ||
+      videoStatus === 3;
+    reanalyzeBtn.style.display = showReanalyzeBtn ? "inline-flex" : "none";
+  }
+}
+
 function renderSubtitleInsightPanel(insightData) {
   const panel = document.getElementById("adskip-subtitle-insight");
   if (!panel) return;
@@ -729,71 +1180,10 @@ function renderSubtitleInsightPanel(insightData) {
 
   const highlightAds = getCurrentAdRanges().filter(shouldDisplayAdHighlight);
   const hasTimeline = timeline.length > 0 || highlightAds.length > 0;
-
-  // 记住上次折叠状态
-  const wasCollapsed = panel.dataset.collapsed === "1";
+  const videoStatus = insightData?.video_status ?? null;
 
   panel.innerHTML = "";
-  // 保持面板永远常驻可见，绝不使用 display: none 藏匿！
-  panel.style.display = "block";
-
-  // 标题栏（含总分徽标、重分析按钮与折叠按钮）
-  const headerBar = document.createElement("div");
-  headerBar.className = "adskip-subtitle-insight-header";
-
-  const headerLeft = document.createElement("div");
-  headerLeft.className = "adskip-insight-header-left";
-
-  const headerLabel = document.createElement("span");
-  headerLabel.className = "adskip-insight-header-title";
-  headerLabel.textContent = hasTimeline ? "视频结构与评价" : "内容要点";
-  headerLeft.appendChild(headerLabel);
-
-  if (valueScore !== null) {
-    const scoreClass =
-      valueScore >= 8 ? "high" : valueScore >= 5 ? "mid" : "low";
-    const scoreBadge = document.createElement("span");
-    scoreBadge.className = `adskip-badge-score score-${scoreClass}`;
-    scoreBadge.textContent = `${valueScore}分`;
-    scoreBadge.title = `大模型综合价值评分：${valueScore}/10`;
-    headerLeft.appendChild(scoreBadge);
-  }
-
-  const staleInfo = buildStaleBadgeInfo(insightData?.time_context);
-  if (staleInfo) {
-    const staleBadge = document.createElement("span");
-    staleBadge.className = "adskip-stale-badge";
-    staleBadge.innerHTML = `${IconManager.render("stale_news", "xs indew-icon-inline")}${staleInfo.label}`;
-    staleBadge.title = staleInfo.title;
-    headerLeft.appendChild(staleBadge);
-  }
-
-  const headerRight = document.createElement("div");
-  headerRight.className = "adskip-insight-header-right";
-
-  // 重分析按钮（仅在已有结果或待手动触发态展示，避免准备中/检测中/无字幕时误导）
-  const videoStatus = insightData?.video_status ?? null;
-  const showReanalyzeBtn =
-    videoStatus === null ||
-    videoStatus === 1 ||
-    videoStatus === 2 ||
-    videoStatus === 3;
-  if (showReanalyzeBtn) {
-    const reanalyzeBtn = document.createElement("button");
-    reanalyzeBtn.type = "button";
-    reanalyzeBtn.className = "adskip-subtitle-insight-reanalyze";
-    reanalyzeBtn.title = "重新生成大纲与评分（复用当前字幕）";
-    reanalyzeBtn.innerHTML = IconManager.render("refresh", "xs");
-    reanalyzeBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      triggerManualVideoAnalysis("force_reanalyze");
-    });
-    headerRight.appendChild(reanalyzeBtn);
-  }
-
-  const toggleBtn = document.createElement("button");
-  toggleBtn.type = "button";
-  toggleBtn.className = "adskip-subtitle-insight-toggle";
+  panel.style.display = "flex";
 
   const bodyWrap = document.createElement("div");
   bodyWrap.className = "adskip-subtitle-insight-body";
@@ -814,21 +1204,29 @@ function renderSubtitleInsightPanel(insightData) {
     { passive: true },
   );
 
-  const applyCollapsed = (collapsed) => {
-    bodyWrap.style.display = collapsed ? "none" : "block";
-    toggleBtn.textContent = collapsed ? "▸" : "▾";
-    panel.dataset.collapsed = collapsed ? "1" : "0";
-  };
-
-  toggleBtn.addEventListener("click", () => {
-    const nextCollapsed = panel.dataset.collapsed !== "1";
-    applyCollapsed(nextCollapsed);
-  });
-
-  headerRight.appendChild(toggleBtn);
-  headerBar.appendChild(headerLeft);
-  headerBar.appendChild(headerRight);
-  panel.appendChild(headerBar);
+  const staleInfo = buildStaleBadgeInfo(insightData?.time_context);
+  const needStandaloneScore = valueScore !== null && !recommendationReason;
+  if (staleInfo || needStandaloneScore) {
+    const metaRow = document.createElement("div");
+    metaRow.className = "indew-content-meta-row";
+    if (needStandaloneScore) {
+      const scoreClass =
+        valueScore >= 8 ? "high" : valueScore >= 5 ? "mid" : "low";
+      const scoreBadge = document.createElement("span");
+      scoreBadge.className = `adskip-badge-score score-${scoreClass}`;
+      scoreBadge.textContent = `内容评分 ${valueScore}/10`;
+      scoreBadge.title = `大模型综合内容评价评分：${valueScore}/10`;
+      metaRow.appendChild(scoreBadge);
+    }
+    if (staleInfo) {
+      const staleBadge = document.createElement("span");
+      staleBadge.className = "adskip-stale-badge";
+      staleBadge.innerHTML = `${IconManager.render("stale_news", "xs indew-icon-inline")}${staleInfo.label}`;
+      staleBadge.title = staleInfo.title;
+      metaRow.appendChild(staleBadge);
+    }
+    bodyWrap.appendChild(metaRow);
+  }
 
   // 【第一层：讲了什么】全片核心结论
   if (mainPoint) {
@@ -859,7 +1257,20 @@ function renderSubtitleInsightPanel(insightData) {
     const verdictTitle = document.createElement("summary");
     verdictTitle.className =
       "adskip-subtitle-insight-title adskip-verdict-title";
-    verdictTitle.textContent = "审阅评价";
+
+    const verdictLabel = document.createElement("span");
+    verdictLabel.textContent = "审阅评价";
+    verdictTitle.appendChild(verdictLabel);
+
+    if (valueScore !== null) {
+      const scoreClass =
+        valueScore >= 8 ? "high" : valueScore >= 5 ? "mid" : "low";
+      const scoreBadge = document.createElement("span");
+      scoreBadge.className = `adskip-badge-score score-${scoreClass}`;
+      scoreBadge.textContent = `内容评分 ${valueScore}/10`;
+      scoreBadge.title = `大模型综合内容评价评分：${valueScore}/10`;
+      verdictTitle.appendChild(scoreBadge);
+    }
 
     const verdictText = document.createElement("div");
     verdictText.className = "adskip-verdict-text";
@@ -1099,7 +1510,6 @@ function renderSubtitleInsightPanel(insightData) {
   }
 
   panel.appendChild(bodyWrap);
-  applyCollapsed(wasCollapsed);
 }
 
 function findMatchingAdRange(timeSec, adRanges) {
@@ -1216,6 +1626,8 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
   const list = document.getElementById("adskip-subtitle-list");
   if (!panel || !list) return;
 
+  mountStatusButtonIntoDock();
+
   const currentVideoId = adskipUtils.getCurrentVideoId().id || "";
   const adRanges = getCurrentAdRanges();
   const insightData = getTimelineInsightData();
@@ -1272,8 +1684,14 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
   subtitleTimelineManualLock = false;
   subtitleTimelineLockedRange = null;
   insightOutlineManualLock = false;
+  renderDockHeaderMeta(insightData);
   renderSubtitleInsightPanel(insightData);
   updateSubtitleExportButtonState();
+
+  const countEl = document.getElementById("adskip-subtitle-count");
+  if (countEl) {
+    countEl.textContent = subtitles.length ? `共 ${subtitles.length} 句` : "";
+  }
 
   if (!subtitles.length) {
     list.innerHTML =
@@ -1417,8 +1835,9 @@ function isElementVisibleInContainer(el, container) {
 }
 
 function syncInsightOutlineCurrentSegment(currentTime) {
+  const dock = document.getElementById("adskip-subtitle-panel");
   const panel = document.getElementById("adskip-subtitle-insight");
-  if (!panel || panel.dataset.collapsed === "1") return;
+  if (!panel) return;
   const body = panel.querySelector(".adskip-subtitle-insight-body");
   if (!body) return;
 
@@ -1442,6 +1861,14 @@ function syncInsightOutlineCurrentSegment(currentTime) {
   if (!activeSeg) return;
 
   activeSeg.classList.add("current");
+  if (
+    !dock ||
+    dock.style.display === "none" ||
+    currentDockTab !== "notes" ||
+    insightPaneCollapsed
+  ) {
+    return;
+  }
   if (insightOutlineManualLock) {
     if (isElementVisibleInContainer(activeSeg, body)) {
       insightOutlineManualLock = false;
@@ -1474,6 +1901,7 @@ function syncSubtitleTimelineCurrentLine() {
   const currentTime = player.currentTime || 0;
   syncInsightOutlineCurrentSegment(currentTime);
 
+  const dock = document.getElementById("adskip-subtitle-panel");
   const list = document.getElementById("adskip-subtitle-list");
   if (!list) return;
   const rows = list.querySelectorAll(".adskip-subtitle-item");
@@ -1487,6 +1915,14 @@ function syncSubtitleTimelineCurrentLine() {
   });
   if (activeRow) {
     activeRow.classList.add("current");
+    if (
+      !dock ||
+      dock.style.display === "none" ||
+      currentDockTab !== "notes" ||
+      subtitlesPaneCollapsed
+    ) {
+      return;
+    }
     if (subtitleTimelineManualLock) {
       if (isRowVisibleInList(activeRow, list)) {
         subtitleTimelineManualLock = false;
@@ -1590,39 +2026,76 @@ function executeSubtitleCopy(mode) {
 async function ensureSubtitleTimelineUI() {
   let toggleBtn = document.getElementById("adskip-subtitle-toggle");
   let panel = document.getElementById("adskip-subtitle-panel");
-  const [defaultCollapsed, savedCopyMode] = await Promise.all([
-    adskipStorage.getSubtitleTimelineDefaultCollapsed(),
-    adskipStorage.getSubtitleCopyMode(),
-  ]);
-  currentSubtitleCopyMode = SUBTITLE_COPY_MODE_META[savedCopyMode]
-    ? savedCopyMode
-    : "all";
 
   if (!toggleBtn) {
-    toggleBtn = document.createElement("button");
+    toggleBtn = document.createElement("div");
     toggleBtn.id = "adskip-subtitle-toggle";
     toggleBtn.className = "adskip-subtitle-toggle";
-    toggleBtn.type = "button";
-    toggleBtn.innerHTML =
-      `${IconManager.render("brand_indew", "sm indew-icon-inline")}<span>字幕与要点</span><span class="adskip-toggle-caret">▾</span>`;
+    toggleBtn.setAttribute("role", "button");
+    toggleBtn.tabIndex = 0;
+    toggleBtn.title = "展开未晞手书侧栏";
+    toggleBtn.style.display = "none";
     document.body.appendChild(toggleBtn);
   }
 
   if (!panel) {
-    panel = document.createElement("div");
+    panel = document.createElement("aside");
     panel.id = "adskip-subtitle-panel";
     panel.className = "adskip-subtitle-panel";
+    panel.style.display = "none";
+    panel.setAttribute("aria-label", "未晞手书阅读面板");
     panel.innerHTML = `
-            <div class="adskip-subtitle-header">
-                <div class="adskip-subtitle-header-title">
-                    ${IconManager.render("brand_indew", "sm indew-icon-inline")}
-                    <span>字幕与要点</span>
+            <header class="indew-dock-header">
+                <div class="indew-dock-identity">
+                    <div id="adskip-dock-status-slot" class="indew-dock-status-slot"></div>
                 </div>
-                <button id="adskip-subtitle-collapse-btn" type="button">收起 ▴</button>
+                <div class="indew-dock-actions">
+                    <button id="adskip-dock-reanalyze-btn" class="indew-icon-btn" type="button" title="重新生成大纲与评分（复用当前字幕）">${IconManager.render("refresh", "xs")}</button>
+                    <button id="adskip-ops-toggle-btn" class="indew-icon-btn" type="button" aria-expanded="false" aria-controls="adskip-ops-drawer" title="广告跳过与运维设置">${IconManager.render("settings", "xs")}</button>
+                    <button id="adskip-subtitle-collapse-btn" class="indew-icon-btn" type="button" title="收起侧栏">»</button>
+                </div>
+            </header>
+            <div id="adskip-dock-signal-bar" class="indew-dock-signal-bar" hidden></div>
+            <div class="indew-dock-body">
+                <div id="adskip-dock-tablist" class="indew-dock-tablist" role="tablist" aria-label="手书视图切换">
+                    <button id="adskip-tab-notes" class="indew-dock-tab" type="button" role="tab" data-tab="notes" aria-selected="true">
+                        ${IconManager.render("tab_notes", "sm indew-icon-inline")}<span>手书</span>
+                    </button>
+                    <button id="adskip-tab-journal" class="indew-dock-tab" type="button" role="tab" data-tab="journal" aria-selected="false">
+                        ${IconManager.render("tab_journal", "sm indew-icon-inline")}<span>记录</span>
+                    </button>
+                </div>
+                <div class="indew-dock-stage">
+                    <div id="adskip-tab-panel-notes" class="indew-tab-panel" role="tabpanel" aria-labelledby="adskip-tab-notes">
+                        <div id="adskip-notes-split" class="indew-notes-split">
+                            <section id="adskip-pane-insight" class="indew-split-pane indew-split-pane-insight">
+                                <div class="indew-pane-bar">
+                                    <span class="indew-pane-title">要点大纲</span>
+                                    <button id="adskip-pane-insight-toggle" class="indew-pane-toggle-btn" type="button">收起 ▴</button>
+                                </div>
+                                <div id="adskip-subtitle-insight" class="adskip-subtitle-insight"></div>
+                            </section>
+                            <div id="adskip-split-resizer" class="indew-split-resizer" title="拖动调节要点与字幕高度比例"></div>
+                            <section id="adskip-pane-subtitles" class="indew-split-pane indew-split-pane-subtitles">
+                                <div class="indew-pane-bar">
+                                    <span class="indew-pane-title">实时字幕 <span id="adskip-subtitle-count" class="indew-pane-count"></span></span>
+                                    <button id="adskip-pane-subtitles-toggle" class="indew-pane-toggle-btn" type="button">收起 ▴</button>
+                                </div>
+                                <div id="adskip-subtitle-list" class="adskip-subtitle-list"></div>
+                            </section>
+                        </div>
+                    </div>
+                    <div id="adskip-tab-panel-journal" class="indew-tab-panel" role="tabpanel" aria-labelledby="adskip-tab-journal" hidden>
+                        <div class="indew-journal-empty">
+                            ${IconManager.render("tab_journal", "xl")}
+                            <div class="indew-journal-empty-title">个人记录与偏好沉淀即将上线</div>
+                            <div class="indew-journal-empty-desc">后续可在此查看 UP 主口碑标记与本片随手批注，当前笔记导出仍可在底部一键复制。</div>
+                        </div>
+                    </div>
+                </div>
+                <div id="adskip-ops-drawer" class="indew-ops-drawer" hidden></div>
             </div>
-            <div id="adskip-subtitle-insight" class="adskip-subtitle-insight"></div>
-            <div id="adskip-subtitle-list" class="adskip-subtitle-list"></div>
-            <div class="adskip-subtitle-export">
+            <footer class="adskip-subtitle-export">
                 <div class="adskip-split-copy" id="adskip-split-copy">
                     <button id="adskip-copy-primary-btn" class="adskip-copy-primary-btn" type="button">${IconManager.render("export_md", "sm indew-icon-inline")}复制全部</button>
                     <button id="adskip-copy-menu-btn" class="adskip-copy-menu-btn" type="button" title="选择复制模式">▾</button>
@@ -1645,21 +2118,46 @@ async function ensureSubtitleTimelineUI() {
                         </button>
                     </div>
                 </div>
-            </div>
+            </footer>
         `;
     document.body.appendChild(panel);
   }
 
-  const setCollapse = (collapsed) => {
-    panel.style.display = collapsed ? "none" : "flex";
-    toggleBtn.style.display = collapsed ? "inline-flex" : "none";
-  };
+  mountStatusButtonIntoDock();
 
-  setCollapse(defaultCollapsed);
-  toggleBtn.onclick = async () => {
+  const [defaultCollapsed, savedCopyMode, savedSplitRatio] = await Promise.all([
+    adskipStorage.getSubtitleTimelineDefaultCollapsed(),
+    adskipStorage.getSubtitleCopyMode(),
+    adskipStorage.getNotesSplitRatio(),
+  ]);
+  currentSubtitleCopyMode = SUBTITLE_COPY_MODE_META[savedCopyMode]
+    ? savedCopyMode
+    : "all";
+  insightSplitRatio = savedSplitRatio;
+  savedCollapsedPreference = defaultCollapsed === true;
+
+  switchDockTab(currentDockTab);
+  applyNotesSplitLayout();
+  setupDockFullscreenAutoHide();
+  renderDockHeaderMeta(getTimelineInsightData());
+  adskipAdDetection.syncExceptionBadges();
+
+  toggleBtn.onclick = async (e) => {
+    if (e && e.target && e.target.closest(".indew-ear-alert, .indew-ear-action-btn")) {
+      return;
+    }
+    const button = document.getElementById("adskip-button");
+    if (button && resolveStatusKeyFromButton(button) === "quota-exhausted") {
+      toggleBtn.blur();
+      createQuotaExhaustedPanel();
+      return;
+    }
     const isCollapsed = panel.style.display === "none";
     const nextCollapsed = !isCollapsed;
-    setCollapse(nextCollapsed);
+    userManualCollapseState = nextCollapsed;
+    savedCollapsedPreference = nextCollapsed;
+    applyDockCollapseDOM(nextCollapsed);
+    toggleBtn.blur();
     await adskipStorage.setSubtitleTimelineDefaultCollapsed(nextCollapsed);
     if (!nextCollapsed) {
       renderSubtitleTimelinePanel(true);
@@ -1669,8 +2167,120 @@ async function ensureSubtitleTimelineUI() {
   if (collapseBtn && !collapseBtn.dataset.bound) {
     collapseBtn.dataset.bound = "1";
     collapseBtn.addEventListener("click", async () => {
-      setCollapse(true);
+      userManualCollapseState = true;
+      savedCollapsedPreference = true;
+      applyDockCollapseDOM(true);
       await adskipStorage.setSubtitleTimelineDefaultCollapsed(true);
+    });
+  }
+
+  const headerReanalyzeBtn = document.getElementById(
+    "adskip-dock-reanalyze-btn",
+  );
+  if (headerReanalyzeBtn && !headerReanalyzeBtn.dataset.bound) {
+    headerReanalyzeBtn.dataset.bound = "1";
+    headerReanalyzeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      triggerManualVideoAnalysis("force_reanalyze");
+    });
+  }
+
+  const opsToggleBtn = document.getElementById("adskip-ops-toggle-btn");
+  if (opsToggleBtn && !opsToggleBtn.dataset.bound) {
+    opsToggleBtn.dataset.bound = "1";
+    opsToggleBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleOpsDrawer();
+    });
+  }
+
+  const opsDrawer = document.getElementById("adskip-ops-drawer");
+  if (opsDrawer && !opsDrawer.dataset.bound) {
+    opsDrawer.dataset.bound = "1";
+    opsDrawer.addEventListener("click", (e) => {
+      if (e.target === opsDrawer) {
+        closeOpsDrawer();
+      }
+    });
+  }
+
+  if (!document.body.dataset.adskipOpsEscapeBound) {
+    document.body.dataset.adskipOpsEscapeBound = "1";
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isOpsDrawerOpen) {
+        closeOpsDrawer();
+      }
+    });
+  }
+
+  const tablist = document.getElementById("adskip-dock-tablist");
+  if (tablist && !tablist.dataset.bound) {
+    tablist.dataset.bound = "1";
+    tablist.querySelectorAll('[role="tab"]').forEach((tabBtn) => {
+      tabBtn.addEventListener("click", () => {
+        switchDockTab(tabBtn.dataset.tab || "notes");
+        // 释放焦点，避免拦截 B 站播放器左右方向键快进/快退
+        tabBtn.blur();
+      });
+    });
+  }
+
+  const insightPaneToggle = document.getElementById(
+    "adskip-pane-insight-toggle",
+  );
+  if (insightPaneToggle && !insightPaneToggle.dataset.bound) {
+    insightPaneToggle.dataset.bound = "1";
+    insightPaneToggle.addEventListener("click", () => {
+      insightPaneCollapsed = !insightPaneCollapsed;
+      if (insightPaneCollapsed && subtitlesPaneCollapsed) {
+        subtitlesPaneCollapsed = false;
+      }
+      applyNotesSplitLayout();
+    });
+  }
+
+  const subtitlesPaneToggle = document.getElementById(
+    "adskip-pane-subtitles-toggle",
+  );
+  if (subtitlesPaneToggle && !subtitlesPaneToggle.dataset.bound) {
+    subtitlesPaneToggle.dataset.bound = "1";
+    subtitlesPaneToggle.addEventListener("click", () => {
+      subtitlesPaneCollapsed = !subtitlesPaneCollapsed;
+      if (subtitlesPaneCollapsed && insightPaneCollapsed) {
+        insightPaneCollapsed = false;
+      }
+      applyNotesSplitLayout();
+    });
+  }
+
+  const splitResizer = document.getElementById("adskip-split-resizer");
+  const splitContainer = document.getElementById("adskip-notes-split");
+  if (splitResizer && splitContainer && !splitResizer.dataset.bound) {
+    splitResizer.dataset.bound = "1";
+    splitResizer.addEventListener("pointerdown", (e) => {
+      if (insightPaneCollapsed || subtitlesPaneCollapsed) return;
+      e.preventDefault();
+      const startY = e.clientY;
+      const startRatio = insightSplitRatio;
+      const totalHeight = splitContainer.getBoundingClientRect().height || 1;
+      splitResizer.classList.add("is-dragging");
+
+      const onMove = (moveEvent) => {
+        const deltaRatio = ((moveEvent.clientY - startY) / totalHeight) * 100;
+        insightSplitRatio = Math.max(
+          20,
+          Math.min(80, Math.round(startRatio + deltaRatio)),
+        );
+        applyNotesSplitLayout();
+      };
+      const onUp = () => {
+        splitResizer.classList.remove("is-dragging");
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        adskipStorage.setNotesSplitRatio(insightSplitRatio);
+      };
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
     });
   }
 
@@ -1815,645 +2425,746 @@ function updateStatusDisplay(message, type = "success", duration = 3000) {
   }, duration);
 }
 
-/**
- * 创建链接生成器UI
- */
-function createLinkGenerator() {
-  let button;
+function closeOpsDrawer() {
+  isOpsDrawerOpen = false;
+  const drawer = document.getElementById("adskip-ops-drawer");
+  if (drawer) {
+    drawer.hidden = true;
+    drawer.innerHTML = "";
+  }
+  const opsToggleBtn = document.getElementById("adskip-ops-toggle-btn");
+  if (opsToggleBtn) {
+    opsToggleBtn.setAttribute("aria-expanded", "false");
+  }
+}
 
-  button = adskipAdDetection.createAdSkipButton();
-  adskipUtils.logDebug("[AdSkip] 使用广告检测模块的按钮");
+async function openOpsDrawer() {
+  if (!document.getElementById("adskip-ops-drawer")) {
+    await ensureSubtitleTimelineUI();
+  }
 
-  // 无论使用哪种按钮，都添加点击事件展开操作面板
-  button.addEventListener("click", async function () {
-    // 如果按钮处于检测中状态，不响应点击
-    if (button.classList.contains("detecting")) {
-      adskipUtils.logDebug("[AdSkip] 按钮处于检测中状态，不响应点击");
-      return;
-    }
+  const dockPanel = document.getElementById("adskip-subtitle-panel");
+  const toggleBtn = document.getElementById("adskip-subtitle-toggle");
+  const drawer = document.getElementById("adskip-ops-drawer");
+  if (!drawer) return;
 
-    // 检查点击来源
-    const isFromManualSetup = button.dataset.triggerSource === "manual-setup";
+  if (dockPanel && dockPanel.style.display === "none") {
+    userManualCollapseState = false;
+    savedCollapsedPreference = false;
+    applyDockCollapseDOM(false);
+    await adskipStorage.setSubtitleTimelineDefaultCollapsed(false);
+    renderSubtitleTimelinePanel(true);
+  }
 
-    // 如果面板已经存在，且不是来自手动设置的点击，则移除它
-    if (document.getElementById("adskip-panel")) {
-      if (!isFromManualSetup) {
-        document.getElementById("adskip-panel").remove();
-        return;
+  const existingFloatPanel = document.getElementById("adskip-panel");
+  if (existingFloatPanel) {
+    existingFloatPanel.remove();
+  }
+
+  const currentVideoId = adskipUtils.getCurrentVideoId().id;
+  const { uploader: currentUploader } =
+    await adskipStorage.getCurrentVideoUploader();
+  const [
+    whitelistList,
+    uploaderSkipSettings,
+    gIntroEnabled,
+    gIntroDuration,
+    gOutroEnabled,
+    gOutroDuration,
+  ] = await Promise.all([
+    adskipStorage.loadUploaderWhitelist(),
+    currentUploader && currentUploader !== "未知UP主"
+      ? adskipStorage.getUploaderSkipSettings(currentUploader)
+      : Promise.resolve(null),
+    adskipStorage.getSkipIntroEnabled(),
+    adskipStorage.getSkipIntroDuration(),
+    adskipStorage.getSkipOutroEnabled(),
+    adskipStorage.getSkipOutroDuration(),
+  ]);
+  const whitelistItem = whitelistList.find(
+    (item) => item.name === currentUploader,
+  );
+  const isInWhitelist = !!whitelistItem;
+  const isWhitelistEnabled = whitelistItem && whitelistItem.enabled !== false;
+  let hasUploaderSkipConfig = Boolean(uploaderSkipSettings);
+  const uploaderSkipEnabled = Boolean(
+    uploaderSkipSettings && uploaderSkipSettings.enabled !== false,
+  );
+  const uSkipIntro =
+    uploaderSkipSettings?.skipIntro !== undefined
+      ? uploaderSkipSettings.skipIntro
+      : gIntroEnabled;
+  const uIntroDur =
+    uploaderSkipSettings?.introDuration !== undefined
+      ? Number(uploaderSkipSettings.introDuration) || 0
+      : Number(gIntroDuration) || 0;
+  const uSkipOutro =
+    uploaderSkipSettings?.skipOutro !== undefined
+      ? uploaderSkipSettings.skipOutro
+      : gOutroEnabled;
+  const uOutroDur =
+    uploaderSkipSettings?.outroDuration !== undefined
+      ? Number(uploaderSkipSettings.outroDuration) || 0
+      : Number(gOutroDuration) || 0;
+
+  const currentTimeString = adskipUtils.timestampsToString(currentAdTimestamps);
+  const isAdmin = await adskipStorage.checkAdminStatus();
+  const subtitleDataForEstimate = await adskipAdDetection
+    .getVideoSubtitleData(false)
+    .catch(() => null);
+  const videoDurationSeconds = Number(subtitleDataForEstimate?.duration || 0);
+  const estimatedMinutes =
+    videoDurationSeconds > 0
+      ? Math.max(
+          1,
+          Math.ceil(videoDurationSeconds / 60 / TRANSCRIBE_ESTIMATE_FACTOR),
+        )
+      : 0;
+  const estimateText =
+    estimatedMinutes > 0
+      ? `重新分析预计耗时约 ${estimatedMinutes} 分钟`
+      : "预计耗时计算中";
+
+  const globalSkipEnabled = await adskipStorage.getEnabled();
+
+  const panel = document.createElement("div");
+  panel.id = "adskip-panel";
+  panel.className = "adskip-panel indew-ops-panel";
+
+  let whitelistControls = "";
+  if (currentUploader && currentUploader !== "未知UP主") {
+    whitelistControls = `
+      <div class="adskip-whitelist-container">
+        <div class="adskip-uploader-info">
+          <div class="adskip-uploader-name">
+            <span>UP主：${currentUploader}</span>
+            <label class="adskip-whitelist-label">
+              <span>白名单</span>
+              <label class="adskip-switch adskip-switch-small">
+                <input type="checkbox" id="adskip-whitelist-toggle" ${isInWhitelist && isWhitelistEnabled ? "checked" : ""}>
+                <span class="adskip-slider"></span>
+              </label>
+            </label>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  const getSkipModeDesc = () => {
+    if (!globalSkipEnabled)
+      return `${IconManager.render("pause", "sm indew-icon-inline")}手动模式，可以点击广告区域手动跳过`;
+    if (isInWhitelist && isWhitelistEnabled)
+      return `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
+    return `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
+  };
+
+  let introOutroCardHtml = "";
+  if (currentUploader && currentUploader !== "未知UP主") {
+    introOutroCardHtml = `
+    <details class="indew-ops-card indew-ops-collapsible"${uploaderSkipEnabled ? " open" : ""}>
+      <summary class="indew-ops-collapsible-summary">
+        <span>本 UP 主跳过开头 / 结尾</span>
+        <span id="adskip-up-intro-outro-badge" class="indew-ops-summary-state">${uploaderSkipEnabled ? "已开启" : "未开启"}</span>
+      </summary>
+      <div class="indew-ops-collapsible-body">
+        <div class="indew-ops-row">
+          <span class="indew-ops-hint">对 ${currentUploader} 的视频自动生效</span>
+          <label class="adskip-switch adskip-switch-small" title="启用该 UP 主片头/片尾跳过">
+            <input type="checkbox" id="adskip-up-intro-outro-enabled" ${uploaderSkipEnabled ? "checked" : ""}>
+            <span class="adskip-slider"></span>
+          </label>
+        </div>
+        <div class="indew-intro-outro-grid">
+          <div class="indew-intro-outro-item">
+            <label class="indew-intro-outro-label">
+              <label class="adskip-switch adskip-switch-small">
+                <input type="checkbox" id="adskip-up-skip-intro" ${uSkipIntro ? "checked" : ""}>
+                <span class="adskip-slider"></span>
+              </label>
+              <span>跳过开头</span>
+            </label>
+            <div class="indew-sec-wrap">
+              <input type="number" id="adskip-up-intro-sec" class="indew-sec-input" min="0" max="3600" value="${uIntroDur}">
+              <span>秒</span>
+            </div>
+          </div>
+          <div class="indew-intro-outro-item">
+            <label class="indew-intro-outro-label">
+              <label class="adskip-switch adskip-switch-small">
+                <input type="checkbox" id="adskip-up-skip-outro" ${uSkipOutro ? "checked" : ""}>
+                <span class="adskip-slider"></span>
+              </label>
+              <span>跳过结尾</span>
+            </label>
+            <div class="indew-sec-wrap">
+              <input type="number" id="adskip-up-outro-sec" class="indew-sec-input" min="0" max="3600" value="${uOutroDur}">
+              <span>秒</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+    `;
+  }
+
+  panel.innerHTML = `
+    <div class="adskip-panel-header indew-ops-page-header">
+      <h3 class="adskip-title">广告跳过与运维设置</h3>
+      <button id="adskip-ops-close-btn" class="indew-ops-back-btn" type="button" title="返回手书视图">${IconManager.render("close", "xs indew-icon-inline")}返回</button>
+    </div>
+
+    <section class="indew-ops-card">
+      <div class="indew-ops-row">
+        <span class="indew-ops-card-title">自动跳过广告</span>
+        <label class="adskip-switch" title="自动跳过总开关">
+          <input type="checkbox" id="adskip-toggle" ${globalSkipEnabled ? "checked" : ""}>
+          <span class="adskip-slider"></span>
+        </label>
+      </div>
+      <div class="adskip-toggle-desc">${getSkipModeDesc()}</div>
+      ${whitelistControls}
+      <div class="adskip-percentage-container">
+        <div class="adskip-percentage-label">广告跳过触发范围：前 <span id="adskip-percentage-value">${adSkipPercentage}</span>%</div>
+        <input type="range" id="adskip-percentage-slider" min="1" max="100" value="${adSkipPercentage}" class="adskip-percentage-slider">
+        <div class="adskip-percentage-hints">
+          <span class="adskip-percentage-preset" data-value="1">仅起始(1%)</span>
+          <span class="adskip-percentage-preset" data-value="50">前半段(50%)</span>
+          <span class="adskip-percentage-preset" data-value="100">全程(100%)</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="indew-ops-card">
+      <div class="indew-ops-row">
+        <span class="indew-ops-card-title">本片广告时段</span>
+        <span class="adskip-video-id">${currentVideoId || "未识别"}</span>
+      </div>
+      <div class="indew-ops-hint">格式：开始-结束,开始-结束（支持秒数或时:分:秒）</div>
+      <input id="adskip-input" type="text" value="${currentTimeString}" placeholder="例如: 22-33,114-514 或 03:39-1:34:05">
+      <button id="adskip-apply" class="adskip-btn adskip-btn-primary indew-btn-full">${IconManager.render("check", "sm indew-icon-inline on-solid")}更新跳过设置</button>
+      <div class="indew-ops-grid-2">
+        <button id="adskip-restore" class="adskip-btn adskip-btn-secondary">${IconManager.render("restore", "sm indew-icon-inline")}还原原始设置</button>
+        <button id="adskip-submit-update" class="adskip-btn adskip-btn-secondary">${IconManager.render("wrench", "sm indew-icon-inline")}提交修正</button>
+      </div>
+    </section>
+
+    <section class="indew-ops-card">
+      <div class="indew-ops-card-title">分析与缓存</div>
+      <div class="indew-ops-grid-2">
+        <button id="adskip-reanalyze" class="adskip-btn adskip-btn-secondary">${IconManager.render("refresh", "sm indew-icon-inline")}重新听译分析</button>
+        <button id="adskip-reset" class="adskip-btn adskip-btn-danger">${IconManager.render("trash", "sm indew-icon-inline")}清除本片缓存</button>
+      </div>
+      <div id="adskip-transcribe-estimate" class="adskip-transcribe-estimate">${estimateText}</div>
+      <div id="adskip-status" class="adskip-status"></div>
+      <div id="adskip-result" class="adskip-result"></div>
+      ${
+        isAdmin
+          ? `
+      <div class="adskip-admin-container">
+        <button id="adskip-admin" class="adskip-admin-btn">${IconManager.render("settings", "sm indew-icon-inline")}管理员设置</button>
+      </div>
+      `
+          : ""
       }
-      // 如果是来自手动设置，移除现有面板但继续创建新面板
-      document.getElementById("adskip-panel").remove();
-    }
+    </section>
 
-    // 检查是否为次数耗尽状态，但如果是来自手动设置则跳过特殊面板
-    const isQuotaExhausted = button.classList.contains("quota-exhausted");
-    if (isQuotaExhausted && !isFromManualSetup) {
-      // 显示次数耗尽状态的特殊面板
-      createQuotaExhaustedPanel();
-      return;
-    }
+    ${introOutroCardHtml}
+  `;
 
-    // 刷新当前视频ID
-    const currentVideoId = adskipUtils.getCurrentVideoId().id;
+  drawer.innerHTML = "";
+  drawer.appendChild(panel);
+  drawer.hidden = false;
+  isOpsDrawerOpen = true;
+  const opsToggleBtn = document.getElementById("adskip-ops-toggle-btn");
+  if (opsToggleBtn) {
+    opsToggleBtn.setAttribute("aria-expanded", "true");
+  }
 
-    // 获取当前视频UP主信息
-    const { uploader: currentUploader, title: currentTitle } =
-      await adskipStorage.getCurrentVideoUploader();
-    // 检查UP主是否在白名单中及其状态
-    const whitelistItem = await adskipStorage
-      .loadUploaderWhitelist()
-      .then((list) => list.find((item) => item.name === currentUploader));
-    const isInWhitelist = !!whitelistItem;
-    const isWhitelistEnabled = whitelistItem && whitelistItem.enabled !== false;
-
-    const panel = document.createElement("div");
-    panel.id = "adskip-panel";
-    panel.className = "adskip-panel";
-
-    // 获取当前生效的时间段字符串
-    const currentTimeString =
-      adskipUtils.timestampsToString(currentAdTimestamps);
-
-    // 异步检查管理员状态
-    const isAdmin = await adskipStorage.checkAdminStatus();
-    const subtitleDataForEstimate = await adskipAdDetection
-      .getVideoSubtitleData(false)
-      .catch(() => null);
-    const videoDurationSeconds = Number(subtitleDataForEstimate?.duration || 0);
-    const estimatedMinutes =
-      videoDurationSeconds > 0
-        ? Math.max(
-            1,
-            Math.ceil(videoDurationSeconds / 60 / TRANSCRIBE_ESTIMATE_FACTOR),
-          )
-        : 0;
-    const estimateText =
-      estimatedMinutes > 0
-        ? `重新分析预计耗时约 ${estimatedMinutes} 分钟`
-        : `预计耗时计算中`;
-
-    // 检查是否启用广告跳过功能
-    adskipStorage.getEnabled().then(function (globalSkipEnabled) {
-      // 生成白名单UP主管理相关元素
-      let whitelistControls = "";
-      if (currentUploader && currentUploader !== "未知UP主") {
-        whitelistControls = `
-                    <div class="adskip-whitelist-container">
-                        <div class="adskip-uploader-info">
-                            <div class="adskip-uploader-name">
-                                <span>UP主：${currentUploader}</span>
-                                <label class="adskip-whitelist-label">
-                                    <span>白名单</span>
-                                    <label class="adskip-switch adskip-switch-small">
-                                        <input type="checkbox" id="adskip-whitelist-toggle" ${isInWhitelist && isWhitelistEnabled ? "checked" : ""}>
-                                        <span class="adskip-slider"></span>
-                                    </label>
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-                `;
-      }
-
-      // 获取跳过模式描述
-      const getSkipModeDesc = () => {
-        if (!globalSkipEnabled)
-          return `${IconManager.render("pause", "sm indew-icon-inline")}手动模式，可以点击广告区域手动跳过`;
-        if (isInWhitelist && isWhitelistEnabled)
-          return `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
-        return `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
-      };
-
-      // 面板内容
-      panel.innerHTML = `
-                <div class="adskip-panel-header">
-                    <h3 class="adskip-title">广告跳过 - 时间设置</h3>
-                    <label class="adskip-switch">
-                        <input type="checkbox" id="adskip-toggle" ${globalSkipEnabled ? "checked" : ""}>
-                        <span class="adskip-slider"></span>
-                    </label>
-                </div>
-                <div class="adskip-toggle-desc">${getSkipModeDesc()}</div>
-                <div class="adskip-video-id">当前视频: ${currentVideoId || "未识别"}</div>
-
-                ${whitelistControls}
-
-                <p>设置广告时间段（格式: 开始-结束,开始-结束）</p>
-                                        <input id="adskip-input" type="text" value="${currentTimeString}" placeholder="例如: 22-33,114-514 或 03:39-1:34:05">
-
-                <div class="adskip-percentage-container">
-                    <div class="adskip-percentage-label">广告跳过触发范围：前 <span id="adskip-percentage-value">${adSkipPercentage}</span>%</div>
-                    <input type="range" id="adskip-percentage-slider" min="1" max="100" value="${adSkipPercentage}" class="adskip-percentage-slider">
-                    <div class="adskip-percentage-hints">
-                        <span class="adskip-percentage-preset" data-value="1">仅起始(1%)</span>
-                        <span class="adskip-percentage-preset" data-value="50">前半段(50%)</span>
-                        <span class="adskip-percentage-preset" data-value="100">全程(100%)</span>
-                    </div>
-                </div>
-
-                <div class="adskip-button-row">
-                    <button id="adskip-apply" class="adskip-btn adskip-btn-primary">${IconManager.render("check", "sm indew-icon-inline on-solid")}更新跳过设置</button>
-                </div>
-                <div class="adskip-button-row">
-                    <button id="adskip-restore" class="adskip-btn adskip-btn-secondary">${IconManager.render("restore", "sm indew-icon-inline")}还原原始设置</button>
-                    <button id="adskip-reset" class="adskip-btn adskip-btn-danger">${IconManager.render("trash", "sm indew-icon-inline")}清除本片缓存</button>
-                </div>
-                <div class="adskip-button-row">
-                    <button id="adskip-reanalyze" class="adskip-btn adskip-btn-secondary">${IconManager.render("refresh", "sm indew-icon-inline")}重新听译分析</button>
-                    <button id="adskip-submit-update" class="adskip-btn adskip-btn-secondary">${IconManager.render("wrench", "sm indew-icon-inline")}提交修正</button>
-                </div>
-                <div id="adskip-transcribe-estimate" class="adskip-transcribe-estimate">${estimateText}</div>
-                <div id="adskip-status" class="adskip-status"></div>
-                <div id="adskip-result" class="adskip-result"></div>
-                ${
-                  isAdmin
-                    ? `
-                <div class="adskip-admin-container">
-                    <button id="adskip-admin" class="adskip-admin-btn">${IconManager.render("settings", "sm indew-icon-inline")}管理员设置</button>
-                </div>
-                `
-                    : ``
-                }
-            `;
-
-      // 添加样式
-      const style = document.createElement("style");
-      style.textContent = `
-                .adskip-whitelist-container {
-                    background-color: #f8f9fa;
-                    border-radius: 6px;
-                    padding: 8px 10px;
-                    margin: 10px 0;
-                    border: 1px solid #e0e0e0;
-                }
-                .adskip-uploader-name {
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    color: #333;
-                    font-size: 14px;
-                }
-                .adskip-whitelist-label {
-                    display: flex;
-                    align-items: center;
-                    gap: 5px;
-                    font-size: 12px;
-                    color: #555;
-                }
-                .adskip-switch-small {
-                    width: 36px;
-                    height: 20px;
-                }
-                .adskip-switch-small .adskip-slider:before {
-                    height: 14px;
-                    width: 14px;
-                    left: 3px;
-                    bottom: 3px;
-                }
-                .adskip-switch-small input:checked + .adskip-slider:before {
-                    transform: translateX(16px);
-                }
-                /* 状态信息样式 */
-                .adskip-status {
-                    transition: opacity 0.5s ease;
-                    border-radius: 4px;
-                    padding: 8px;
-                    margin-top: 8px;
-                    display: none;
-                    opacity: 1;
-                }
-                /* 淡出效果类 */
-                .adskip-status.fade-out {
-                    opacity: 0;
-                }
-                /* 状态类型样式 */
-                .adskip-status.status-success {
-                    background-color: rgba(40, 167, 69, 0.1);
-                    border-left: 3px solid #28a745;
-                    color: #155724;
-                }
-                .adskip-status.status-warning {
-                    background-color: rgba(255, 193, 7, 0.1);
-                    border-left: 3px solid #ffc107;
-                    color: #856404;
-                }
-                .adskip-status.status-error {
-                    background-color: rgba(220, 53, 69, 0.1);
-                    border-left: 3px solid #dc3545;
-                    color: #721c24;
-                }
-                .adskip-status.status-info {
-                    background-color: rgba(23, 162, 184, 0.1);
-                    border-left: 3px solid #17a2b8;
-                    color: #0c5460;
-                }
-                /* 白名单标签状态变化反馈 */
-                .adskip-whitelist-label span {
-                    transition: color 0.3s ease;
-                }
-                .adskip-whitelist-toggle:checked ~ .adskip-whitelist-label span {
-                    color: #00a1d6;
-                    font-weight: 500;
-                }
-                /* 开关过渡效果 */
-                .adskip-slider {
-                    transition: background-color 0.3s ease;
-                }
-                .adskip-slider:before {
-                    transition: transform 0.3s ease, box-shadow 0.3s ease;
-                }
-                /* 面板内容平滑过渡 */
-                .adskip-toggle-desc {
-                    transition: color 0.3s ease, opacity 0.2s ease;
-                }
-                .adskip-transcribe-estimate {
-                    margin-top: 8px;
-                    font-size: 12px;
-                    color: #666;
-                    line-height: 1.5;
-                }
-            `;
-      document.head.appendChild(style);
-
-      // 开关逻辑
-      document
-        .getElementById("adskip-toggle")
-        .addEventListener("change", function () {
-          const isEnabled = this.checked;
-          adskipStorage.setEnabled(isEnabled).then(() => {
-            // 更新开关描述
-            const toggleDesc = document.querySelector(".adskip-toggle-desc");
-            if (toggleDesc) {
-              if (isEnabled && isInWhitelist && isWhitelistEnabled) {
-                toggleDesc.innerHTML = `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
-              } else if (isEnabled) {
-                toggleDesc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
-              } else {
-                toggleDesc.innerHTML = `${IconManager.render("pause", "sm indew-icon-inline")}手动模式，可以点击广告区域手动跳过`;
-              }
-            }
-            if (
-              typeof window.adskipAdDetection !== "undefined" &&
-              window.adskipAdDetection.syncExceptionBadges
-            ) {
-              setTimeout(
-                () => window.adskipAdDetection.syncExceptionBadges(),
-                50,
-              );
-            }
-            // 如果禁用，清除当前的监控
-            if (!isEnabled && window.adSkipCheckInterval) {
-              clearInterval(window.adSkipCheckInterval);
-              window.adSkipCheckInterval = null;
-              adskipUtils.logDebug("已临时禁用广告跳过功能");
-              updateStatusDisplay("已临时禁用广告跳过功能", "warning");
-            } else if (isEnabled) {
-              // 重新启用监控
-              if (currentAdTimestamps.length > 0) {
-                adskipVideoMonitor.setupAdSkipMonitor(currentAdTimestamps);
-                adskipUtils.logDebug("已重新启用广告跳过功能");
-                updateStatusDisplay("已重新启用广告跳过功能", "success");
-              }
-            }
-          });
-        });
-
-      // 白名单开关逻辑
-      if (currentUploader && currentUploader !== "未知UP主") {
-        document
-          .getElementById("adskip-whitelist-toggle")
-          .addEventListener("change", async function () {
-            try {
-              const isChecked = this.checked;
-              const toggleDesc = document.querySelector(".adskip-toggle-desc");
-              let statusMessage = "";
-
-              // 保存开关原始状态，以便在操作失败时恢复
-              const originalState = this.checked;
-
-              // 尝试重新获取最新的白名单状态（以防白名单在其他页面被删除）
-              const freshWhitelistItem = await adskipStorage
-                .loadUploaderWhitelist()
-                .then((list) =>
-                  list.find((item) => item.name === currentUploader),
-                );
-
-              // 刷新白名单状态变量
-              const freshIsInWhitelist = !!freshWhitelistItem;
-              const freshIsWhitelistEnabled =
-                freshWhitelistItem && freshWhitelistItem.enabled !== false;
-
-              // 根据当前最新状态和开关操作执行响应动作
-              if (isChecked) {
-                // 启用白名单（如果不在白名单则添加）
-                if (!freshIsInWhitelist) {
-                  await adskipStorage.addUploaderToWhitelist(currentUploader);
-                  statusMessage = `已将UP主 "${currentUploader}" 加入白名单`;
-                } else if (!freshIsWhitelistEnabled) {
-                  // 如果在白名单但被禁用，则启用
-                  await adskipStorage.enableUploaderInWhitelist(
-                    currentUploader,
-                  );
-                  statusMessage = `已启用UP主 "${currentUploader}" 的白名单`;
-                }
-              } else {
-                // 禁用白名单
-                if (freshIsInWhitelist && freshIsWhitelistEnabled) {
-                  await adskipStorage.disableUploaderInWhitelist(
-                    currentUploader,
-                  );
-                  statusMessage = `已禁用UP主 "${currentUploader}" 的白名单`;
-                }
-              }
-
-              // 直接更新UI状态（无需关闭重开面板）
-              if (toggleDesc && globalSkipEnabled) {
-                if (isChecked) {
-                  toggleDesc.innerHTML = `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
-                } else {
-                  toggleDesc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
-                }
-              }
-
-              if (
-                typeof window.adskipAdDetection !== "undefined" &&
-                window.adskipAdDetection.syncExceptionBadges
-              ) {
-                setTimeout(
-                  () => window.adskipAdDetection.syncExceptionBadges(),
-                  50,
-                );
-              }
-
-              // 更新状态显示
-              if (statusMessage) {
-                updateStatusDisplay(statusMessage, "info");
-              }
-            } catch (error) {
-              console.error("白名单操作失败:", error);
-              // 显示错误消息
-              updateStatusDisplay(`操作失败: ${error.message}`, "error");
-
-              // 恢复开关状态
-              this.checked = !this.checked;
-            }
-          });
-      }
-
-      // 广告跳过百分比滑块逻辑
-      const percentageSlider = document.getElementById(
-        "adskip-percentage-slider",
-      );
-      const percentageValue = document.getElementById(
-        "adskip-percentage-value",
-      );
-
-      percentageSlider.addEventListener("input", function () {
-        const newValue = parseInt(this.value, 10);
-        percentageValue.textContent = newValue;
-      });
-
-      percentageSlider.addEventListener("change", function () {
-        const newValue = parseInt(this.value, 10);
-        adskipStorage.saveAdSkipPercentage(newValue);
-
-        // 如果当前已启用广告跳过且有广告时间段，则重新应用设置
-        adskipStorage.getEnabled().then(function (globalSkipEnabled) {
-          if (globalSkipEnabled && currentAdTimestamps.length > 0) {
-            adskipVideoMonitor.setupAdSkipMonitor(currentAdTimestamps);
-          }
-
-          updateStatusDisplay(
-            `已更新广告跳过范围为：前${newValue}%`,
-            "success",
-          );
-        });
-      });
-
-      // 为百分比预设值添加点击事件
-      const percentagePresets = document.querySelectorAll(
-        ".adskip-percentage-preset",
-      );
-      percentagePresets.forEach((preset) => {
-        preset.addEventListener("click", function () {
-          const presetValue = parseInt(this.getAttribute("data-value"), 10);
-
-          // 更新滑块值和显示值
-          percentageSlider.value = presetValue;
-          percentageValue.textContent = presetValue;
-
-          // 保存设置并应用
-          adskipStorage.saveAdSkipPercentage(presetValue);
-
-          // 如果当前已启用广告跳过且有广告时间段，则重新应用设置
-          adskipStorage.getEnabled().then(function (globalSkipEnabled) {
-            if (globalSkipEnabled && currentAdTimestamps.length > 0) {
-              adskipVideoMonitor.setupAdSkipMonitor(currentAdTimestamps);
-            }
-
-            updateStatusDisplay(
-              `已更新广告跳过范围为：前${presetValue}%`,
-              "success",
-            );
-          });
-        });
-      });
-
-      // 立即应用按钮
-      document
-        .getElementById("adskip-apply")
-        .addEventListener("click", async function () {
-          const input = document.getElementById("adskip-input").value.trim();
-
-          if (!input) {
-            // 如果输入为空，则清空时间段并加入白名单
-            adskipVideoMonitor.setupAdSkipMonitor([]);
-
-            // 删除时间戳记录
-            const currentVideoId = adskipUtils.getCurrentVideoId().id;
-            if (currentVideoId) {
-              // 使用现有的removeKeys方法删除时间戳
-              await adskipStorage.removeKeys([
-                `${adskipStorage.KEYS.VIDEO_PREFIX}${currentVideoId}`,
-              ]);
-              // 加入白名单
-              await adskipStorage.addVideoToNoAdsWhitelist(currentVideoId);
-              // 更新按钮状态为NO_ADS
-              if (typeof adskipAdDetection !== "undefined") {
-                adskipAdDetection.updateVideoStatus(
-                  adskipAdDetection.VIDEO_STATUS.NO_ADS,
-                  {},
-                  "Apply: 清空时间段",
-                );
-              }
-            }
-
-            updateStatusDisplay(
-              "设置已应用: 已清空所有时间段并加入无广告白名单",
-              "info",
-            );
-            return;
-          }
-
-          try {
-            const adTimestamps = input.split(",").map((segment) => {
-              const [startStr, endStr] = segment.split("-");
-              if (!startStr || !endStr) {
-                throw new Error("时间段格式无效");
-              }
-
-              const start = adskipUtils.parseTimeString(startStr);
-              const end = adskipUtils.parseTimeString(endStr);
-
-              if (
-                isNaN(start) ||
-                isNaN(end) ||
-                start >= end ||
-                start < 0 ||
-                end < 0
-              ) {
-                throw new Error("时间格式无效");
-              }
-
-              return {
-                start_time: start,
-                end_time: end,
-                description: "",
-              };
-            });
-
-            adskipVideoMonitor.setupAdSkipMonitor(adTimestamps); // 覆盖而不是添加
-
-            // 保存时间戳并处理白名单
-            const currentVideoId = adskipUtils.getCurrentVideoId().id;
-            if (currentVideoId) {
-              // 保存时间戳
-              await adskipStorage.saveAdTimestampsForVideo(
-                currentVideoId,
-                adTimestamps,
-              );
-              // 如果视频在白名单中，从白名单移除
-              const isInWhitelist =
-                await adskipStorage.checkVideoInNoAdsWhitelist(currentVideoId);
-              if (isInWhitelist) {
-                await adskipStorage.removeVideoFromWhitelist(currentVideoId);
-              }
-              // 更新按钮状态为HAS_ADS
-              if (typeof adskipAdDetection !== "undefined") {
-                adskipAdDetection.updateVideoStatus(
-                  adskipAdDetection.VIDEO_STATUS.HAS_ADS,
-                  { ad_timestamps: adTimestamps },
-                  "Apply: 设置时间段",
-                );
-              }
-            }
-
-            updateStatusDisplay("设置已应用: " + input, "success");
-          } catch (e) {
-            updateStatusDisplay(
-              "格式错误，请使用正确的格式：开始-结束,开始-结束 (支持秒数或时:分:秒格式)",
-              "error",
-            );
-          }
-        });
-
-      // 还原按钮
-      document
-        .getElementById("adskip-restore")
-        .addEventListener("click", function () {
-          // 如果有URL参数，使用URL中的值
-          if (urlAdTimestamps.length > 0) {
-            adskipVideoMonitor.setupAdSkipMonitor(urlAdTimestamps);
-            document.getElementById("adskip-input").value =
-              adskipUtils.timestampsToString(urlAdTimestamps);
-            updateStatusDisplay("已还原为URL中的设置", "info");
-          } else {
-            // 否则清空
-            adskipVideoMonitor.setupAdSkipMonitor([]);
-            document.getElementById("adskip-input").value = "";
-            updateStatusDisplay("已还原（清空所有设置）", "info");
-          }
-        });
-
-      document
-        .getElementById("adskip-reanalyze")
-        .addEventListener("click", async function () {
-          try {
-            const result = await adskipAdDetection.reanalyzeCurrentVideo();
-            updateStatusDisplay(
-              result.message || "已触发重新分析",
-              result.success ? "success" : "warning",
-            );
-          } catch (e) {
-            updateStatusDisplay(`重新分析失败: ${e.message}`, "error");
-          }
-        });
-
-      document
-        .getElementById("adskip-submit-update")
-        .addEventListener("click", async function () {
-          const input = document.getElementById("adskip-input").value.trim();
-          await submitProUpdateAds(input).catch((e) => {
-            updateStatusDisplay(`提交修正失败: ${e.message}`, "error");
-          });
-        });
-
-      // 管理员设置按钮
-      if (isAdmin) {
-        document
-          .getElementById("adskip-admin")
-          .addEventListener("click", function () {
-            adskipAdmin.showAdminPanel();
-          });
-      }
-      // 清除本片缓存按钮 - 仅清理当前视频本地缓存，不影响其他视频与设置
-      document
-        .getElementById("adskip-reset")
-        .addEventListener("click", async function () {
-          const currentVideoId = adskipUtils.getCurrentVideoId().id || "";
-          if (!currentVideoId) {
-            updateStatusDisplay("未识别到当前视频 ID", "warning");
-            return;
-          }
-          try {
-            adskipAdDetection.clearForcedSubtitleCache(currentVideoId);
-            await adskipStorage.removeVideoData(currentVideoId);
-            currentAdTimestamps = [];
-            urlAdTimestamps = [];
-            if (window.adSkipCheckInterval) {
-              clearInterval(window.adSkipCheckInterval);
-              window.adSkipCheckInterval = null;
-            }
-            document.getElementById("adskip-input").value = "";
-            const freshSubtitleData =
-              await adskipAdDetection.getVideoSubtitleData(true);
-            const resetStatus = freshSubtitleData?.hasSubtitle
-              ? adskipAdDetection.VIDEO_STATUS.UNDETECTED
-              : adskipAdDetection.VIDEO_STATUS.NO_SUBTITLE;
-            adskipAdDetection.updateVideoStatus(
-              resetStatus,
-              {},
-              "已清除本片本地缓存",
-            );
-            await renderSubtitleTimelinePanel(true);
-            updateStatusDisplay("已清除当前视频本地缓存", "info");
-            adskipUtils.logDebug(`已清除视频 ${currentVideoId} 本地缓存`);
-          } catch (error) {
-            updateStatusDisplay(`清除本片缓存失败: ${error.message}`, "warning");
-            adskipUtils.logDebug(
-              `清除视频 ${currentVideoId} 本地缓存失败: ${error.message}`,
-            );
-          }
-        });
+  document
+    .getElementById("adskip-ops-close-btn")
+    ?.addEventListener("click", () => {
+      closeOpsDrawer();
     });
 
-    document.body.appendChild(panel);
+  document
+    .getElementById("adskip-toggle")
+    .addEventListener("change", function () {
+      const isEnabled = this.checked;
+      adskipStorage.setEnabled(isEnabled).then(() => {
+        const toggleDesc = panel.querySelector(".adskip-toggle-desc");
+        if (toggleDesc) {
+          if (isEnabled && isInWhitelist && isWhitelistEnabled) {
+            toggleDesc.innerHTML = `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
+          } else if (isEnabled) {
+            toggleDesc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
+          } else {
+            toggleDesc.innerHTML = `${IconManager.render("pause", "sm indew-icon-inline")}手动模式，可以点击广告区域手动跳过`;
+          }
+        }
+        if (
+          typeof window.adskipAdDetection !== "undefined" &&
+          window.adskipAdDetection.syncExceptionBadges
+        ) {
+          setTimeout(() => window.adskipAdDetection.syncExceptionBadges(), 50);
+        }
+        if (!isEnabled && window.adSkipCheckInterval) {
+          clearInterval(window.adSkipCheckInterval);
+          window.adSkipCheckInterval = null;
+          adskipUtils.logDebug("已临时禁用广告跳过功能");
+          updateStatusDisplay("已临时禁用广告跳过功能", "warning");
+        } else if (isEnabled) {
+          if (currentAdTimestamps.length > 0) {
+            adskipVideoMonitor.setupAdSkipMonitor(currentAdTimestamps);
+            adskipUtils.logDebug("已重新启用广告跳过功能");
+            updateStatusDisplay("已重新启用广告跳过功能", "success");
+          }
+        }
+      });
+    });
+
+  if (currentUploader && currentUploader !== "未知UP主") {
+    const upEnableToggle = document.getElementById(
+      "adskip-up-intro-outro-enabled",
+    );
+    const upSkipIntro = document.getElementById("adskip-up-skip-intro");
+    const upIntroSec = document.getElementById("adskip-up-intro-sec");
+    const upSkipOutro = document.getElementById("adskip-up-skip-outro");
+    const upOutroSec = document.getElementById("adskip-up-outro-sec");
+    const upSummaryBadge = document.getElementById(
+      "adskip-up-intro-outro-badge",
+    );
+
+    const clampSec = (el) => {
+      const n = Math.max(0, Math.min(3600, parseInt(el?.value, 10) || 0));
+      if (el && String(n) !== String(el.value)) {
+        el.value = String(n);
+      }
+      return n;
+    };
+
+    const readIntroOutroValues = () => ({
+      skipIntro: Boolean(upSkipIntro?.checked),
+      introDuration: clampSec(upIntroSec),
+      skipOutro: Boolean(upSkipOutro?.checked),
+      outroDuration: clampSec(upOutroSec),
+    });
+
+    const syncSummaryBadge = (enabled) => {
+      if (upSummaryBadge) {
+        upSummaryBadge.textContent = enabled ? "已开启" : "未开启";
+      }
+    };
+
+    let introOutroSaveTimer = null;
+    const persistUploaderIntroOutro = async (autoEnable = false) => {
+      if (!upEnableToggle) return;
+      if (autoEnable && !upEnableToggle.checked) {
+        upEnableToggle.checked = true;
+      }
+      const values = readIntroOutroValues();
+      if (upEnableToggle.checked) {
+        await adskipStorage.addUploaderToSkipIntroOutroList(currentUploader, {
+          ...values,
+          enabled: true,
+        });
+        hasUploaderSkipConfig = true;
+        syncSummaryBadge(true);
+      } else if (hasUploaderSkipConfig) {
+        await adskipStorage.updateUploaderSkipSettings(currentUploader, {
+          ...values,
+          enabled: false,
+        });
+        syncSummaryBadge(false);
+      }
+      await adskipAdDetection.syncExceptionBadges();
+    };
+
+    upEnableToggle?.addEventListener("change", async function () {
+      const values = readIntroOutroValues();
+      if (this.checked) {
+        await adskipStorage.addUploaderToSkipIntroOutroList(currentUploader, {
+          ...values,
+          enabled: true,
+        });
+        hasUploaderSkipConfig = true;
+        syncSummaryBadge(true);
+        updateStatusDisplay("已开启该 UP 主片头/片尾跳过", "success");
+      } else {
+        if (hasUploaderSkipConfig) {
+          await adskipStorage.disableUploaderInSkipIntroOutroList(
+            currentUploader,
+          );
+        }
+        syncSummaryBadge(false);
+        updateStatusDisplay("已关闭该 UP 主片头/片尾跳过", "info");
+      }
+      await adskipAdDetection.syncExceptionBadges();
+    });
+
+    [upSkipIntro, upSkipOutro].forEach((el) => {
+      el?.addEventListener("change", () => persistUploaderIntroOutro(true));
+    });
+
+    [
+      { secEl: upIntroSec, toggleEl: upSkipIntro },
+      { secEl: upOutroSec, toggleEl: upSkipOutro },
+    ].forEach(({ secEl, toggleEl }) => {
+      const syncSecAutoEnable = () => {
+        const val = parseInt(secEl?.value, 10);
+        const isPositive = Number.isFinite(val) && val > 0;
+        if (isPositive && toggleEl && !toggleEl.checked) {
+          toggleEl.checked = true;
+        }
+        return isPositive;
+      };
+      secEl?.addEventListener("input", () => {
+        if (introOutroSaveTimer) clearTimeout(introOutroSaveTimer);
+        introOutroSaveTimer = setTimeout(() => {
+          const autoEn = syncSecAutoEnable();
+          persistUploaderIntroOutro(autoEn);
+        }, 250);
+      });
+      secEl?.addEventListener("change", () => {
+        if (introOutroSaveTimer) {
+          clearTimeout(introOutroSaveTimer);
+          introOutroSaveTimer = null;
+        }
+        const autoEn = syncSecAutoEnable();
+        persistUploaderIntroOutro(autoEn);
+      });
+    });
+
+    document
+      .getElementById("adskip-whitelist-toggle")
+      .addEventListener("change", async function () {
+        try {
+          const isChecked = this.checked;
+          const toggleDesc = panel.querySelector(".adskip-toggle-desc");
+          let statusMessage = "";
+
+          const freshWhitelistItem = await adskipStorage
+            .loadUploaderWhitelist()
+            .then((list) =>
+              list.find((item) => item.name === currentUploader),
+            );
+
+          const freshIsInWhitelist = !!freshWhitelistItem;
+          const freshIsWhitelistEnabled =
+            freshWhitelistItem && freshWhitelistItem.enabled !== false;
+
+          if (isChecked) {
+            if (!freshIsInWhitelist) {
+              await adskipStorage.addUploaderToWhitelist(currentUploader);
+              statusMessage = `已将UP主 "${currentUploader}" 加入白名单`;
+            } else if (!freshIsWhitelistEnabled) {
+              await adskipStorage.enableUploaderInWhitelist(currentUploader);
+              statusMessage = `已启用UP主 "${currentUploader}" 的白名单`;
+            }
+          } else if (freshIsInWhitelist && freshIsWhitelistEnabled) {
+            await adskipStorage.disableUploaderInWhitelist(currentUploader);
+            statusMessage = `已禁用UP主 "${currentUploader}" 的白名单`;
+          }
+
+          if (toggleDesc && globalSkipEnabled) {
+            if (isChecked) {
+              toggleDesc.innerHTML = `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
+            } else {
+              toggleDesc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
+            }
+          }
+
+          if (
+            typeof window.adskipAdDetection !== "undefined" &&
+            window.adskipAdDetection.syncExceptionBadges
+          ) {
+            setTimeout(() => window.adskipAdDetection.syncExceptionBadges(), 50);
+          }
+
+          if (statusMessage) {
+            updateStatusDisplay(statusMessage, "info");
+          }
+        } catch (error) {
+          console.error("白名单操作失败:", error);
+          updateStatusDisplay(`操作失败: ${error.message}`, "error");
+          this.checked = !this.checked;
+        }
+      });
+  }
+
+  const percentageSlider = document.getElementById("adskip-percentage-slider");
+  const percentageValue = document.getElementById("adskip-percentage-value");
+
+  percentageSlider.addEventListener("input", function () {
+    const newValue = parseInt(this.value, 10);
+    percentageValue.textContent = newValue;
   });
 
-  document.body.appendChild(button);
-  ensureSubtitleTimelineUI().catch((error) => {
-    adskipUtils.logDebug(`[AdSkip] 初始化字幕动态轴失败: ${error.message}`);
+  percentageSlider.addEventListener("change", function () {
+    const newValue = parseInt(this.value, 10);
+    adskipStorage.saveAdSkipPercentage(newValue);
+
+    adskipStorage.getEnabled().then(function (enabled) {
+      if (enabled && currentAdTimestamps.length > 0) {
+        adskipVideoMonitor.setupAdSkipMonitor(currentAdTimestamps);
+      }
+      updateStatusDisplay(`已更新广告跳过范围为：前${newValue}%`, "success");
+    });
   });
+
+  panel.querySelectorAll(".adskip-percentage-preset").forEach((preset) => {
+    preset.addEventListener("click", function () {
+      const presetValue = parseInt(this.getAttribute("data-value"), 10);
+      percentageSlider.value = presetValue;
+      percentageValue.textContent = presetValue;
+      adskipStorage.saveAdSkipPercentage(presetValue);
+
+      adskipStorage.getEnabled().then(function (enabled) {
+        if (enabled && currentAdTimestamps.length > 0) {
+          adskipVideoMonitor.setupAdSkipMonitor(currentAdTimestamps);
+        }
+        updateStatusDisplay(
+          `已更新广告跳过范围为：前${presetValue}%`,
+          "success",
+        );
+      });
+    });
+  });
+
+  document
+    .getElementById("adskip-apply")
+    .addEventListener("click", async function () {
+      const input = document.getElementById("adskip-input").value.trim();
+
+      if (!input) {
+        adskipVideoMonitor.setupAdSkipMonitor([]);
+        const vid = adskipUtils.getCurrentVideoId().id;
+        if (vid) {
+          await adskipStorage.removeKeys([
+            `${adskipStorage.KEYS.VIDEO_PREFIX}${vid}`,
+          ]);
+          await adskipStorage.addVideoToNoAdsWhitelist(vid);
+          if (typeof adskipAdDetection !== "undefined") {
+            adskipAdDetection.updateVideoStatus(
+              adskipAdDetection.VIDEO_STATUS.NO_ADS,
+              {},
+              "Apply: 清空时间段",
+            );
+          }
+        }
+        updateStatusDisplay(
+          "设置已应用: 已清空所有时间段并加入无广告白名单",
+          "info",
+        );
+        return;
+      }
+
+      try {
+        const adTimestamps = input.split(",").map((segment) => {
+          const [startStr, endStr] = segment.split("-");
+          if (!startStr || !endStr) {
+            throw new Error("时间段格式无效");
+          }
+
+          const start = adskipUtils.parseTimeString(startStr);
+          const end = adskipUtils.parseTimeString(endStr);
+
+          if (
+            isNaN(start) ||
+            isNaN(end) ||
+            start >= end ||
+            start < 0 ||
+            end < 0
+          ) {
+            throw new Error("时间格式无效");
+          }
+
+          return {
+            start_time: start,
+            end_time: end,
+            description: "",
+          };
+        });
+
+        adskipVideoMonitor.setupAdSkipMonitor(adTimestamps);
+
+        const vid = adskipUtils.getCurrentVideoId().id;
+        if (vid) {
+          await adskipStorage.saveAdTimestampsForVideo(vid, adTimestamps);
+          const isInWl = await adskipStorage.checkVideoInNoAdsWhitelist(vid);
+          if (isInWl) {
+            await adskipStorage.removeVideoFromWhitelist(vid);
+          }
+          if (typeof adskipAdDetection !== "undefined") {
+            adskipAdDetection.updateVideoStatus(
+              adskipAdDetection.VIDEO_STATUS.HAS_ADS,
+              { ad_timestamps: adTimestamps },
+              "Apply: 设置时间段",
+            );
+          }
+        }
+
+        updateStatusDisplay("设置已应用: " + input, "success");
+      } catch (e) {
+        updateStatusDisplay(
+          "格式错误，请使用正确的格式：开始-结束,开始-结束 (支持秒数或时:分:秒格式)",
+          "error",
+        );
+      }
+    });
+
+  document
+    .getElementById("adskip-restore")
+    .addEventListener("click", function () {
+      if (urlAdTimestamps.length > 0) {
+        adskipVideoMonitor.setupAdSkipMonitor(urlAdTimestamps);
+        document.getElementById("adskip-input").value =
+          adskipUtils.timestampsToString(urlAdTimestamps);
+        updateStatusDisplay("已还原为URL中的设置", "info");
+      } else {
+        adskipVideoMonitor.setupAdSkipMonitor([]);
+        document.getElementById("adskip-input").value = "";
+        updateStatusDisplay("已还原（清空所有设置）", "info");
+      }
+    });
+
+  document
+    .getElementById("adskip-reanalyze")
+    .addEventListener("click", async function () {
+      try {
+        const result = await adskipAdDetection.reanalyzeCurrentVideo();
+        updateStatusDisplay(
+          result.message || "已触发重新分析",
+          result.success ? "success" : "warning",
+        );
+      } catch (e) {
+        updateStatusDisplay(`重新分析失败: ${e.message}`, "error");
+      }
+    });
+
+  document
+    .getElementById("adskip-submit-update")
+    .addEventListener("click", async function () {
+      const input = document.getElementById("adskip-input").value.trim();
+      await submitProUpdateAds(input).catch((e) => {
+        updateStatusDisplay(`提交修正失败: ${e.message}`, "error");
+      });
+    });
+
+  if (isAdmin) {
+    document
+      .getElementById("adskip-admin")
+      .addEventListener("click", function () {
+        adskipAdmin.showAdminPanel();
+      });
+  }
+
+  document
+    .getElementById("adskip-reset")
+    .addEventListener("click", async function () {
+      const vid = adskipUtils.getCurrentVideoId().id || "";
+      if (!vid) {
+        updateStatusDisplay("未识别到当前视频 ID", "warning");
+        return;
+      }
+      try {
+        adskipAdDetection.clearForcedSubtitleCache(vid);
+        await adskipStorage.removeVideoData(vid);
+        currentAdTimestamps = [];
+        urlAdTimestamps = [];
+        if (window.adSkipCheckInterval) {
+          clearInterval(window.adSkipCheckInterval);
+          window.adSkipCheckInterval = null;
+        }
+        document.getElementById("adskip-input").value = "";
+        const freshSubtitleData =
+          await adskipAdDetection.getVideoSubtitleData(true);
+        const resetStatus = freshSubtitleData?.hasSubtitle
+          ? adskipAdDetection.VIDEO_STATUS.UNDETECTED
+          : adskipAdDetection.VIDEO_STATUS.NO_SUBTITLE;
+        adskipAdDetection.updateVideoStatus(
+          resetStatus,
+          {},
+          "已清除本片本地缓存",
+        );
+        await renderSubtitleTimelinePanel(true);
+        updateStatusDisplay("已清除当前视频本地缓存", "info");
+        adskipUtils.logDebug(`已清除视频 ${vid} 本地缓存`);
+      } catch (error) {
+        updateStatusDisplay(`清除本片缓存失败: ${error.message}`, "warning");
+        adskipUtils.logDebug(
+          `清除视频 ${vid} 本地缓存失败: ${error.message}`,
+        );
+      }
+    });
+}
+
+function toggleOpsDrawer() {
+  const panelExists = Boolean(document.getElementById("adskip-panel"));
+  if (isOpsDrawerOpen && panelExists) {
+    closeOpsDrawer();
+    return Promise.resolve();
+  }
+  return openOpsDrawer();
+}
+
+/**
+ * 创建链接生成器UI（绑定播放器状态胶囊入口并初始化右侧手书 Dock）
+ */
+function createLinkGenerator() {
+  const button = adskipAdDetection.createAdSkipButton();
+  adskipUtils.logDebug("[AdSkip] 使用广告检测模块的按钮");
+
+  if (!button.dataset.opsBound) {
+    button.dataset.opsBound = "1";
+    button.addEventListener("click", async function () {
+      if (button.classList.contains("detecting")) {
+        adskipUtils.logDebug("[AdSkip] 按钮处于检测中状态，不响应点击");
+        return;
+      }
+
+      const isFromManualSetup = button.dataset.triggerSource === "manual-setup";
+      const existingFloatPanel = document.getElementById("adskip-panel");
+      if (
+        existingFloatPanel &&
+        existingFloatPanel.classList.contains("quota-exhausted-panel")
+      ) {
+        existingFloatPanel.remove();
+        if (!isFromManualSetup) {
+          return;
+        }
+      }
+
+      const isQuotaExhausted = button.classList.contains("quota-exhausted");
+      if (isQuotaExhausted && !isFromManualSetup) {
+        createQuotaExhaustedPanel();
+        return;
+      }
+
+      if (
+        !isFromManualSetup &&
+        (button.classList.contains("undetected") ||
+          button.classList.contains("no-subtitle"))
+      ) {
+        // 未检测或无字幕时由 adDetection.js 触发检测/转录，不额外弹出设置页
+        return;
+      }
+
+      if (isFromManualSetup) {
+        await openOpsDrawer();
+      } else {
+        await toggleOpsDrawer();
+      }
+    });
+  }
+
+  ensureSubtitleTimelineUI()
+    .then(() => {
+      mountStatusButtonIntoDock();
+    })
+    .catch((error) => {
+      adskipUtils.logDebug(`[AdSkip] 初始化字幕动态轴失败: ${error.message}`);
+    });
 }
 
 /**
@@ -2683,6 +3394,7 @@ chrome.storage.onChanged.addListener(function (changes, namespace) {
     if (toggleButton) {
       toggleButton.checked = globalSkipEnabled;
     }
+    adskipAdDetection.syncExceptionBadges();
   }
 
   // 监听广告跳过百分比变化，使用adskipStorage.KEYS常量
@@ -2719,6 +3431,13 @@ chrome.storage.onChanged.addListener(function (changes, namespace) {
             }
           });
       });
+    adskipAdDetection.syncExceptionBadges();
+  }
+
+  if (
+    changes[adskipStorage.KEYS.SKIP_INTRO_OUTRO_UPLOADER_LIST] !== undefined
+  ) {
+    adskipAdDetection.syncExceptionBadges();
   }
 });
 
@@ -2726,5 +3445,8 @@ chrome.storage.onChanged.addListener(function (changes, namespace) {
 window.adskipUI = {
   updateStatusDisplay,
   createLinkGenerator,
+  openOpsDrawer,
+  closeOpsDrawer,
+  syncExceptionState,
   refreshSubtitlePanel: (force = false) => renderSubtitleTimelinePanel(force),
 };

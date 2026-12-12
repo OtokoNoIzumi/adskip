@@ -207,6 +207,7 @@ const STORAGE_KEYS = {
   SUBTITLE_TIMELINE_DEFAULT_COLLAPSED:
     "adskip_subtitle_timeline_default_collapsed",
   SUBTITLE_COPY_MODE: "adskip_subtitle_copy_mode",
+  NOTES_SPLIT_RATIO: "adskip_notes_split_ratio",
   FEATURE_ENTITLEMENT_CACHE: "adskip_feature_entitlement_cache",
   AI_CHAT_TRIAL_USED_COUNT: "adskip_ai_chat_trial_used_count",
   PRO_UPDATE_ADS_LAST_DATE: "adskip_pro_update_ads_last_date",
@@ -226,6 +227,7 @@ const STORAGE_KEYS = {
     "adskip_skip_intro_outro_uploader_list",
     "adskip_subtitle_timeline_default_collapsed",
     "adskip_subtitle_copy_mode",
+    "adskip_notes_split_ratio",
   ],
   WHITELIST_KEYS: ["adskip_uploader_whitelist"],
   // 所有保留的键（不会被数据清除操作删除的键）
@@ -2963,6 +2965,38 @@ async function setSubtitleCopyMode(mode) {
   });
 }
 
+function clampNotesSplitRatio(ratio) {
+  const num = Number(ratio);
+  if (!Number.isFinite(num)) return 52;
+  return Math.max(20, Math.min(80, Math.round(num)));
+}
+
+async function getNotesSplitRatio() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(STORAGE_KEYS.NOTES_SPLIT_RATIO, (result) => {
+      if (chrome.runtime.lastError) {
+        resolve(52);
+        return;
+      }
+      resolve(clampNotesSplitRatio(result[STORAGE_KEYS.NOTES_SPLIT_RATIO]));
+    });
+  });
+}
+
+async function setNotesSplitRatio(ratio) {
+  const safeRatio = clampNotesSplitRatio(ratio);
+  return new Promise((resolve) => {
+    chrome.storage.local.set(
+      {
+        [STORAGE_KEYS.NOTES_SPLIT_RATIO]: safeRatio,
+      },
+      () => {
+        resolve(!chrome.runtime.lastError);
+      },
+    );
+  });
+}
+
 async function getAiChatTrialUsedCount() {
   return new Promise((resolve) => {
     chrome.storage.local.get(
@@ -3783,6 +3817,8 @@ window.adskipStorage = {
   setSubtitleTimelineDefaultCollapsed,
   getSubtitleCopyMode,
   setSubtitleCopyMode,
+  getNotesSplitRatio,
+  setNotesSplitRatio,
   getAiChatTrialUsedCount,
   getFeatureEntitlement,
   refreshFeatureEntitlement,

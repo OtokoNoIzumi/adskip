@@ -219,11 +219,10 @@ function createAdSkipButton() {
   adskipButton.className = "adskip-button undetected";
   adskipButton.innerHTML = `${IconManager.render("btn_question", "sm indew-icon-inline")}点击检测广告`;
 
-  // 添加到播放器容器 (这部分可能仍需外部协调，暂时保留)
-  // 建议: 按钮的创建和添加到DOM应该分离，或者提供一个父元素参数
-  const playerContainer =
-    document.querySelector(".bpx-player-container") || document.body;
-  playerContainer.appendChild(adskipButton);
+  // 优先挂载到 Dock 顶栏状态槽位；若 Dock 尚未初始化则暂挂 body，随后由 ui.js 接管
+  const statusHost =
+    document.getElementById("adskip-dock-status-slot") || document.body;
+  statusHost.appendChild(adskipButton);
 
   // 设置点击事件监听器
   setupManualDetectionTrigger(adskipButton);
@@ -1472,25 +1471,22 @@ function setupManualDetectionTrigger(button) {
 }
 
 /**
- * 同步浮窗按钮异常状态徽标
+ * 同步广告跳过异常状态（统一交由 Dock 信号条与外侧耳标渲染，状态胶囊保持纯净）
  */
 async function syncExceptionBadges() {
   const button = document.getElementById("adskip-button");
-  if (!button) return;
-
-  let container = button.querySelector(".adskip-badge-container");
-  if (!container) {
-    container = document.createElement("div");
-    container.className = "adskip-badge-container";
-    button.appendChild(container);
+  if (button) {
+    const legacyContainer = button.querySelector(".adskip-badge-container");
+    if (legacyContainer) {
+      legacyContainer.remove();
+    }
   }
-
-  if (typeof adskipStorage === "undefined") return;
 
   const globalEnabled = await adskipStorage.getEnabled();
   const uploaderInfo = await adskipStorage.getCurrentVideoUploader();
   let whitelistEnabled = false;
   let upName = "";
+  let introOutro = null;
 
   if (
     uploaderInfo &&
@@ -1498,76 +1494,43 @@ async function syncExceptionBadges() {
     uploaderInfo.uploader !== "未知UP主"
   ) {
     upName = uploaderInfo.uploader;
-    const list = await adskipStorage.loadUploaderWhitelist();
+    const [list, uploaderSkip] = await Promise.all([
+      adskipStorage.loadUploaderWhitelist(),
+      adskipStorage.getUploaderSkipSettings(upName),
+    ]);
     const item = list.find((i) => i.name === upName);
     if (item && item.enabled !== false) {
       whitelistEnabled = true;
     }
+    if (uploaderSkip && uploaderSkip.enabled !== false) {
+      const [gIntroDur, gOutroDur] = await Promise.all([
+        adskipStorage.getSkipIntroDuration(),
+        adskipStorage.getSkipOutroDuration(),
+      ]);
+      introOutro = {
+        enabled: true,
+        skipIntro:
+          uploaderSkip.skipIntro !== undefined ? uploaderSkip.skipIntro : true,
+        introDuration:
+          uploaderSkip.introDuration !== undefined
+            ? Number(uploaderSkip.introDuration) || 0
+            : Number(gIntroDur) || 0,
+        skipOutro:
+          uploaderSkip.skipOutro !== undefined ? uploaderSkip.skipOutro : true,
+        outroDuration:
+          uploaderSkip.outroDuration !== undefined
+            ? Number(uploaderSkip.outroDuration) || 0
+            : Number(gOutroDur) || 0,
+      };
+    }
   }
 
-  container.innerHTML = "";
-
-  if (!globalEnabled) {
-    const badge1 = document.createElement("div");
-    badge1.className = "adskip-badge badge-global";
-    badge1.innerHTML =
-      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
-    badge1.title = "仅识别：点击恢复自动跳过";
-    badge1.onclick = async (e) => {
-      e.stopPropagation();
-      await adskipStorage.setEnabled(true);
-
-      syncExceptionBadges();
-
-      const checkbox = document.getElementById("adskip-toggle");
-      if (checkbox) checkbox.checked = true;
-
-      const desc = document.querySelector(".adskip-toggle-desc");
-      if (desc) {
-        if (whitelistEnabled) {
-          desc.innerHTML = `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
-        } else {
-          desc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
-        }
-      }
-
-      if (
-        typeof currentAdTimestamps !== "undefined" &&
-        currentAdTimestamps.length > 0
-      ) {
-        if (
-          typeof adskipVideoMonitor !== "undefined" &&
-          adskipVideoMonitor.setupAdSkipMonitor
-        ) {
-          adskipVideoMonitor.setupAdSkipMonitor(currentAdTimestamps);
-        }
-      }
-    };
-    container.appendChild(badge1);
-  }
-
-  if (whitelistEnabled) {
-    const badge2 = document.createElement("div");
-    badge2.className = "adskip-badge badge-whitelist";
-    badge2.innerHTML =
-      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
-    badge2.title = `白名单：点击取消对 ${upName} 的白名单`;
-    badge2.onclick = async (e) => {
-      e.stopPropagation();
-      await adskipStorage.disableUploaderInWhitelist(upName);
-
-      syncExceptionBadges();
-
-      const checkbox = document.getElementById("adskip-whitelist-toggle");
-      if (checkbox) checkbox.checked = false;
-
-      const desc = document.querySelector(".adskip-toggle-desc");
-      if (desc && globalEnabled) {
-        desc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
-      }
-    };
-    container.appendChild(badge2);
-  }
+  window.adskipUI.syncExceptionState({
+    globalEnabled,
+    whitelistEnabled,
+    upName,
+    introOutro,
+  });
 }
 
 // 导出函数到全局对象

@@ -58,6 +58,11 @@
   stroke-linejoin: round;
 }
 
+.indew-icon-svg.indew-icon-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
 /* 温润双色圆角矢量（90% 中性暖灰墨 + 单主色樱花粉 + 极少数语义点缀） */
 .indew-icon-duotone {
   fill: none;
