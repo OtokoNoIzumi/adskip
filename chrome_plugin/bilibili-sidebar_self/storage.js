@@ -27,7 +27,6 @@ const DEFAULT_CONFIG = {
     default: [
       "没有字幕的视频也可以手动添加广告时间",
       "自己发布的视频默认不会进行AI识别",
-      "打开生成的分享链接不会消耗AI识别次数",
     ],
   },
   post_setting: {

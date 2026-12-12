@@ -570,15 +570,13 @@ function formatCopyPayload(mode, meta, insightData, subtitles, adRanges) {
   return buildCopyResult(mode, meta, insightData, subtitles, adRanges).text;
 }
 
-async function triggerManualVideoAnalysis(forceReanalyze = false) {
+async function triggerManualVideoAnalysis(analysisMode = "manual_upgrade") {
   const subtitleData = await adskipAdDetection.getVideoSubtitleData(false);
   if (!subtitleData || !subtitleData.hasSubtitle) {
     showSubtitleToast("当前视频无原生字幕，请点击上方按钮语音转录", "warning");
     return;
   }
-  if (forceReanalyze) {
-    subtitleData.forceReanalyze = true;
-  }
+  subtitleData.analysisMode = analysisMode;
   await adskipAdDetection.sendDetectionRequest(subtitleData);
 }
 
@@ -780,11 +778,11 @@ function renderSubtitleInsightPanel(insightData) {
     const reanalyzeBtn = document.createElement("button");
     reanalyzeBtn.type = "button";
     reanalyzeBtn.className = "adskip-subtitle-insight-reanalyze";
-    reanalyzeBtn.title = "强制重新分析该视频（绕过缓存）";
+    reanalyzeBtn.title = "重新生成大纲与评分（复用当前字幕）";
     reanalyzeBtn.textContent = "↻";
     reanalyzeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      triggerManualVideoAnalysis(true);
+      triggerManualVideoAnalysis("force_reanalyze");
     });
     headerRight.appendChild(reanalyzeBtn);
   }
@@ -1090,7 +1088,7 @@ function renderSubtitleInsightPanel(insightData) {
     );
     if (triggerBtn) {
       triggerBtn.addEventListener("click", () => {
-        triggerManualVideoAnalysis(false);
+        triggerManualVideoAnalysis("manual_upgrade");
       });
     }
     bodyWrap.appendChild(emptySection);
@@ -1949,7 +1947,6 @@ function createLinkGenerator() {
                 </div>
 
                 <div class="adskip-button-row">
-                    <button id="adskip-generate" class="adskip-btn">🔗 创建分享链接</button>
                     <button id="adskip-apply" class="adskip-btn">✅ 更新跳过设置</button>
                 </div>
                 <div class="adskip-button-row">
@@ -1957,7 +1954,7 @@ function createLinkGenerator() {
                     <button id="adskip-reset" class="adskip-btn">🗑️ 清除本片缓存</button>
                 </div>
                 <div class="adskip-button-row">
-                    <button id="adskip-reanalyze" class="adskip-btn">🔁 重新分析</button>
+                    <button id="adskip-reanalyze" class="adskip-btn">🔁 重新听译分析</button>
                     <button id="adskip-submit-update" class="adskip-btn">🛠️ 提交修正</button>
                 </div>
                 <div id="adskip-transcribe-estimate" class="adskip-transcribe-estimate">${estimateText}</div>
@@ -2257,78 +2254,6 @@ function createLinkGenerator() {
           });
         });
       });
-
-      // 生成链接按钮
-      document
-        .getElementById("adskip-generate")
-        .addEventListener("click", function () {
-          const input = document.getElementById("adskip-input").value.trim();
-
-          const currentUrl = new URL(window.location.href);
-
-          if (!input) {
-            // 当输入为空时，生成 adskip=none 的特殊标记链接
-            currentUrl.searchParams.set("adskip", "none");
-
-            adskipUtils.logDebug(`生成无广告标记链接`);
-
-            const resultDiv = document.getElementById("adskip-result");
-            resultDiv.innerHTML = `
-                        <p>无广告标记链接:</p>
-                        <a href="${currentUrl.toString()}" target="_blank">${currentUrl.toString()}</a>
-                    `;
-
-            updateStatusDisplay("无广告标记链接已生成", "success");
-            return;
-          }
-
-          try {
-            // 解析时间戳，确保所有时间都转换为整数秒
-            const integerTimestamps = input
-              .split(",")
-              .map((segment) => {
-                const [startStr, endStr] = segment
-                  .split("-")
-                  .map((s) => s.trim());
-                if (!startStr || !endStr) {
-                  throw new Error("时间段格式无效");
-                }
-
-                const start = adskipUtils.parseTimeString(startStr);
-                const end = adskipUtils.parseTimeString(endStr);
-
-                if (
-                  isNaN(start) ||
-                  isNaN(end) ||
-                  start >= end ||
-                  start < 0 ||
-                  end < 0
-                ) {
-                  throw new Error("时间格式无效");
-                }
-                // 返回整数格式的字符串
-                return `${Math.round(start)}-${Math.round(end)}`;
-              })
-              .join(",");
-
-            currentUrl.searchParams.set("adskip", integerTimestamps);
-
-            adskipUtils.logDebug(`生成广告跳过链接`);
-
-            const resultDiv = document.getElementById("adskip-result");
-            resultDiv.innerHTML = `
-                        <p>广告跳过链接:</p>
-                        <a href="${currentUrl.toString()}" target="_blank">${currentUrl.toString()}</a>
-                    `;
-
-            updateStatusDisplay("分享链接已生成", "success");
-          } catch (e) {
-            updateStatusDisplay(
-              "格式错误，请使用正确的格式：开始-结束,开始-结束 (支持秒数或时:分:秒格式)",
-              "error",
-            );
-          }
-        });
 
       // 立即应用按钮
       document

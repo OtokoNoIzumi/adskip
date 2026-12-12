@@ -516,9 +516,9 @@ function loadVideoData() {
         videoData.forEach((item, index) => {
           let videoLink;
           if (item.videoId.startsWith("ep")) {
-            videoLink = `https://www.bilibili.com/bangumi/play/${item.videoId}?adskip=${item.timeString}`;
+            videoLink = `https://www.bilibili.com/bangumi/play/${item.videoId}`;
           } else {
-            videoLink = `https://www.bilibili.com/video/${item.videoId}/?adskip=${item.timeString}`;
+            videoLink = `https://www.bilibili.com/video/${item.videoId}/`;
           }
 
           const savedDate = new Date(item.savedAt);

@@ -437,69 +437,10 @@ async function processVideoAdStatus(
     duration: 0,
   };
 
-  statusResult.urlAdTimestamps =
-    urlAdSkipResult.type === "HAS_ADS" ? urlAdSkipResult.timestamps : [];
+  statusResult.urlAdTimestamps = [];
 
   try {
-    // 4. 检查URL参数 (优先级 1，但在重新初始化时，应该忽略这个参数，直接获取缓存)
-    if (isInitialLoad) {
-      // 无论参数来自哪里，都可以视作一个检测结果，应该存入本地。
-      if (
-        urlAdSkipResult.type === "NO_ADS_CONFIRMED" ||
-        urlAdSkipResult.type === "PARSE_ERROR"
-      ) {
-        if (urlAdSkipResult.type === "NO_ADS_CONFIRMED") {
-          adskipUtils.logDebug(
-            "[AdSkip广告检测] URL参数明确指定无广告 (adskip=NONE).",
-          );
-        } else {
-          adskipUtils.logDebug(
-            "[AdSkip广告检测] URL参数解析出错 (adskip参数格式错误或无效).",
-          );
-        }
-        statusResult.status = VIDEO_STATUS.NO_ADS;
-        statusResult.source =
-          urlAdSkipResult.type === "NO_ADS_CONFIRMED"
-            ? "url_no_ads"
-            : "url_parse_error";
-        statusResult.currentAdTimestamps = [];
-        statusResult.statusData = {};
-        updateVideoStatus(
-          statusResult.status,
-          statusResult.statusData,
-          `Source: ${statusResult.source}`,
-        );
-
-        await adskipStorage.addVideoToNoAdsWhitelist(videoId);
-
-        return statusResult;
-      } else if (urlAdSkipResult.type === "HAS_ADS") {
-        adskipUtils.logDebug(
-          "[AdSkip广告检测] 使用URL参数中的时间戳 (继续执行后续分析流程).",
-        );
-        statusResult.status = VIDEO_STATUS.HAS_ADS;
-        statusResult.source = "url";
-        statusResult.currentAdTimestamps = urlAdSkipResult.timestamps;
-        statusResult.statusData.ad_timestamps = urlAdSkipResult.timestamps;
-        updateVideoStatus(
-          statusResult.status,
-          statusResult.statusData,
-          `Source: ${statusResult.source}`,
-        );
-
-        await adskipStorage.saveAdTimestampsForVideo(
-          videoId,
-          urlAdSkipResult.timestamps,
-        );
-
-        // 移除 return statusResult; 允许后续获取字幕并请求大纲分析
-      } else if (urlAdSkipResult.type === "NO_PARAM") {
-        adskipUtils.logDebug(
-          `[AdSkip广告检测] URL参数类型为 NO_PARAM，继续检查其他来源.`,
-        );
-        // 继续后续检查
-      }
-    }
+    // URL 参数旁路入口已移除，统一走本地缓存与后端主链路
 
     // 5. 获取视频基础数据（提前到主干，避免重复获取）
     let basicVideoInfo = null;
@@ -556,16 +497,7 @@ async function processVideoAdStatus(
       adskipUtils.logDebug("[AdSkip广告检测] 检查时间戳数据时出错:", e);
     }
 
-    const urlParamsForReanalyze = new URLSearchParams(window.location.search);
-    const forceReanalyzeFromUrl =
-      urlParamsForReanalyze.get("reanalyze") === "1" ||
-      urlParamsForReanalyze.get("force_reanalyze") === "1";
-
-    if (
-      storedTimestamps &&
-      storedTimestamps.length > 0 &&
-      !forceReanalyzeFromUrl
-    ) {
+    if (storedTimestamps && storedTimestamps.length > 0) {
       adskipUtils.logDebug("[AdSkip广告检测] 从本地存储加载了广告时间戳.");
       statusResult.status = VIDEO_STATUS.HAS_ADS;
       statusResult.source = "storage";
@@ -598,7 +530,7 @@ async function processVideoAdStatus(
     // 8. 检查本地储存的无广告白名单 (优先级 4)
     const isInWhitelist =
       await adskipStorage.checkVideoInNoAdsWhitelist(videoId);
-    if (isInWhitelist && !forceReanalyzeFromUrl) {
+    if (isInWhitelist) {
       adskipUtils.logDebug("[AdSkip广告检测] 视频在无广告白名单中.");
       statusResult.status = VIDEO_STATUS.NO_ADS;
       statusResult.source = "whitelist";
@@ -959,7 +891,11 @@ async function sendDetectionRequest(subtitleData) {
       subtitleData.cover_image = coverImage;
     }
     adskipUtils.logDebug("[AdSkip广告检测] - 用户信息:", userInfo);
-    // 准备请求数据
+    // 准备请求数据：统一透传唯一意图枚举 analysisMode（并附带兼容旧字段）
+    const analysisMode = subtitleData.analysisMode || "auto_passive";
+    const isForceAnalyze =
+      analysisMode === "force_reanalyze" ||
+      analysisMode === "force_retranscribe";
     const requestData = {
       videoId: videoId,
       title: subtitleData.title || "",
@@ -967,12 +903,9 @@ async function sendDetectionRequest(subtitleData) {
       mid: subtitleData.mid || "",
       duration: subtitleData.duration || 0,
       // subtitles: subtitleData.subtitle_contents[0] || [],
-      autoDetect: true, // 非付费用户
-      forceReanalyze:
-        subtitleData.forceReanalyze === true ||
-        new URLSearchParams(window.location.search).get("reanalyze") === "1" ||
-        new URLSearchParams(window.location.search).get("force_reanalyze") ===
-          "1",
+      autoDetect: true,
+      analysisMode: analysisMode,
+      forceReanalyze: isForceAnalyze,
       clientVersion: chrome.runtime.getManifest().version, // 从manifest获取客户端版本
       videoData: subtitleData, // 保留完整原始数据，对服务器端处理很重要
       user: userInfo
@@ -1258,8 +1191,10 @@ function normalizeTranscribedSubtitles(items) {
 }
 
 async function reanalyzeCurrentVideo() {
-  // 重新分析必须强制重新识别，不走缓存
-  const result = await forceTranscribeForCurrentVideo({ forceReanalyze: true });
+  // 重新听译并分析：三步全强制重跑
+  const result = await forceTranscribeForCurrentVideo({
+    analysisMode: "force_retranscribe",
+  });
   if (!result?.success) {
     return { success: false, message: result?.message || "重新分析失败" };
   }
@@ -1278,7 +1213,8 @@ async function forceTranscribeForCurrentVideo(options = {}) {
   adskipUtils.logDebug("[AdSkip广告检测] 开始执行音频转录请求...");
   const button = document.getElementById("adskip-button");
   if (!button) return { success: false, message: "无可操作按钮" };
-  const forceReanalyze = options?.forceReanalyze === true;
+  const analysisMode = options?.analysisMode || "manual_upgrade";
+  const forceTranscribe = analysisMode === "force_retranscribe";
 
   try {
     const quota = await adskipStorage.getQuotaEntitlement(
@@ -1329,11 +1265,12 @@ async function forceTranscribeForCurrentVideo(options = {}) {
 
     button.innerHTML = "正在提交听译(需较长时间)...";
 
-    // 3. 构建表单发送到后端 - 严格匹配后端参数: audioFile, videoId, uid, forceTranscribe
+    // 3. 构建表单发送到后端 - 透传唯一意图 analysisMode 与兼容字段 forceTranscribe
     const formData = new FormData();
     formData.append("audioFile", audioBlob, "audio.m4s");
     formData.append("videoId", videoData.bvid || "");
-    formData.append("forceTranscribe", String(forceReanalyze));
+    formData.append("analysisMode", analysisMode);
+    formData.append("forceTranscribe", String(forceTranscribe));
 
     let userInfo = null;
     if (typeof adskipCredentialService !== "undefined") {
@@ -1398,14 +1335,19 @@ async function forceTranscribeForCurrentVideo(options = {}) {
       }
 
       button.innerHTML = "录入成功，开始检测...";
-      // 用最新听译字幕直接驱动检测；重新分析场景强制绕过缓存
+      // 唯一意图推进：若本次产出了全新转录字幕且非三步全重跑，则升级检测意图为 force_reanalyze
       const subtitleData = await getVideoSubtitleData(true);
+      const detectMode =
+        transcribeResult.from_cache === false &&
+        analysisMode !== "force_retranscribe"
+          ? "force_reanalyze"
+          : analysisMode;
       const mergedSubtitleData = {
         ...subtitleData,
         bvid: videoData.bvid || subtitleData?.bvid,
         hasSubtitle: true,
         subtitle_contents: [normalizedSubtitles],
-        forceReanalyze,
+        analysisMode: detectMode,
       };
       await sendDetectionRequest(mergedSubtitleData);
       return { success: true, message: "转录成功并已启动重检测" };
@@ -1483,7 +1425,8 @@ function setupManualDetectionTrigger(button) {
         adskipUtils.logDebug(
           "[AdSkip广告检测] - 字幕数据获取成功，发送检测请求...",
         );
-        // 直接调用发送请求函数 (内部会更新状态为DETECTING)
+        // 用户主动点击主按钮，统一标记为 manual_upgrade（允许原地升级历史 v0_legacy_ad）
+        subtitleData.analysisMode = "manual_upgrade";
         await sendDetectionRequest(subtitleData);
       } catch (error) {
         // sendDetectionRequest 内部已经处理了错误和状态恢复

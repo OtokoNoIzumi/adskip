@@ -703,7 +703,6 @@ document.addEventListener("DOMContentLoaded", function () {
       "video_analyze",
       data,
     );
-    const qChat = adskipStorage.getConsolidatedQuotaText("ai_chat", data);
     const qAudio = adskipStorage.getConsolidatedQuotaText(
       "audio_subtitle",
       data,
@@ -721,10 +720,6 @@ document.addEventListener("DOMContentLoaded", function () {
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                 <strong>🎯 视频分析</strong>
                 <span style="color: ${getRowColor(qVideo.status)}; font-weight: ${qVideo.status !== "normal" ? "bold" : "normal"};">${qVideo.text}</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <strong>💬 AI 对话</strong>
-                <span style="color: ${getRowColor(qChat.status)};">${qChat.text}</span>
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                 <strong>🎤 音频转录</strong>

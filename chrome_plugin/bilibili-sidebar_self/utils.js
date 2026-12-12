@@ -256,34 +256,8 @@ function getCurrentVideoId() {
  *                   - timestamps: Array (仅在 type 为 "HAS_ADS" 时有实际数据)
  */
 function parseAdSkipParam() {
-  const urlParams = new URLSearchParams(window.location.search);
-  const adskipParam = urlParams.get("adskip");
-
-  if (!adskipParam) {
-    logDebug("URL中没有adskip参数");
-    return { type: "NO_PARAM", timestamps: [] };
-  }
-
-  if (adskipParam.toUpperCase() === "NONE") {
-    logDebug("URL参数adskip=NONE，确认为无广告");
-    return { type: "NO_ADS_CONFIRMED", timestamps: [] };
-  }
-
-  try {
-    const timestamps = adskipParam.split(",").map((segment) => {
-      const [start, end] = segment.split("-").map(Number);
-      if (isNaN(start) || isNaN(end) || start < 0 || end < 0 || start > end) {
-        throw new Error(`无效的时间段: ${segment}`);
-      }
-      return { start_time: start, end_time: end, description: "" };
-    });
-
-    logDebug(`解析URL adskip参数成功:`, timestamps);
-    return { type: "HAS_ADS", timestamps: timestamps };
-  } catch (e) {
-    console.error("--==--LOG: 解析adskip参数失败:", e);
-    return { type: "PARSE_ERROR", timestamps: [] };
-  }
+  // URL adskip 参数旁路已废弃，始终返回 NO_PARAM 以保持调用链兼容
+  return { type: "NO_PARAM", timestamps: [] };
 }
 
 /**
