@@ -938,11 +938,11 @@ chrome.storage.onChanged.addListener(function (changes, namespace) {
 
           if (toggleDesc) {
             if (!globalSkipEnabled) {
-              toggleDesc.textContent = "⏸️ 手动模式，可以点击广告区域手动跳过";
+              toggleDesc.innerHTML = `${IconManager.render("pause", "sm indew-icon-inline")}手动模式，可以点击广告区域手动跳过`;
             } else if (isUploaderWhitelisted) {
-              toggleDesc.textContent = "🔹 白名单已启用，仅手动跳过";
+              toggleDesc.innerHTML = `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
             } else {
-              toggleDesc.textContent = "✅ 自动跳过已启用";
+              toggleDesc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
             }
           }
         });

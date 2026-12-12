@@ -1,0 +1,131 @@
+/**
+ * 集中式图标样式规范（对标 Product_AIDiet SSOT 口径 + 克制单主色双色圆角规范）
+ *
+ * 尺寸分级（由 IconManager class 控制，容器禁止压小图标）：
+ * - xs: 15px   行内胶囊 / 次要标签微标
+ * - sm: 16px   行内文本、按钮前导、列表图标
+ * - (默认): 18px 标准控件与卡片头
+ * - md: 22px   强调按钮、Tab 标题
+ * - lg: 28px   品牌 Header / 状态头图
+ * - xl: 36px   空状态 / 面板主视觉
+ */
+
+.indew-icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  vertical-align: -0.22em;
+  object-fit: contain;
+  flex-shrink: 0;
+  user-select: none;
+  pointer-events: none;
+}
+
+.indew-icon.xs {
+  width: 15px;
+  height: 15px;
+  vertical-align: -0.18em;
+}
+
+.indew-icon.sm {
+  width: 16px;
+  height: 16px;
+  vertical-align: -0.2em;
+}
+
+.indew-icon.md {
+  width: 22px;
+  height: 22px;
+  vertical-align: -0.28em;
+}
+
+.indew-icon.lg {
+  width: 28px;
+  height: 28px;
+  vertical-align: -0.32em;
+}
+
+.indew-icon.xl {
+  width: 36px;
+  height: 36px;
+}
+
+.indew-icon-svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 温润双色圆角矢量（90% 中性暖灰墨 + 单主色樱花粉 + 极少数语义点缀） */
+.indew-icon-duotone {
+  fill: none;
+  stroke: var(--indew-icon-stroke, #5e5a57);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.indew-icon-duotone .duotone-fill {
+  fill: var(--indew-icon-fill, #f0edea);
+  stroke: none;
+}
+
+.indew-icon-duotone .duotone-dot {
+  fill: var(--indew-icon-stroke, #5e5a57);
+  stroke: none;
+}
+
+.indew-icon-duotone.tone-neutral {
+  --indew-icon-stroke: #5e5a57;
+  --indew-icon-fill: #f0edea;
+}
+
+.indew-icon-duotone.tone-brand {
+  --indew-icon-stroke: #e45c84;
+  --indew-icon-fill: #fdebf1;
+}
+
+.indew-icon-duotone.tone-amber {
+  --indew-icon-stroke: #c67d1a;
+  --indew-icon-fill: #fef3df;
+}
+
+.indew-icon-duotone.tone-sage {
+  --indew-icon-stroke: #2c8a56;
+  --indew-icon-fill: #e5f5ec;
+}
+
+.indew-icon-duotone.tone-rose {
+  --indew-icon-stroke: #d2475e;
+  --indew-icon-fill: #fcebed;
+}
+
+/* 实心彩色/深色按钮上的纯白双色反白态 */
+.indew-icon-duotone.on-solid {
+  --indew-icon-stroke: #ffffff;
+  --indew-icon-fill: rgba(255, 255, 255, 0.24);
+}
+
+.indew-icon-inline {
+  margin-right: 4px;
+}
+
+.indew-icon-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 暗黑模式微光兜底：保持暖可可墨线在深色底上的轮廓辨识度 */
+@media (prefers-color-scheme: dark) {
+  .indew-icon-webp {
+    filter: drop-shadow(0 0 1px rgba(255, 250, 245, 0.45));
+  }
+}
+
+html[data-theme="dark"] .indew-icon-webp,
+body.dark .indew-icon-webp {
+  filter: drop-shadow(0 0 1px rgba(255, 250, 245, 0.45));
+}

@@ -43,10 +43,10 @@ function checkAdminStatus() {
     const loginBtn = document.getElementById("admin-login-btn");
     if (loginBtn) {
       if (isAdmin) {
-        loginBtn.textContent = "🔓 退出管理员";
+        loginBtn.innerHTML = `${IconManager.render("unlock", "sm indew-icon-inline")}退出管理员`;
         loginBtn.classList.add("admin-logout");
       } else {
-        loginBtn.textContent = "🔑 管理员登录";
+        loginBtn.innerHTML = `${IconManager.render("key", "sm indew-icon-inline")}管理员登录`;
         loginBtn.classList.remove("admin-logout");
       }
     }
@@ -921,9 +921,9 @@ function updateCustomServerStatus(isEnabled, serverUrl = "") {
   statusDiv.style.display = "block"; // 确保状态区域可见
 
   if (isEnabled && serverUrl) {
-    statusDiv.innerHTML = `<span style="color: #28a745;">✅ 当前使用: ${serverUrl}</span>`;
+    statusDiv.innerHTML = `<span style="color: #28a745;">${IconManager.render("check", "sm indew-icon-inline")}当前使用: ${serverUrl}</span>`;
   } else {
-    statusDiv.innerHTML = `<span style="color: #6c757d;">📡 使用默认官方服务器</span>`;
+    statusDiv.innerHTML = `<span style="color: #6c757d;">${IconManager.render("server", "sm indew-icon-inline")}使用默认官方服务器</span>`;
   }
 }
 
@@ -932,26 +932,26 @@ function showCustomServerStatus(message, type = "info") {
   const statusDiv = document.getElementById("custom-server-status");
   statusDiv.style.display = "block"; // 确保状态区域可见
 
-  let color, icon;
+  let color, iconKey;
   switch (type) {
     case "success":
       color = "#28a745";
-      icon = "✅";
+      iconKey = "check";
       break;
     case "error":
       color = "#dc3545";
-      icon = "❌";
+      iconKey = "error";
       break;
     case "warning":
       color = "#ffc107";
-      icon = "⚠️";
+      iconKey = "alert_pitfall";
       break;
     default:
       color = "#6c757d";
-      icon = "ℹ️";
+      iconKey = "info";
   }
 
-  statusDiv.innerHTML = `<span style="color: ${color};">${icon} ${message}</span>`;
+  statusDiv.innerHTML = `<span style="color: ${color};">${IconManager.render(iconKey, "sm indew-icon-inline")}${message}</span>`;
 
   // 3秒后恢复到默认状态显示
   setTimeout(() => {

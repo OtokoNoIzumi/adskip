@@ -237,7 +237,7 @@ document.addEventListener("DOMContentLoaded", function () {
           // 构建版本提示HTML
           versionHintHTML = `
             <div style="margin: 8px 0; padding: 8px; background-color: rgba(255, 235, 59, 0.1); border-left: 3px solid #ffeb3b; border-radius: 4px;">
-              <div style="font-size: 12px; color: #e65100; font-weight: bold; margin-bottom: 4px;">💡 使用提示</div>
+              <div style="font-size: 12px; color: #e65100; font-weight: bold; margin-bottom: 4px;">${IconManager.render("info", "indew-icon-inline")}使用提示</div>
               <div style="font-size: 12px; color: #333; line-height: 1.4;">${selectedHint}</div>
             </div>
           `;
@@ -718,15 +718,15 @@ document.addEventListener("DOMContentLoaded", function () {
     const quotaHtml = `
         <div style="margin-top: 15px; border-top: 1px solid #eee; padding-top: 10px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <strong>🎯 视频分析</strong>
+                <strong>${IconManager.render("quota_analyze", "indew-icon-inline")}视频分析</strong>
                 <span style="color: ${getRowColor(qVideo.status)}; font-weight: ${qVideo.status !== "normal" ? "bold" : "normal"};">${qVideo.text}</span>
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <strong>🎤 音频转录</strong>
+                <strong>${IconManager.render("mic", "indew-icon-inline")}音频转录</strong>
                 <span style="color: ${getRowColor(qAudio.status)};">${qAudio.text}</span>
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <strong>🛠️ 广告修正</strong>
+                <strong>${IconManager.render("wrench", "indew-icon-inline")}广告修正</strong>
                 <span style="color: ${getRowColor(qAd.status)};">${qAd.text}</span>
             </div>
         </div>
@@ -736,7 +736,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const activationHtml = `
         <div style="margin-top: 10px;">
             <button id="toggle-activation-btn" style="width: 100%; padding: 8px; background: #fdfdfd; border: 1px dashed #ccc; border-radius: 6px; cursor: pointer; color: #666; font-size: 13px; transition: 0.2s;">
-                使用激活码 / 获取额度 ▼
+                ${IconManager.render("vip_crown", "sm indew-icon-inline")}使用激活码 / 获取额度 ▼
             </button>
             <div id="activation-panel" style="display: none; padding: 12px; background: #fafafa; border: 1px solid #eee; border-radius: 6px; margin-top: 6px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
@@ -760,7 +760,10 @@ document.addEventListener("DOMContentLoaded", function () {
         (endDate - new Date()) / (1000 * 60 * 60 * 24),
       );
       const color = daysLeft <= 7 ? "#dc3545" : "#888";
-      const warnIcon = daysLeft <= 7 ? "⚠️ " : "";
+      const warnIcon =
+        daysLeft <= 7
+          ? IconManager.render("alert_pitfall", "xs indew-icon-inline")
+          : "";
       expireHtml = `<div style="font-size: 12px; color: ${color}; margin-top: 6px;">${warnIcon}会员有效期至: ${data.subscriptions.pro.end_date} (剩余${daysLeft}天)</div>`;
     } else if (data.tier === "basic" || !data.tier) {
       expireHtml = `<div style="font-size: 12px; color: #888; margin-top: 6px;">普通用户，支持升级解锁多维度功能</div>`;
@@ -776,7 +779,7 @@ document.addEventListener("DOMContentLoaded", function () {
       if (summaryItem.max_value) {
         progressText += ` / ${summaryItem.max_value}`;
       }
-      recommendationHTML = `<div style="font-size: 0.85em; color: #007bff; margin: 6px 0 5px 0;">💡 ${summaryItem.description} (可获得 ${progressText} 次)</div>`;
+      recommendationHTML = `<div style="font-size: 0.85em; color: #007bff; margin: 6px 0 5px 0;">${IconManager.render("achievement_gift", "sm indew-icon-inline")}${summaryItem.description} (可获得 ${progressText} 次)</div>`;
     }
 
     let accountTypeDisplay = data.account_type_display || "未知";
@@ -823,8 +826,8 @@ document.addEventListener("DOMContentLoaded", function () {
         const isHidden = actPanel.style.display === "none";
         actPanel.style.display = isHidden ? "block" : "none";
         toggleBtn.innerHTML = isHidden
-          ? "💎 隐藏激活组件 ▲"
-          : "💎 使用激活码 / 获取额度 ▼";
+          ? `${IconManager.render("vip_crown", "sm indew-icon-inline")}隐藏激活组件 ▲`
+          : `${IconManager.render("vip_crown", "sm indew-icon-inline")}使用激活码 / 获取额度 ▼`;
         if (isHidden) actInput.focus();
       });
     }
@@ -891,29 +894,38 @@ document.addEventListener("DOMContentLoaded", function () {
   shareContainer.style.textAlign = "center";
 
   const shareButton = document.createElement("button");
-  shareButton.textContent = "📤 分享给朋友";
+  shareButton.innerHTML = `${IconManager.render("share_friend", "sm indew-icon-inline")}分享给朋友`;
   shareButton.style.cssText = `
-    background-color: #FB7299;
-    color: white;
-    border: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #FFE8EF;
+    color: #C73E68;
+    border: 1px solid #F48BA9;
     padding: 10px 20px;
     border-radius: 6px;
     cursor: pointer;
     font-size: 14px;
     font-weight: bold;
     width: 100%;
-    transition: all 0.3s ease;
-    box-shadow: 0 2px 8px rgba(230, 73, 128, 0.3);
+    transition: all 0.25s ease;
+    box-shadow: 0 2px 6px rgba(244, 139, 169, 0.16);
   `;
 
   shareButton.addEventListener("mouseenter", () => {
-    shareButton.style.transform = "translateY(-2px)";
-    shareButton.style.boxShadow = "0 4px 12px rgba(230, 73, 128, 0.4)";
+    shareButton.style.backgroundColor = "#FB7299";
+    shareButton.style.borderColor = "#FB7299";
+    shareButton.style.color = "#FFFFFF";
+    shareButton.style.transform = "translateY(-1px)";
+    shareButton.style.boxShadow = "0 4px 12px rgba(251, 114, 153, 0.28)";
   });
 
   shareButton.addEventListener("mouseleave", () => {
+    shareButton.style.backgroundColor = "#FFE8EF";
+    shareButton.style.borderColor = "#F48BA9";
+    shareButton.style.color = "#C73E68";
     shareButton.style.transform = "translateY(0)";
-    shareButton.style.boxShadow = "0 2px 8px rgba(230, 73, 128, 0.3)";
+    shareButton.style.boxShadow = "0 2px 6px rgba(244, 139, 169, 0.16)";
   });
 
   const shareStatus = document.createElement("div");
@@ -1504,7 +1516,7 @@ document.addEventListener("DOMContentLoaded", function () {
         font-size: 12px;
         transition: all 0.3s ease;
       `;
-      downloadLink.textContent = "💾 保存到本地";
+      downloadLink.innerHTML = `${IconManager.render("export_md", "sm indew-icon-inline on-solid")}保存到本地`;
 
       // 添加下载链接悬停效果
       downloadLink.addEventListener("mouseenter", () => {
@@ -1537,7 +1549,7 @@ document.addEventListener("DOMContentLoaded", function () {
       shareStatus.style.color = "#155724";
 
       const successText = document.createElement("div");
-      successText.innerHTML = "✅ 分享图片生成成功！";
+      successText.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}分享图片生成成功！`;
       successText.style.marginTop = "8px";
       successText.style.fontSize = "12px";
       shareStatus.appendChild(successText);
@@ -1548,7 +1560,7 @@ document.addEventListener("DOMContentLoaded", function () {
       }, 300000); // 5分钟后清理
     } catch (error) {
       console.log("显示分享图片失败:", error);
-      shareStatus.textContent = "❌ 显示图片失败";
+      shareStatus.innerHTML = `${IconManager.render("error", "sm indew-icon-inline")}显示图片失败`;
       shareStatus.style.display = "block";
       shareStatus.style.backgroundColor = "rgba(220, 53, 69, 0.1)";
       shareStatus.style.borderLeft = "3px solid #dc3545";
@@ -1572,7 +1584,7 @@ document.addEventListener("DOMContentLoaded", function () {
   shareButton.addEventListener("click", async () => {
     try {
       shareButton.disabled = true;
-      shareButton.textContent = "🎨 生成中...";
+      shareButton.innerHTML = `${IconManager.render("refresh", "sm indew-icon-inline")}生成中...`;
       shareStatus.style.display = "block";
       shareStatus.style.backgroundColor = "rgba(23, 162, 184, 0.1)";
       shareStatus.style.borderLeft = "3px solid #17a2b8";
@@ -1596,10 +1608,10 @@ document.addEventListener("DOMContentLoaded", function () {
       shareStatus.style.backgroundColor = "rgba(220, 53, 69, 0.1)";
       shareStatus.style.borderLeft = "3px solid #dc3545";
       shareStatus.style.color = "#721c24";
-      shareStatus.textContent = "❌ 生成失败，请稍后重试";
+      shareStatus.innerHTML = `${IconManager.render("error", "sm indew-icon-inline")}生成失败，请稍后重试`;
     } finally {
       shareButton.disabled = false;
-      shareButton.textContent = "📤 分享给朋友";
+      shareButton.innerHTML = `${IconManager.render("share_friend", "sm indew-icon-inline")}分享给朋友`;
     }
   });
 

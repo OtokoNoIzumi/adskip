@@ -27,25 +27,25 @@ let currentSubtitleCopyMode = "all";
 const SUBTITLE_COPY_MODE_META = {
   all: {
     label: "复制全部",
-    icon: "📋",
+    iconKey: "export_md",
     desc: "要点与字幕，略去纯广告",
     tip: "复制要点与字幕，自动略去纯广告",
   },
   all_no_ad: {
     label: "不含广告",
-    icon: "🧹",
+    iconKey: "ad_skip",
     desc: "正片要点与字幕，全去广告",
     tip: "复制要点与字幕，略去全部广告时段",
   },
   summary: {
     label: "仅要点",
-    icon: "💡",
+    iconKey: "tab_notes",
     desc: "结论、评分与时间轴",
     tip: "仅复制结论、评分与时间轴",
   },
   subtitles: {
     label: "完整字幕",
-    icon: "📝",
+    iconKey: "tab_subtitles",
     desc: "未删减原文（含广告）",
     tip: "复制未删减的完整字幕，保留广告并标注起止",
   },
@@ -319,6 +319,7 @@ function resolveReasonMeta(entry) {
     text,
     isWarn,
     icon: isWarn ? "⚠️" : "💬",
+    iconKey: isWarn ? "alert_pitfall" : "comment_bubble",
     stateClass: isWarn ? "is-warn" : "is-note",
   };
 }
@@ -587,7 +588,10 @@ function appendTimelineEntry(parent, entry, fallbackTime) {
 
   const iconSpan = document.createElement("span");
   iconSpan.className = "adskip-item-icon";
-  iconSpan.textContent = entryType === "practice" ? "🛠️" : "💡";
+  iconSpan.innerHTML = IconManager.render(
+    entryType === "practice" ? "insight_practice" : "insight_idea",
+    "",
+  );
   iconSpan.title = entryType === "practice" ? "实操做法" : "观点结论";
   itemRow.appendChild(iconSpan);
 
@@ -610,7 +614,7 @@ function appendTimelineEntry(parent, entry, fallbackTime) {
   if (reasonMeta) {
     const bubbleSpan = document.createElement("span");
     bubbleSpan.className = `adskip-item-reason-bubble ${reasonMeta.stateClass}`;
-    bubbleSpan.textContent = reasonMeta.icon;
+    bubbleSpan.innerHTML = IconManager.render(reasonMeta.iconKey, "sm");
     bindHoverTip(bubbleSpan, reasonMeta.text);
     itemRow.appendChild(bubbleSpan);
   }
@@ -619,7 +623,7 @@ function appendTimelineEntry(parent, entry, fallbackTime) {
   copyBtn.type = "button";
   copyBtn.className = "adskip-item-copy-btn";
   copyBtn.title = "复制此条内容";
-  copyBtn.textContent = "📋";
+  copyBtn.innerHTML = IconManager.render("copy", "xs");
   const jumpTime = Number(entry.start_time ?? fallbackTime ?? 0);
   copyBtn.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -654,7 +658,7 @@ function appendAnchorChips(parent, anchors) {
     const startTime = Number(anchor.start_time);
     const chip = document.createElement("span");
     chip.className = "adskip-anchor-chip";
-    chip.textContent = `👁️ ${formatSubtitleTime(startTime)} (${Math.round(Number(anchor.duration))}s)`;
+    chip.innerHTML = `${IconManager.render("eye", "xs indew-icon-inline")}${formatSubtitleTime(startTime)} (${Math.round(Number(anchor.duration))}s)`;
     bindHoverTip(chip, anchorNoteTitle(anchor));
     chip.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -686,7 +690,7 @@ function appendAnchorDivider(parent, anchor) {
   leftLine.className = "adskip-gap-line";
   const pill = document.createElement("span");
   pill.className = "adskip-gap-pill";
-  pill.textContent = `👁️ ${formatSubtitleTime(startTime)} - ${formatSubtitleTime(Number(anchor.end_time))} · ${Math.round(Number(anchor.duration))}s`;
+  pill.innerHTML = `${IconManager.render("eye", "xs indew-icon-inline")}${formatSubtitleTime(startTime)} - ${formatSubtitleTime(Number(anchor.end_time))} · ${Math.round(Number(anchor.duration))}s`;
   const rightLine = document.createElement("span");
   rightLine.className = "adskip-gap-line";
 
@@ -759,7 +763,7 @@ function renderSubtitleInsightPanel(insightData) {
   if (staleInfo) {
     const staleBadge = document.createElement("span");
     staleBadge.className = "adskip-stale-badge";
-    staleBadge.textContent = staleInfo.label;
+    staleBadge.innerHTML = `${IconManager.render("stale_news", "xs indew-icon-inline")}${staleInfo.label}`;
     staleBadge.title = staleInfo.title;
     headerLeft.appendChild(staleBadge);
   }
@@ -779,7 +783,7 @@ function renderSubtitleInsightPanel(insightData) {
     reanalyzeBtn.type = "button";
     reanalyzeBtn.className = "adskip-subtitle-insight-reanalyze";
     reanalyzeBtn.title = "重新生成大纲与评分（复用当前字幕）";
-    reanalyzeBtn.textContent = "↻";
+    reanalyzeBtn.innerHTML = IconManager.render("refresh", "xs");
     reanalyzeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       triggerManualVideoAnalysis("force_reanalyze");
@@ -946,7 +950,7 @@ function renderSubtitleInsightPanel(insightData) {
         segCopyBtn.type = "button";
         segCopyBtn.className = "adskip-seg-copy-btn";
         segCopyBtn.title = "复制本段 Markdown";
-        segCopyBtn.textContent = "📋";
+        segCopyBtn.innerHTML = `${IconManager.render("copy", "xs indew-icon-inline")}复制本段`;
         segCopyBtn.addEventListener("click", (e) => {
           e.stopPropagation();
           copyTextWithToast(formatAdHighlightMarkdown(ad), "已复制本段内容");
@@ -1005,7 +1009,7 @@ function renderSubtitleInsightPanel(insightData) {
       segCopyBtn.type = "button";
       segCopyBtn.className = "adskip-seg-copy-btn";
       segCopyBtn.title = "复制本段 Markdown";
-      segCopyBtn.textContent = "📋";
+      segCopyBtn.innerHTML = `${IconManager.render("copy", "xs indew-icon-inline")}复制本段`;
       segCopyBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         const md = formatSegmentMarkdown(segment, visualAnchors);
@@ -1524,7 +1528,7 @@ function updateSubtitleExportButtonState() {
     SUBTITLE_COPY_MODE_META[effectiveMode] || SUBTITLE_COPY_MODE_META.all;
 
   if (primaryBtn) {
-    primaryBtn.textContent = `${modeInfo.icon} ${modeInfo.label}`;
+    primaryBtn.innerHTML = `${IconManager.render(modeInfo.iconKey, "sm indew-icon-inline")}${modeInfo.label}`;
     primaryBtn.title = modeInfo.tip;
     const insightData = getTimelineInsightData();
     const hasAnyContent =
@@ -1600,7 +1604,7 @@ async function ensureSubtitleTimelineUI() {
     toggleBtn.className = "adskip-subtitle-toggle";
     toggleBtn.type = "button";
     toggleBtn.innerHTML =
-      '<span class="adskip-toggle-dot"></span><span>字幕与要点</span><span class="adskip-toggle-caret">▾</span>';
+      `${IconManager.render("brand_indew", "sm indew-icon-inline")}<span>字幕与要点</span><span class="adskip-toggle-caret">▾</span>`;
     document.body.appendChild(toggleBtn);
   }
 
@@ -1611,7 +1615,7 @@ async function ensureSubtitleTimelineUI() {
     panel.innerHTML = `
             <div class="adskip-subtitle-header">
                 <div class="adskip-subtitle-header-title">
-                    <span class="adskip-toggle-dot"></span>
+                    ${IconManager.render("brand_indew", "sm indew-icon-inline")}
                     <span>字幕与要点</span>
                 </div>
                 <button id="adskip-subtitle-collapse-btn" type="button">收起 ▴</button>
@@ -1620,23 +1624,23 @@ async function ensureSubtitleTimelineUI() {
             <div id="adskip-subtitle-list" class="adskip-subtitle-list"></div>
             <div class="adskip-subtitle-export">
                 <div class="adskip-split-copy" id="adskip-split-copy">
-                    <button id="adskip-copy-primary-btn" class="adskip-copy-primary-btn" type="button">📋 复制全部</button>
+                    <button id="adskip-copy-primary-btn" class="adskip-copy-primary-btn" type="button">${IconManager.render("export_md", "sm indew-icon-inline")}复制全部</button>
                     <button id="adskip-copy-menu-btn" class="adskip-copy-menu-btn" type="button" title="选择复制模式">▾</button>
                     <div id="adskip-copy-menu" class="adskip-copy-menu">
                         <button type="button" class="adskip-copy-menu-item" data-mode="all">
-                            <span class="mode-title">📋 复制全部</span>
+                            <span class="mode-title">${IconManager.render("export_md", "sm indew-icon-inline")}复制全部</span>
                             <span class="mode-desc">要点与字幕，略去纯广告</span>
                         </button>
                         <button type="button" class="adskip-copy-menu-item" data-mode="all_no_ad">
-                            <span class="mode-title">🧹 不含广告</span>
+                            <span class="mode-title">${IconManager.render("ad_skip", "sm indew-icon-inline")}不含广告</span>
                             <span class="mode-desc">正片要点与字幕，全去广告</span>
                         </button>
                         <button type="button" class="adskip-copy-menu-item" data-mode="summary">
-                            <span class="mode-title">💡 仅要点</span>
+                            <span class="mode-title">${IconManager.render("tab_notes", "sm indew-icon-inline")}仅要点</span>
                             <span class="mode-desc">结论、评分与时间轴</span>
                         </button>
                         <button type="button" class="adskip-copy-menu-item" data-mode="subtitles">
-                            <span class="mode-title">📝 完整字幕</span>
+                            <span class="mode-title">${IconManager.render("tab_subtitles", "sm indew-icon-inline")}完整字幕</span>
                             <span class="mode-desc">未删减原文（含广告）</span>
                         </button>
                     </div>
@@ -1913,10 +1917,11 @@ function createLinkGenerator() {
 
       // 获取跳过模式描述
       const getSkipModeDesc = () => {
-        if (!globalSkipEnabled) return "⏸️ 手动模式，可以点击广告区域手动跳过";
+        if (!globalSkipEnabled)
+          return `${IconManager.render("pause", "sm indew-icon-inline")}手动模式，可以点击广告区域手动跳过`;
         if (isInWhitelist && isWhitelistEnabled)
-          return "🔹 白名单已启用，仅手动跳过";
-        return "✅ 自动跳过已启用";
+          return `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
+        return `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
       };
 
       // 面板内容
@@ -1947,15 +1952,15 @@ function createLinkGenerator() {
                 </div>
 
                 <div class="adskip-button-row">
-                    <button id="adskip-apply" class="adskip-btn">✅ 更新跳过设置</button>
+                    <button id="adskip-apply" class="adskip-btn adskip-btn-primary">${IconManager.render("check", "sm indew-icon-inline on-solid")}更新跳过设置</button>
                 </div>
                 <div class="adskip-button-row">
-                    <button id="adskip-restore" class="adskip-btn">↩️ 还原原始设置</button>
-                    <button id="adskip-reset" class="adskip-btn">🗑️ 清除本片缓存</button>
+                    <button id="adskip-restore" class="adskip-btn adskip-btn-secondary">${IconManager.render("restore", "sm indew-icon-inline")}还原原始设置</button>
+                    <button id="adskip-reset" class="adskip-btn adskip-btn-danger">${IconManager.render("trash", "sm indew-icon-inline")}清除本片缓存</button>
                 </div>
                 <div class="adskip-button-row">
-                    <button id="adskip-reanalyze" class="adskip-btn">🔁 重新听译分析</button>
-                    <button id="adskip-submit-update" class="adskip-btn">🛠️ 提交修正</button>
+                    <button id="adskip-reanalyze" class="adskip-btn adskip-btn-secondary">${IconManager.render("refresh", "sm indew-icon-inline")}重新听译分析</button>
+                    <button id="adskip-submit-update" class="adskip-btn adskip-btn-secondary">${IconManager.render("wrench", "sm indew-icon-inline")}提交修正</button>
                 </div>
                 <div id="adskip-transcribe-estimate" class="adskip-transcribe-estimate">${estimateText}</div>
                 <div id="adskip-status" class="adskip-status"></div>
@@ -1964,7 +1969,7 @@ function createLinkGenerator() {
                   isAdmin
                     ? `
                 <div class="adskip-admin-container">
-                    <button id="adskip-admin" class="adskip-admin-btn">🔧 管理员设置</button>
+                    <button id="adskip-admin" class="adskip-admin-btn">${IconManager.render("settings", "sm indew-icon-inline")}管理员设置</button>
                 </div>
                 `
                     : ``
@@ -2080,12 +2085,11 @@ function createLinkGenerator() {
             const toggleDesc = document.querySelector(".adskip-toggle-desc");
             if (toggleDesc) {
               if (isEnabled && isInWhitelist && isWhitelistEnabled) {
-                toggleDesc.textContent = "🔹 白名单已启用，仅手动跳过";
+                toggleDesc.innerHTML = `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
               } else if (isEnabled) {
-                toggleDesc.textContent = "✅ 自动跳过已启用";
+                toggleDesc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
               } else {
-                toggleDesc.textContent =
-                  "⏸️ 手动模式，可以点击广告区域手动跳过";
+                toggleDesc.innerHTML = `${IconManager.render("pause", "sm indew-icon-inline")}手动模式，可以点击广告区域手动跳过`;
               }
             }
             if (
@@ -2165,9 +2169,9 @@ function createLinkGenerator() {
               // 直接更新UI状态（无需关闭重开面板）
               if (toggleDesc && globalSkipEnabled) {
                 if (isChecked) {
-                  toggleDesc.textContent = "🔹 白名单已启用，仅手动跳过";
+                  toggleDesc.innerHTML = `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
                 } else {
-                  toggleDesc.textContent = "✅ 自动跳过已启用";
+                  toggleDesc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
                 }
               }
 
@@ -2462,17 +2466,17 @@ function createQuotaExhaustedPanel() {
 
   panel.innerHTML = `
         <div class="adskip-panel-header">
-            <h3 class="adskip-title">🚫 AI识别次数已用完</h3>
+            <h3 class="adskip-title">${IconManager.render("quota_jar", "md indew-icon-inline")}AI识别次数已用完</h3>
         </div>
 
         <div class="quota-exhausted-content">
             <div class="quota-message">
-                <p><strong>🔍 </strong>AI识别广告次数已达到每日限制</p>
-                <p><strong>⏰ </strong>请明天再试，次数会在每日0点重置</p>
+                <p><strong>${IconManager.render("up_watch", "sm indew-icon-inline")}</strong>AI识别广告次数已达到每日限制</p>
+                <p><strong>${IconManager.render("stale_news", "sm indew-icon-inline")}</strong>请明天再试，次数会在每日0点重置</p>
             </div>
 
             <div class="quota-tips">
-                <h4>💡 使用建议：</h4>
+                <h4>${IconManager.render("info", "sm indew-icon-inline")}使用建议：</h4>
                 <ol>
                     <li><strong>查看次数使用情况：</strong>在浏览器插件管理页面，点击"B站 切片广告之友"图标，可以查看次数的构成和消耗情况</li>
                     <li><strong>碰碰运气：</strong>如果您查看的新视频在服务器已有识别记录，可以不消耗次数直接加载广告跳过信息</li>
@@ -2482,14 +2486,14 @@ function createQuotaExhaustedPanel() {
             </div>
 
             <div class="quota-actions">
-                <button id="open-extension-popup" class="adskip-btn quota-btn">📊 查看次数详情</button>
-                <button id="manual-setup" class="adskip-btn quota-btn">⚙️ 手动设置广告</button>
+                <button id="open-extension-popup" class="adskip-btn quota-btn">${IconManager.render("quota_jar", "sm indew-icon-inline")}查看次数详情</button>
+                <button id="manual-setup" class="adskip-btn quota-btn">${IconManager.render("settings", "sm indew-icon-inline")}手动设置广告</button>
             </div>
             
             <!-- 内嵌激活码兑换与补充组建 -->
             <div style="margin-top: 15px;">
                 <button id="exhausted-activation-toggle" style="width: 100%; padding: 8px; background: #fff; border: 1px dashed #fe8585; border-radius: 6px; cursor: pointer; color: #ff6b6b; font-size: 13px; font-weight: bold; transition: 0.2s;">
-                    💎 获取额度 / 兑换激活码 ▼
+                    ${IconManager.render("vip_crown", "sm indew-icon-inline")}获取额度 / 兑换激活码 ▼
                 </button>
                 <div id="exhausted-activation-panel" style="display: none; padding: 12px; background: #fff; border: 1px solid #ffeaea; border-radius: 6px; margin-top: 6px;">
                     <div style="display: flex; gap: 8px;">
@@ -2514,8 +2518,8 @@ function createQuotaExhaustedPanel() {
         const isHidden = panelEl.style.display === "none";
         panelEl.style.display = isHidden ? "block" : "none";
         toggleBtn.innerHTML = isHidden
-          ? "💎 隐藏面板 ▲"
-          : "💎 获取额度 / 兑换激活码 ▼";
+          ? `${IconManager.render("vip_crown", "sm indew-icon-inline")}隐藏面板 ▲`
+          : `${IconManager.render("vip_crown", "sm indew-icon-inline")}获取额度 / 兑换激活码 ▼`;
       };
     }
     if (btnEl && inputEl) {

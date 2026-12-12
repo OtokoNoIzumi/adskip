@@ -171,7 +171,7 @@ function showAdminPanel() {
   adminPanel.innerHTML = `
         <div class="adskip-admin-header">
             <h3>广告跳过 - 管理员设置</h3>
-            <button id="adskip-admin-close" class="adskip-close-btn">✖</button>
+            <button id="adskip-admin-close" class="adskip-close-btn">${IconManager.render("close", "sm")}</button>
         </div>
 
         <div class="adskip-tabs-container">
@@ -331,7 +331,7 @@ function showAdminPanel() {
           const loginButton = document.createElement("button");
           loginButton.id = "adskip-login";
           loginButton.classList.add("adskip-admin-btn");
-          loginButton.textContent = "🔑 管理员登录";
+          loginButton.innerHTML = `${IconManager.render("key", "sm indew-icon-inline")}管理员登录`;
 
           // 为新创建的按钮添加事件监听器
           loginButton.addEventListener("click", function () {
@@ -537,8 +537,8 @@ function loadVideoData() {
                             <div class="adskip-video-footer">
                                 <span class="adskip-video-time">广告时间: ${item.displayTime}</span>
                                 <div class="adskip-action-buttons">
-                                    <button class="adskip-goto-btn" data-url="${videoLink}" title="跳转到视频">🔗 跳转</button>
-                                    <button class="adskip-delete-btn" data-video-id="${item.videoId}" title="删除这条广告跳过设置记录">🗑️ 删除</button>
+                                    <button class="adskip-goto-btn" data-url="${videoLink}" title="跳转到视频">${IconManager.render("link", "xs indew-icon-inline")}跳转</button>
+                                    <button class="adskip-delete-btn" data-video-id="${item.videoId}" title="删除这条广告跳过设置记录">${IconManager.render("trash", "xs indew-icon-inline")}删除</button>
                                 </div>
                             </div>
                         </div>

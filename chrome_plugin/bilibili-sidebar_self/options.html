@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>Bilibili 切片广告之友 - 选项</title>
+    <link rel="stylesheet" href="icons.css" />
     <style>
       body {
         font-family: "Microsoft YaHei", sans-serif;
@@ -471,7 +472,7 @@
 
             <div class="skip-modes">
               <div class="skip-mode">
-                <h4>✅ 自动跳过模式</h4>
+                <h4><span data-icon="check" data-icon-class="sm indew-icon-inline" style="color: #28a745;"></span>自动跳过模式</h4>
                 <p>
                   默认模式：当启用广告跳过功能且UP主不在白名单中时，系统会自动跳过广告片段。
                 </p>
@@ -479,7 +480,7 @@
               </div>
 
               <div class="skip-mode">
-                <h4>🔹 白名单模式</h4>
+                <h4><span data-icon="dot_whitelist" data-icon-class="sm indew-icon-inline" style="color: #00a1d6;"></span>白名单模式</h4>
                 <p>
                   即使启用广告跳过功能，白名单中UP主的视频也不会自动跳过广告。
                 </p>
@@ -489,7 +490,7 @@
               </div>
 
               <div class="skip-mode">
-                <h4>⏸️ 手动模式</h4>
+                <h4><span data-icon="pause" data-icon-class="sm indew-icon-inline" style="color: #6c757d;"></span>手动模式</h4>
                 <p>
                   关闭自动跳过功能后，所有视频都不会自动跳过广告，但仍可点击标记手动跳过。
                 </p>
@@ -526,8 +527,7 @@
             <span class="slider"></span>
           </label>
           <p>
-            搜索页自动检测视频字幕：<strong>开启</strong>时全量自动检测；<strong>关闭</strong>时仅在鼠标悬停≥0.7秒后检测该卡片。<br />⚠️
-            推荐使用关闭模式（悬停检测），避免触发B站风控，一段时间内无法正常加载字幕信息。
+            搜索页自动检测视频字幕：<strong>开启</strong>时全量自动检测；<strong>关闭</strong>时仅在鼠标悬停≥0.7秒后检测该卡片。<br /><span data-icon="alert_pitfall" data-icon-class="sm indew-icon-inline"></span>推荐使用关闭模式（悬停检测），避免触发B站风控，一段时间内无法正常加载字幕信息。
           </p>
         </div>
 
@@ -805,7 +805,7 @@
 
         <div class="form-group" id="admin-login-section">
           <h3>管理员功能</h3>
-          <button id="admin-login-btn" class="admin-btn">🔑 管理员登录</button>
+          <button id="admin-login-btn" class="admin-btn"><span data-icon="key" data-icon-class="sm indew-icon-inline"></span>管理员登录</button>
           <div id="admin-status" class="status"></div>
           <p>登录后可以在视频页面使用管理员设置功能</p>
         </div>
@@ -827,7 +827,7 @@
         </div>
 
         <div class="form-group" id="custom-server-section">
-          <h3>⚠️ 高级功能：自定义服务器</h3>
+          <h3><span data-icon="alert_pitfall" data-icon-class="sm indew-icon-inline"></span>高级功能：自定义服务器</h3>
           <div
             class="warning-box"
             style="
@@ -838,7 +838,7 @@
               margin-bottom: 15px;
             "
           >
-            <h4 style="margin-top: 0; color: #856404">⚠️ 重要声明</h4>
+            <h4 style="margin-top: 0; color: #856404"><span data-icon="alert_pitfall" data-icon-class="sm indew-icon-inline"></span>重要声明</h4>
             <ul style="margin: 8px 0; padding-left: 20px; color: #856404">
               <li>
                 <strong>仅供开发者和高级用户使用</strong
@@ -912,6 +912,7 @@
 
     <!-- 按顺序加载依赖的脚本 -->
     <script src="utils.js"></script>
+    <script src="icons.js"></script>
     <script src="storage.js"></script>
     <script src="options.js"></script>
   </body>

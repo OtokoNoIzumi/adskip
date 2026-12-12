@@ -217,7 +217,7 @@ function createAdSkipButton() {
   adskipButton = document.createElement("div");
   adskipButton.id = "adskip-button";
   adskipButton.className = "adskip-button undetected";
-  adskipButton.innerHTML = "点击检测广告";
+  adskipButton.innerHTML = `${IconManager.render("btn_question", "sm indew-icon-inline")}点击检测广告`;
 
   // 添加到播放器容器 (这部分可能仍需外部协调，暂时保留)
   // 建议: 按钮的创建和添加到DOM应该分离，或者提供一个父元素参数
@@ -312,17 +312,17 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
   switch (status) {
     case VIDEO_STATUS.NO_SUBTITLE:
       button.classList.add("no-subtitle");
-      button.innerHTML = "无字幕（点我转录）";
+      button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}无字幕（点我转录）`;
       break;
 
     case VIDEO_STATUS.NO_ADS:
       button.classList.add("no-ads");
-      button.innerHTML = "没有广告";
+      button.innerHTML = `${IconManager.render("btn_check", "sm indew-icon-inline")}没有广告`;
       break;
 
     case VIDEO_STATUS.HAS_ADS:
       button.classList.add("has-ads");
-      button.innerHTML = "已处理广告";
+      button.innerHTML = `${IconManager.render("btn_skip", "sm indew-icon-inline")}已处理广告`;
       const adTimestamps = data.ad_timestamps;
       if (adTimestamps) {
         button.dataset.adTimestamps = JSON.stringify(adTimestamps);
@@ -333,13 +333,13 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
 
     case VIDEO_STATUS.UNDETECTED:
       button.classList.add("undetected");
-      button.innerHTML = "点击检测广告";
+      button.innerHTML = `${IconManager.render("btn_question", "sm indew-icon-inline")}点击检测广告`;
       delete button.dataset.adTimestamps;
       break;
 
     case VIDEO_STATUS.DETECTING:
       button.classList.add("detecting");
-      button.innerHTML = "在检测啦！";
+      button.innerHTML = `${IconManager.render("btn_hourglass", "sm indew-icon-inline")}在检测啦！`;
       // 应用动画
       button.style.animation = "adskip-pulse 1.5s infinite";
       delete button.dataset.adTimestamps;
@@ -347,13 +347,13 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
 
     case VIDEO_STATUS.PREPARE:
       button.classList.add("prepare");
-      button.innerHTML = "少女准备中...";
+      button.innerHTML = `${IconManager.render("btn_hourglass", "sm indew-icon-inline")}少女准备中...`;
       delete button.dataset.adTimestamps;
       break;
 
     case VIDEO_STATUS.QUOTA_EXHAUSTED:
       button.classList.add("quota-exhausted");
-      button.innerHTML = "今日次数已用完";
+      button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}今日次数已用完`;
       delete button.dataset.adTimestamps;
       break;
 
@@ -363,7 +363,7 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
         status,
       );
       button.classList.add("undetected");
-      button.innerHTML = "点击检测广告";
+      button.innerHTML = `${IconManager.render("btn_question", "sm indew-icon-inline")}点击检测广告`;
       delete button.dataset.adTimestamps;
   }
 
@@ -1525,9 +1525,9 @@ async function syncExceptionBadges() {
       const desc = document.querySelector(".adskip-toggle-desc");
       if (desc) {
         if (whitelistEnabled) {
-          desc.textContent = "🔹 白名单已启用，仅手动跳过";
+          desc.innerHTML = `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
         } else {
-          desc.textContent = "✅ 自动跳过已启用";
+          desc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
         }
       }
 
@@ -1563,7 +1563,7 @@ async function syncExceptionBadges() {
 
       const desc = document.querySelector(".adskip-toggle-desc");
       if (desc && globalEnabled) {
-        desc.textContent = "✅ 自动跳过已启用";
+        desc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
       }
     };
     container.appendChild(badge2);
