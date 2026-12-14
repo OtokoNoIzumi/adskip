@@ -213,11 +213,13 @@ function createAdSkipButton() {
     return adskipButton;
   }
 
-  // 创建按钮
+  // 创建按钮（默认进入静默水合态，视觉复用唯一的 prepare 状态）
   adskipButton = document.createElement("div");
   adskipButton.id = "adskip-button";
-  adskipButton.className = "adskip-button undetected";
-  adskipButton.innerHTML = `${IconManager.render("btn_question", "sm indew-icon-inline")}点击检测广告`;
+  adskipButton.className = "adskip-button prepare";
+  adskipButton.dataset.status = VIDEO_STATUS.PREPARE;
+  adskipButton.dataset.hydrated = "0";
+  adskipButton.innerHTML = `${IconManager.render("btn_hourglass", "sm indew-icon-inline")}准备中...`;
 
   // 优先挂载到 Dock 顶栏状态槽位；若 Dock 尚未初始化则暂挂 body，随后由 ui.js 接管
   const statusHost =
@@ -302,6 +304,7 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     "undetected",
     "detecting",
     "prepare",
+    "quota-exhausted",
   );
 
   // 清除可能的动画类
@@ -366,8 +369,9 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
       delete button.dataset.adTimestamps;
   }
 
-  // 存储当前状态
+  // 存储当前状态并标记已完成首次状态水合
   button.dataset.status = status;
+  button.dataset.hydrated = "1";
 
   if (typeof syncExceptionBadges === "function") {
     setTimeout(() => syncExceptionBadges(), 50);
@@ -1364,6 +1368,102 @@ async function forceTranscribeForCurrentVideo(options = {}) {
   }
 }
 
+/**
+ * 手动触发当前视频的广告与要点检测（供胶囊按钮与外侧耳标共用）
+ */
+async function triggerManualDetectionForCurrentVideo() {
+  const button = document.getElementById("adskip-button");
+  const currentStatus = parseInt(
+    button?.dataset.status || VIDEO_STATUS.UNDETECTED,
+  );
+  if (currentStatus !== VIDEO_STATUS.UNDETECTED) {
+    adskipUtils.logDebug(
+      `[AdSkip广告检测] - 当前状态 (${currentStatus}) 非 UNDETECTED，跳过手动检测`,
+    );
+    return;
+  }
+
+  const videoId = adskipUtils.getCurrentVideoId().id;
+  adskipUtils.logDebug("[AdSkip广告检测] - 状态为 UNDETECTED，尝试手动检测");
+
+  if (autoDetectTimerId) {
+    clearTimeout(autoDetectTimerId);
+    autoDetectTimerId = null;
+    adskipUtils.logDebug("[AdSkip广告检测] - 清除了待执行的自动检测定时器");
+  }
+
+  try {
+    adskipUtils.logDebug("[AdSkip广告检测] - 获取字幕数据...");
+    const subtitleData = await getVideoSubtitleData();
+
+    if (!subtitleData || subtitleData.bvid !== videoId) {
+      adskipUtils.logDebug(
+        "[AdSkip广告检测] - 获取字幕数据失败或视频已切换，取消手动检测",
+      );
+      return;
+    }
+
+    if (!subtitleData.hasSubtitle) {
+      adskipUtils.logDebug("[AdSkip广告检测] - 无法检测：该视频没有字幕");
+      updateVideoStatus(
+        VIDEO_STATUS.NO_SUBTITLE,
+        {},
+        "手动检测前发现无字幕",
+      );
+      return;
+    }
+
+    adskipUtils.logDebug(
+      "[AdSkip广告检测] - 字幕数据获取成功，发送检测请求...",
+    );
+    // 用户主动点击主按钮，统一标记为 manual_upgrade（允许原地升级历史 v0_legacy_ad）
+    subtitleData.analysisMode = "manual_upgrade";
+    await sendDetectionRequest(subtitleData);
+  } catch (error) {
+    // sendDetectionRequest 内部已经处理了错误和状态恢复
+    adskipUtils.logDebug(
+      "[AdSkip广告检测] - 手动检测过程中发生错误 (已被sendDetectionRequest处理):",
+      error.message,
+    );
+  }
+}
+
+/**
+ * 触发当前无字幕视频的语音转录并统一反馈状态
+ */
+async function triggerTranscribeForCurrentVideoWithToast() {
+  const button = document.getElementById("adskip-button");
+  const currentStatus = parseInt(
+    button?.dataset.status || VIDEO_STATUS.UNDETECTED,
+  );
+  if (currentStatus !== VIDEO_STATUS.NO_SUBTITLE) {
+    adskipUtils.logDebug(
+      `[AdSkip广告检测] - 当前状态 (${currentStatus}) 非 NO_SUBTITLE，跳过语音转录`,
+    );
+    return;
+  }
+
+  try {
+    const transcribeResult = await forceTranscribeForCurrentVideo();
+    if (!transcribeResult.success) {
+      window.adskipUI.updateStatusDisplay(
+        transcribeResult.message,
+        "warning",
+      );
+    } else {
+      window.adskipUI.updateStatusDisplay(
+        transcribeResult.message,
+        "success",
+      );
+    }
+  } catch (error) {
+    window.adskipUI.updateStatusDisplay(
+      `强制转录失败: ${error.message}`,
+      "error",
+    );
+  }
+}
+
 function setupManualDetectionTrigger(button) {
   if (!button) return;
 
@@ -1385,86 +1485,14 @@ function setupManualDetectionTrigger(button) {
       `(${currentStatus})`,
     );
 
-    // 只有 UNDETECTED 状态下才触发手动检测
     if (currentStatus === VIDEO_STATUS.UNDETECTED) {
-      adskipUtils.logDebug(
-        "[AdSkip广告检测] - 状态为 UNDETECTED，尝试手动检测",
-      );
-
-      // 清除可能存在的自动检测定时器
-      if (autoDetectTimerId) {
-        clearTimeout(autoDetectTimerId);
-        autoDetectTimerId = null;
-        adskipUtils.logDebug("[AdSkip广告检测] - 清除了待执行的自动检测定时器");
-      }
-
-      try {
-        // 获取字幕数据
-        adskipUtils.logDebug("[AdSkip广告检测] - 获取字幕数据...");
-        const subtitleData = await getVideoSubtitleData();
-
-        // 再次检查视频ID是否匹配
-        if (!subtitleData || subtitleData.bvid !== videoId) {
-          adskipUtils.logDebug(
-            "[AdSkip广告检测] - 获取字幕数据失败或视频已切换，取消手动检测",
-          );
-          return;
-        }
-
-        if (!subtitleData.hasSubtitle) {
-          adskipUtils.logDebug("[AdSkip广告检测] - 无法检测：该视频没有字幕");
-          updateVideoStatus(
-            VIDEO_STATUS.NO_SUBTITLE,
-            {},
-            "手动检测前发现无字幕",
-          );
-          return;
-        }
-
-        adskipUtils.logDebug(
-          "[AdSkip广告检测] - 字幕数据获取成功，发送检测请求...",
-        );
-        // 用户主动点击主按钮，统一标记为 manual_upgrade（允许原地升级历史 v0_legacy_ad）
-        subtitleData.analysisMode = "manual_upgrade";
-        await sendDetectionRequest(subtitleData);
-      } catch (error) {
-        // sendDetectionRequest 内部已经处理了错误和状态恢复
-        adskipUtils.logDebug(
-          "[AdSkip广告检测] - 手动检测过程中发生错误 (已被sendDetectionRequest处理):",
-          error.message,
-        );
-      }
+      await triggerManualDetectionForCurrentVideo();
     } else if (currentStatus === VIDEO_STATUS.NO_SUBTITLE) {
-      try {
-        const transcribeResult = await forceTranscribeForCurrentVideo();
-        if (!transcribeResult.success) {
-          if (window.adskipUI?.updateStatusDisplay) {
-            window.adskipUI.updateStatusDisplay(
-              transcribeResult.message,
-              "warning",
-            );
-          } else {
-            alert(transcribeResult.message);
-          }
-        } else if (window.adskipUI?.updateStatusDisplay) {
-          window.adskipUI.updateStatusDisplay(
-            transcribeResult.message,
-            "success",
-          );
-        }
-      } catch (error) {
-        if (window.adskipUI?.updateStatusDisplay) {
-          window.adskipUI.updateStatusDisplay(
-            `强制转录失败: ${error.message}`,
-            "error",
-          );
-        }
-      }
+      await triggerTranscribeForCurrentVideoWithToast();
     } else {
       adskipUtils.logDebug(
         `[AdSkip广告检测] - 当前状态 (${currentStatus}) 非 UNDETECTED，不执行特殊操作`,
       );
-      // 其他状态 (NO_SUBTITLE, NO_ADS, DETECTING) 点击无特殊效果
     }
   });
   adskipUtils.logDebug("[AdSkip广告检测] - 手动触发检测监听器已设置");
@@ -1538,6 +1566,8 @@ window.adskipAdDetection = {
   sendDetectionRequest, // API请求函数
   signRequest, // 签名函数
   setupManualDetectionTrigger, // 手动触发设置函数
+  triggerManualDetectionForCurrentVideo,
+  triggerTranscribeForCurrentVideoWithToast,
   forceTranscribeForCurrentVideo,
   reanalyzeCurrentVideo,
   clearForcedSubtitleCache,

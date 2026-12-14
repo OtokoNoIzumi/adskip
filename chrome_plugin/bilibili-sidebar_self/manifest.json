@@ -34,7 +34,9 @@
         "storage.js",
         "services/serviceIndex.js",
         "videoMonitor.js",
+        "uiExport.js",
         "ui.js",
+        "uiOpsPanel.js",
         "adminPanel.js",
         "adDetection.js",
         "core.js"

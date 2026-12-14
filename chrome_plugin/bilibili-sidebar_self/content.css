@@ -1088,7 +1088,7 @@ input:checked + .adskip-slider:before {
   font-weight: 600;
   line-height: 1.2;
   box-shadow: -3px 4px 14px rgba(56, 49, 46, 0.14);
-  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease, opacity 0.18s ease-out;
 }
 
 .adskip-subtitle-toggle:hover {
@@ -1251,6 +1251,7 @@ input:checked + .adskip-slider:before {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  transition: opacity 0.18s ease-out;
 }
 
 .adskip-subtitle-panel.is-peeking {
@@ -1289,6 +1290,20 @@ input:checked + .adskip-slider:before {
 .adskip-subtitle-toggle.is-fullscreen-hidden,
 .indew-edge-peek-zone.is-fullscreen-hidden {
   display: none !important;
+}
+
+.adskip-subtitle-panel.is-hydrating,
+.adskip-subtitle-toggle.is-hydrating,
+.indew-edge-peek-zone.is-hydrating {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adskip-subtitle-toggle,
+  .adskip-subtitle-panel {
+    transition: none;
+  }
 }
 
 .indew-dock-header {
