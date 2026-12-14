@@ -11,7 +11,7 @@ document.addEventListener("DOMContentLoaded", function () {
         chrome.runtime.openOptionsPage();
       } else {
         // 如果不支持openOptionsPage方法，则直接创建新标签页
-        chrome.tabs.create({ url: "options.html" });
+        chrome.tabs.create({ url: chrome.runtime.getURL("pages/options.html") });
       }
     });
 

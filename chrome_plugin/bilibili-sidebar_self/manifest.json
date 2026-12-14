@@ -13,7 +13,7 @@
     "https://localhost:3000/*"
   ],
   "action": {
-    "default_popup": "popup.html",
+    "default_popup": "pages/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -28,26 +28,26 @@
         "*://www.bilibili.com/list/*"
       ],
       "js": [
-        "communication.js",
-        "utils.js",
-        "icons.js",
-        "storage.js",
+        "shared/communication.js",
+        "shared/utils.js",
+        "shared/icons.js",
+        "shared/storage.js",
         "services/serviceIndex.js",
-        "videoMonitor.js",
-        "uiExport.js",
-        "ui.js",
-        "uiOpsPanel.js",
-        "adminPanel.js",
-        "adDetection.js",
-        "core.js"
+        "content/videoMonitor.js",
+        "content/uiExport.js",
+        "content/ui.js",
+        "content/uiOpsPanel.js",
+        "content/adminPanel.js",
+        "content/adDetection.js",
+        "content/core.js"
       ],
-      "css": ["icons.css", "content.css", "adDetection.css"],
+      "css": ["styles/icons.css", "styles/content.css", "styles/adDetection.css"],
       "run_at": "document_end"
     },
     {
       "matches": ["*://search.bilibili.com/*"],
-      "js": ["utils.js", "icons.js", "storage.js", "searchPrecheck.js"],
-      "css": ["icons.css", "adDetection.css"],
+      "js": ["shared/utils.js", "shared/icons.js", "shared/storage.js", "content/searchPrecheck.js"],
+      "css": ["styles/icons.css", "styles/adDetection.css"],
       "run_at": "document_end"
     }
   ],
@@ -64,7 +64,7 @@
     }
   ],
   "options_ui": {
-    "page": "options.html",
+    "page": "pages/options.html",
     "open_in_tab": true
   },
   "permissions": ["storage"],
