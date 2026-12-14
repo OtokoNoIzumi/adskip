@@ -64,6 +64,7 @@
     {
       "resources": [
         "icons/ui/*.webp",
+        "assets/stationery/*.webp",
         "services/api/apiService.js",
         "services/api/bilibiliApi.js",
         "services/auth/credentialService.js",

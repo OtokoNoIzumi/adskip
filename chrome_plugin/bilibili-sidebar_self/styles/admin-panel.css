@@ -471,3 +471,17 @@
   font-family: monospace;
   color: #333;
 }
+
+/* API 数据复制行与复制按钮布局（从 adminPanel.js 动态 style 迁出） */
+.with-copy-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-right: 5px;
+}
+
+.copy-data-btn {
+  margin-left: 10px;
+  cursor: pointer;
+  font-size: 12px;
+}

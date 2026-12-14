@@ -10,7 +10,7 @@
 (function (globalScope) {
   "use strict";
 
-  const ICON_VERSION = "v=20261212_matte3";
+  const ICON_VERSION = "v=20261214_matte5";
   const WEBP_BASE_DIR = "icons/ui/";
 
   const ICONS = {
@@ -30,49 +30,14 @@
     refresh: { kind: "webp", src: "matte_refresh.webp", type: "sticker", defaultClass: "" },
     trash: { kind: "webp", src: "matte_trash.webp", type: "sticker", defaultClass: "" },
     tab_notes: { kind: "webp", src: "matte_tab_notes.webp", type: "sticker", defaultClass: "" },
-    tab_subtitles: {
-      kind: "duotone",
-      tone: "neutral",
-      paths:
-        '<path class="duotone-fill" d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7.5a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16.5A2.5 2.5 0 0 1 4 14V6.5z"></path>' +
-        '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7.5a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16.5A2.5 2.5 0 0 1 4 14V6.5z"></path>' +
-        '<line x1="8" y1="9" x2="16" y2="9"></line>' +
-        '<line x1="8" y1="12.5" x2="13.5" y2="12.5"></line>',
-    },
+    tab_subtitles: { kind: "webp", src: "matte_subtitles.webp", type: "sticker", defaultClass: "" },
     tab_journal: { kind: "webp", src: "matte_tab_journal.webp", type: "sticker", defaultClass: "" },
     comment_bubble: { kind: "webp", src: "matte_comment_bubble.webp", type: "sticker", defaultClass: "" },
-    copy: {
-      kind: "duotone",
-      tone: "neutral",
-      paths:
-        '<rect class="duotone-fill" x="9" y="9" width="11" height="11" rx="2"></rect>' +
-        '<rect x="9" y="9" width="11" height="11" rx="2"></rect>' +
-        '<path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"></path>',
-    },
-    pause: {
-      kind: "duotone",
-      tone: "neutral",
-      paths:
-        '<circle class="duotone-fill" cx="12" cy="12" r="9"></circle>' +
-        '<circle cx="12" cy="12" r="9"></circle>' +
-        '<line x1="10" y1="8.8" x2="10" y2="15.2"></line>' +
-        '<line x1="14" y1="8.8" x2="14" y2="15.2"></line>',
-    },
-    dot_whitelist: {
-      kind: "duotone",
-      tone: "neutral",
-      paths:
-        '<polygon class="duotone-fill" points="12 3 14.9 8.8 21.2 9.7 16.6 14.2 17.7 20.5 12 17.5 6.3 20.5 7.4 14.2 2.8 9.7 9.1 8.8 12 3"></polygon>' +
-        '<polygon points="12 3 14.9 8.8 21.2 9.7 16.6 14.2 17.7 20.5 12 17.5 6.3 20.5 7.4 14.2 2.8 9.7 9.1 8.8 12 3"></polygon>',
-    },
+    copy: { kind: "webp", src: "matte_copy.webp", type: "sticker", defaultClass: "" },
+    pause: { kind: "webp", src: "matte_pause.webp", type: "sticker", defaultClass: "" },
+    dot_whitelist: { kind: "webp", src: "matte_whitelist.webp", type: "sticker", defaultClass: "" },
     restore: { kind: "webp", src: "matte_restore.webp", type: "sticker", defaultClass: "" },
-    close: {
-      kind: "duotone",
-      tone: "neutral",
-      paths:
-        '<line x1="17.5" y1="6.5" x2="6.5" y2="17.5"></line>' +
-        '<line x1="6.5" y1="6.5" x2="17.5" y2="17.5"></line>',
-    },
+    close: { kind: "webp", src: "matte_close.webp", type: "sticker", defaultClass: "" },
     eye: {
       kind: "duotone",
       tone: "neutral",
@@ -81,23 +46,8 @@
         '<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"></path>' +
         '<circle cx="12" cy="12" r="2.8"></circle>',
     },
-    key: {
-      kind: "duotone",
-      tone: "neutral",
-      paths:
-        '<circle class="duotone-fill" cx="7.5" cy="15.5" r="4.8"></circle>' +
-        '<circle cx="7.5" cy="15.5" r="4.8"></circle>' +
-        '<path d="m20.5 3.5-9.2 9.2"></path>' +
-        '<path d="m16 8 2.8 2.8"></path>',
-    },
-    unlock: {
-      kind: "duotone",
-      tone: "neutral",
-      paths:
-        '<rect class="duotone-fill" x="4" y="11" width="16" height="9.5" rx="2.2"></rect>' +
-        '<rect x="4" y="11" width="16" height="9.5" rx="2.2"></rect>' +
-        '<path d="M7.5 11V7.5a4.5 4.5 0 0 1 8.8-1.3"></path>',
-    },
+    key: { kind: "webp", src: "matte_key.webp", type: "sticker", defaultClass: "" },
+    unlock: { kind: "webp", src: "matte_unlock.webp", type: "sticker", defaultClass: "" },
     link: {
       kind: "duotone",
       tone: "neutral",
@@ -105,17 +55,7 @@
         '<path d="M10 13.5a4.5 4.5 0 0 0 6.8.5l2.6-2.6a4.5 4.5 0 0 0-6.4-6.4l-1.5 1.5"></path>' +
         '<path d="M14 10.5a4.5 4.5 0 0 0-6.8-.5L4.6 12.6a4.5 4.5 0 0 0 6.4 6.4l1.5-1.5"></path>',
     },
-    server: {
-      kind: "duotone",
-      tone: "neutral",
-      paths:
-        '<rect class="duotone-fill" x="3" y="4" width="18" height="6.5" rx="1.8"></rect>' +
-        '<rect class="duotone-fill" x="3" y="13.5" width="18" height="6.5" rx="1.8"></rect>' +
-        '<rect x="3" y="4" width="18" height="6.5" rx="1.8"></rect>' +
-        '<rect x="3" y="13.5" width="18" height="6.5" rx="1.8"></rect>' +
-        '<circle class="duotone-dot" cx="6.8" cy="7.25" r="0.9"></circle>' +
-        '<circle class="duotone-dot" cx="6.8" cy="16.75" r="0.9"></circle>',
-    },
+    server: { kind: "webp", src: "matte_server.webp", type: "sticker", defaultClass: "" },
     up_watch: { kind: "webp", src: "matte_up_watch.webp", type: "sticker", defaultClass: "" },
     up_muted: { kind: "webp", src: "matte_up_muted.webp", type: "sticker", defaultClass: "" },
 
@@ -148,14 +88,7 @@
         '<path d="M7 7 4.5 14h5L7 7z"></path>' +
         '<path d="M17 7 14.5 14h5L17 7z"></path>',
     },
-    check: {
-      kind: "duotone",
-      tone: "sage",
-      paths:
-        '<circle class="duotone-fill" cx="12" cy="12" r="9"></circle>' +
-        '<circle cx="12" cy="12" r="9"></circle>' +
-        '<path d="m8.5 12.2 2.4 2.4 4.8-5.1"></path>',
-    },
+    check: { kind: "webp", src: "matte_check.webp", type: "sticker", defaultClass: "" },
     error: {
       kind: "duotone",
       tone: "rose",

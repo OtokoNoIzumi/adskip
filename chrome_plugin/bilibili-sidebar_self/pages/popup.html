@@ -2,195 +2,17 @@
 <html>
   <head>
     <meta charset="UTF-8" />
-    <title>Bilibili 切片广告之友</title>
+    <title>未晞手书</title>
+    <link rel="stylesheet" href="../styles/tokens.css" />
     <link rel="stylesheet" href="../styles/icons.css" />
-    <style>
-      body {
-        font-family: "Microsoft YaHei", sans-serif;
-        width: 320px;
-        padding: 15px;
-        margin: 0;
-        background-color: #f9f9f9;
-      }
-
-      .header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 15px;
-        position: relative;
-      }
-
-      .header-left {
-        display: flex;
-        align-items: center;
-      }
-
-      .settings-btn {
-        background: none;
-        border: none;
-        cursor: pointer;
-        padding: 6px;
-        border-radius: 4px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: background-color 0.2s;
-      }
-
-      .settings-btn:hover {
-        background-color: rgba(251, 114, 153, 0.1);
-      }
-
-      .settings-icon {
-        width: 18px;
-        height: 18px;
-        fill: #fb7299;
-      }
-
-      .logo {
-        width: 36px;
-        height: 36px;
-        margin-right: 10px;
-      }
-
-      h1 {
-        color: #fb7299;
-        margin: 0;
-        font-size: 18px;
-      }
-
-      .description {
-        color: #666;
-        margin-bottom: 20px;
-        font-size: 14px;
-        line-height: 1.5;
-      }
-
-      .feature-list {
-        list-style-type: none;
-        padding-left: 5px;
-        margin-bottom: 20px;
-      }
-
-      .feature-list li {
-        margin-bottom: 8px;
-        position: relative;
-        padding-left: 20px;
-        font-size: 14px;
-      }
-
-      .feature-list li::before {
-        content: "✓";
-        color: #fb7299;
-        position: absolute;
-        left: 0;
-        font-weight: bold;
-      }
-
-      .button {
-        background-color: #fb7299;
-        color: white;
-        border: none;
-        border-radius: 4px;
-        padding: 10px 15px;
-        cursor: pointer;
-        width: 100%;
-        font-size: 14px;
-        font-weight: bold;
-        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-      }
-
-      .button:hover {
-        background-color: #e05c83;
-      }
-
-      .footer {
-        margin-top: 20px;
-        font-size: 12px;
-        color: #999;
-        text-align: center;
-      }
-
-      .instructions {
-        background-color: #fff;
-        border: 1px solid #eee;
-        border-radius: 4px;
-        padding: 10px;
-        margin-bottom: 15px;
-        font-size: 13px;
-      }
-
-      .instructions h2 {
-        margin-top: 0;
-        font-size: 15px;
-        color: #333;
-      }
-
-      .instructions p {
-        margin: 5px 0;
-      }
-
-      .format {
-        background-color: #f5f5f5;
-        padding: 5px;
-        border-radius: 3px;
-        font-family: monospace;
-      }
-
-      /* 小型开关样式 */
-      .switch-small {
-        position: relative;
-        display: inline-block;
-        width: 36px;
-        height: 20px;
-      }
-
-      .switch-small input {
-        opacity: 0;
-        width: 0;
-        height: 0;
-      }
-
-      .slider-small {
-        position: absolute;
-        cursor: pointer;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background-color: #ccc;
-        transition: 0.3s;
-        border-radius: 20px;
-      }
-
-      .slider-small:before {
-        position: absolute;
-        content: "";
-        height: 14px;
-        width: 14px;
-        left: 3px;
-        bottom: 3px;
-        background-color: white;
-        transition: 0.3s;
-        border-radius: 50%;
-      }
-
-      .switch-small input:checked + .slider-small {
-        background-color: #fb7299;
-      }
-
-      .switch-small input:checked + .slider-small:before {
-        transform: translateX(16px);
-      }
-    </style>
+    <link rel="stylesheet" href="../styles/popup.css" />
   </head>
 
   <body>
     <div class="header">
       <div class="header-left">
         <img src="../icons/icon48.png" alt="Logo" class="logo" />
-        <h1>Bilibili 切片广告之友</h1>
+        <h1>未晞手书</h1>
       </div>
       <button id="go-to-options" class="settings-btn" title="打开设置页面">
         <span data-icon="settings" data-icon-class="md"></span>
@@ -244,6 +66,7 @@
     <script src="../shared/utils.js"></script>
     <script src="../shared/icons.js"></script>
     <script src="../shared/storage.js"></script>
+    <script src="sharePoster.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

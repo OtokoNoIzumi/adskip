@@ -1867,6 +1867,55 @@ function executeSubtitleCopy(mode) {
   copyTextWithToast(text, toastMsg);
 }
 
+/**
+ * 向手书 Dock 与外侧耳标根节点注入「晨露手账」原子层图片资产变量（chrome-extension:// URL）
+ * @param {HTMLElement | null} targetEl
+ */
+function applyStationeryAssetVars(targetEl) {
+  if (
+    !targetEl ||
+    typeof chrome === "undefined" ||
+    !chrome.runtime ||
+    !chrome.runtime.id ||
+    typeof chrome.runtime.getURL !== "function"
+  ) {
+    return;
+  }
+  const assetMap = {
+    "--indew-layer-paper": "assets/stationery/paper_tile.webp",
+    "--indew-layer-spine": "assets/stationery/spine_edge.webp",
+    "--indew-layer-tab-active": "assets/stationery/tab_active.webp",
+    "--indew-layer-tab-inactive": "assets/stationery/tab_inactive.webp",
+    "--indew-layer-card-9slice": "assets/stationery/card_torn_paper.webp",
+    "--indew-layer-note-9slice": "assets/stationery/card_timeline_note.webp",
+    "--indew-layer-bar-9slice": "assets/stationery/btn_export_bar.webp",
+    "--indew-layer-highlight-bg": "assets/stationery/highlight_current_row.webp",
+    "--indew-layer-paperclip": "assets/stationery/deco_paperclip.webp",
+    "--indew-layer-ribbon": "assets/stationery/deco_ribbon.webp",
+    "--indew-layer-wood-capsule": "assets/stationery/wood_capsule_9slice.webp",
+    "--indew-layer-switch-off": "assets/stationery/switch_off.webp",
+    "--indew-layer-switch-on": "assets/stationery/switch_on.webp",
+    "--indew-layer-btn-secondary": "assets/stationery/btn_secondary_9slice.webp",
+    "--indew-layer-btn-danger": "assets/stationery/btn_danger_9slice.webp",
+    "--indew-layer-stale-flag": "assets/stationery/dock_stale_flag.webp",
+    "--indew-layer-ad-note-tag": "assets/stationery/dock_ad_note_tag.webp",
+    "--indew-layer-ad-stamp": "assets/stationery/dock_ad_stamp.webp",
+    "--indew-layer-illus-journal": "assets/stationery/illus_journal_empty.webp",
+    "--indew-layer-slider-track": "assets/stationery/slider_track.webp",
+    "--indew-layer-slider-thumb": "assets/stationery/slider_thumb.webp",
+    "--indew-layer-illus-analyzing": "assets/stationery/illus_analyzing.webp",
+    "--indew-layer-score-ribbon": "assets/stationery/dock_score_ribbon.webp",
+  };
+  Object.entries(assetMap).forEach(([cssVar, relPath]) => {
+    const val = `url("${chrome.runtime.getURL(relPath)}")`;
+    targetEl.style.setProperty(cssVar, val);
+    // 确保挂载在 document.body 上的管理员浮窗也能读取共享纸张与按钮层资产
+    if (document.documentElement) {
+      document.documentElement.style.setProperty(cssVar, val);
+    }
+  });
+}
+
 async function ensureSubtitleTimelineUI() {
   let toggleBtn = document.getElementById("adskip-subtitle-toggle");
   let panel = document.getElementById("adskip-subtitle-panel");
@@ -1891,6 +1940,7 @@ async function ensureSubtitleTimelineUI() {
     toggleBtn.style.display = "none";
     document.body.appendChild(toggleBtn);
   }
+  applyStationeryAssetVars(toggleBtn);
 
   if (!panel) {
     panel = document.createElement("aside");
@@ -1905,7 +1955,7 @@ async function ensureSubtitleTimelineUI() {
                 </div>
                 <div class="indew-dock-actions">
                     <button id="adskip-dock-reanalyze-btn" class="indew-icon-btn" type="button" title="重新生成大纲与评分（复用当前字幕）">${IconManager.render("refresh", "xs")}</button>
-                    <button id="adskip-ops-toggle-btn" class="indew-icon-btn" type="button" aria-expanded="false" aria-controls="adskip-ops-drawer" title="广告跳过与运维设置">${IconManager.render("settings", "xs")}</button>
+                    <button id="adskip-ops-toggle-btn" class="indew-icon-btn" type="button" aria-expanded="false" aria-controls="adskip-ops-drawer" title="跳过与分析设置">${IconManager.render("settings", "xs")}</button>
                     <button id="adskip-subtitle-collapse-btn" class="indew-icon-btn" type="button" title="收起侧栏">»</button>
                 </div>
             </header>
@@ -1941,7 +1991,7 @@ async function ensureSubtitleTimelineUI() {
                     </div>
                     <div id="adskip-tab-panel-journal" class="indew-tab-panel" role="tabpanel" aria-labelledby="adskip-tab-journal" hidden>
                         <div class="indew-journal-empty">
-                            ${IconManager.render("tab_journal", "xl")}
+                            <div class="indew-journal-empty-illus" aria-hidden="true"></div>
                             <div class="indew-journal-empty-title">个人记录与偏好沉淀即将上线</div>
                             <div class="indew-journal-empty-desc">后续可在此查看 UP 主口碑标记与本片随手批注，当前笔记导出仍可在底部一键复制。</div>
                         </div>
@@ -1976,6 +2026,7 @@ async function ensureSubtitleTimelineUI() {
         `;
     document.body.appendChild(panel);
   }
+  applyStationeryAssetVars(panel);
 
   mountStatusButtonIntoDock();
   syncToggleStatusDot();

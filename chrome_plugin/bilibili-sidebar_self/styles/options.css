@@ -1,0 +1,627 @@
+/* ==========================================================================
+ * 未晞手书 · Options 全局设置页样式（「晨露手账」活页大本，外置替代原内联 <style>）
+ * ========================================================================== */
+
+body {
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 20px 24px 36px;
+  color: var(--indew-text-main);
+  background-color: #faf5ec;
+  background-image: url("../assets/stationery/paper_tile.webp");
+  background-repeat: repeat;
+  background-size: 256px 256px;
+  box-sizing: border-box;
+}
+
+/* 顶栏：保留拟人主图标 + 标题 + 红泥篆刻 */
+.header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed rgba(162, 134, 114, 0.32);
+}
+
+.logo {
+  width: 46px;
+  height: 46px;
+  margin-right: 12px;
+  border-radius: 10px;
+}
+
+h1 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--indew-text-main);
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+h1::after {
+  content: "";
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  background-image: url("../assets/stationery/deco_seal_indew.webp");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  opacity: 0.9;
+}
+
+/* 活页索引 Tab */
+.tab-buttons {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 0 6px;
+  border-bottom: 1px solid rgba(162, 134, 114, 0.35);
+}
+
+.tab-button {
+  padding: 10px 26px 8px;
+  margin: 0 0 -1px 0;
+  background-color: transparent;
+  background-image: url("../assets/stationery/options_tab_inactive.webp");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  color: var(--indew-text-heading);
+  border: none;
+  border-radius: 0;
+  outline: none;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.tab-button:hover {
+  background-color: transparent;
+  color: #9b3554;
+  transform: translateY(-1px);
+}
+
+.tab-button:focus-visible {
+  outline: none;
+  filter: drop-shadow(0 0 3px rgba(251, 114, 153, 0.45));
+}
+
+.tab-button.active {
+  background-image: url("../assets/stationery/options_tab_active.webp");
+  color: #7d1e3b;
+  font-weight: 700;
+  z-index: 2;
+}
+
+.tab-content {
+  display: none;
+}
+
+.tab-content.active {
+  display: block;
+}
+
+/* 主卡片大底板：粉暖缝线 9-Slice + 右上角黄铜回形针 */
+.section {
+  position: relative;
+  background-color: transparent;
+  border-radius: 0;
+  border-style: solid;
+  border-width: 14px 16px;
+  border-image-source: url("../assets/stationery/options_card_9slice.webp");
+  border-image-slice: 38 38 38 38 fill;
+  border-image-repeat: stretch;
+  padding: 6px 10px 10px;
+  margin-bottom: 20px;
+  filter: drop-shadow(0 2px 6px rgba(92, 77, 73, 0.08));
+}
+
+.section:first-child::after {
+  content: "";
+  position: absolute;
+  top: -22px;
+  right: 8px;
+  width: 24px;
+  height: 40px;
+  background-image: url("../assets/stationery/deco_paperclip.webp");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  transform: rotate(8deg);
+  pointer-events: none;
+}
+
+h2 {
+  margin-top: 0;
+  color: var(--indew-text-heading);
+  font-size: 17px;
+  margin-bottom: 14px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed rgba(162, 134, 114, 0.25);
+}
+
+h3 {
+  color: var(--indew-text-heading);
+  font-size: 15px;
+  margin: 14px 0 8px;
+}
+
+.form-group {
+  margin-bottom: 15px;
+}
+
+.form-group p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--indew-text-meta);
+  line-height: 1.5;
+}
+
+label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+  color: var(--indew-text-main);
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"] {
+  padding: 7px 10px;
+  border: 1px solid #d9c8b8;
+  border-radius: 6px;
+  background: rgba(255, 253, 249, 0.94);
+  color: var(--indew-text-main);
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="number"]:focus {
+  outline: none;
+  border-color: var(--indew-brand);
+}
+
+/* 手绘按扣开关 */
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 50px;
+  height: 27px;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background-color: transparent;
+  background-image: url("../assets/stationery/switch_off.webp");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  transition: filter 0.16s ease;
+}
+
+.slider:before {
+  display: none;
+}
+
+input:checked + .slider {
+  background-color: transparent;
+  background-image: url("../assets/stationery/switch_on.webp");
+}
+
+input:focus + .slider {
+  filter: drop-shadow(0 0 2px rgba(251, 114, 153, 0.45));
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  max-width: 400px;
+  height: 36px;
+  background: transparent;
+  background-image: url("../assets/stationery/slider_track.webp");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  padding: 0;
+  box-sizing: border-box;
+  outline: none;
+  vertical-align: middle;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 100%;
+  margin: 0 7.5%;
+  background: transparent;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  background: url("../assets/stationery/slider_thumb.webp") center / contain no-repeat;
+  border: none;
+  cursor: pointer;
+  margin-top: 6px;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  background: url("../assets/stationery/slider_thumb.webp") center / contain no-repeat;
+  border: none;
+  cursor: pointer;
+}
+
+.range-value {
+  display: inline-block;
+  margin-left: 10px;
+  min-width: 30px;
+  font-weight: 700;
+  color: #a83c5c;
+}
+
+/* 按钮三层级：主手揉粉 / 次级暖白 / 危险珊瑚红 */
+button {
+  background-color: transparent;
+  border-style: solid;
+  border-width: var(--indew-btn-width-primary);
+  border-image-source: url("../assets/stationery/btn_export_bar.webp");
+  border-image-slice: var(--indew-btn-slice-primary);
+  border-image-repeat: stretch;
+  color: #6b243b;
+  padding: 3px 10px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  margin-right: 10px;
+  margin-bottom: 10px;
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+
+button:hover {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.preset-buttons {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preset-button,
+.whitelist-btn {
+  border-image-source: url("../assets/stationery/btn_secondary_9slice.webp");
+  border-image-slice: var(--indew-btn-slice-secondary);
+  border-width: var(--indew-btn-width-pill);
+  color: var(--indew-text-heading);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 8px;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.preset-button:hover,
+.whitelist-btn:hover {
+  filter: brightness(0.98);
+}
+
+#reset-data,
+.whitelist-btn-delete {
+  border-image-source: url("../assets/stationery/btn_danger_9slice.webp");
+  border-image-slice: var(--indew-btn-slice-danger);
+  border-width: var(--indew-btn-width-pill);
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(120, 30, 30, 0.35);
+  padding: 1px 10px;
+  line-height: 1.35;
+}
+
+.whitelist-btn-enable {
+  border-image-source: none;
+  border: 1px solid #82b969;
+  border-radius: 6px;
+  background-color: #eef7e8;
+  color: #2f6327;
+  padding: 4px 10px;
+}
+
+.whitelist-btn-disable {
+  border-image-source: none;
+  border: 1px solid #e4b56d;
+  border-radius: 6px;
+  background-color: #fff6e6;
+  color: #8f5310;
+  padding: 4px 10px;
+}
+
+.admin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.admin-btn.admin-logout {
+  border-image-source: url("../assets/stationery/btn_secondary_9slice.webp");
+  border-image-slice: var(--indew-btn-slice-secondary);
+  border-width: var(--indew-btn-width-pill);
+  padding: 1px 8px;
+  line-height: 1.35;
+  color: var(--indew-text-heading);
+}
+
+#reset-custom-server {
+  border-image-source: url("../assets/stationery/btn_secondary_9slice.webp");
+  border-image-slice: var(--indew-btn-slice-secondary);
+  border-width: var(--indew-btn-width-pill);
+  padding: 1px 8px;
+  line-height: 1.35;
+  color: var(--indew-text-heading);
+}
+
+/* 状态反馈贴纸 */
+.status {
+  margin-top: 14px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  background-color: #faf4e8;
+  border: 1px solid #d6c3ad;
+  color: var(--indew-text-main);
+  font-size: 13px;
+  display: none;
+}
+
+.status.success {
+  display: block;
+  background-color: #f3f9ee;
+  border-color: #c2dcb2;
+  color: #2f5e24;
+}
+
+.status.error {
+  display: block;
+  background-color: #fdf1f1;
+  border-color: #eab9b9;
+  color: #9e2d2d;
+}
+
+/* 白名单 & 跳过片头片尾列表 */
+.whitelist-container {
+  margin-top: 16px;
+}
+
+.whitelist-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: rgba(255, 252, 246, 0.85);
+  border: 1px solid #e5d6c5;
+  border-radius: 8px;
+}
+
+.whitelist-item-name {
+  flex-grow: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--indew-text-main);
+}
+
+.whitelist-item-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.whitelist-item-details {
+  font-size: 12px;
+  color: var(--indew-text-meta);
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.whitelist-config-tag {
+  background: #f5ece0;
+  border: 1px solid #e0cfba;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--indew-text-heading);
+}
+
+.whitelist-item-date {
+  margin-left: auto;
+  color: var(--indew-text-meta);
+  font-size: 12px;
+}
+
+.whitelist-item-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.whitelist-empty {
+  text-align: center;
+  padding: 20px;
+  color: var(--indew-text-meta);
+  font-style: italic;
+}
+
+.whitelist-import-export {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed rgba(162, 134, 114, 0.3);
+}
+
+.whitelist-textarea {
+  width: 100%;
+  min-height: 100px;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid #d9c8b8;
+  border-radius: 6px;
+  background: rgba(255, 253, 248, 0.94);
+  color: var(--indew-text-main);
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.whitelist-help {
+  font-size: 12px;
+  color: var(--indew-text-meta);
+  margin-top: 6px;
+}
+
+.whitelist-summary {
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--indew-text-heading);
+}
+
+.whitelist-count {
+  font-weight: 700;
+  color: #a83c5c;
+}
+
+/* 广告跳过模式说明 & 3 张黄便签小卡 */
+.skip-explanation {
+  background: rgba(246, 238, 224, 0.55);
+  border: 1px dashed rgba(162, 134, 114, 0.35);
+  border-radius: 8px;
+  padding: 14px;
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.skip-explanation h3 {
+  margin-top: 0;
+  margin-bottom: 8px;
+  font-size: 15px;
+  color: var(--indew-text-heading);
+}
+
+.skip-explanation p {
+  margin: 6px 0;
+}
+
+.skip-modes {
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.skip-mode {
+  flex: 1;
+  background-color: transparent;
+  border-style: solid;
+  border-width: 16px 16px;
+  border-image-source: url("../assets/stationery/options_note_yellow.webp");
+  border-image-slice: 66 66 66 66 fill;
+  border-image-repeat: stretch;
+  padding: 2px 4px;
+}
+
+.skip-mode h4 {
+  margin-top: 0;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: #8f3550;
+}
+
+.skip-mode p {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--indew-text-main);
+}
+
+/* 使用说明 */
+.usage-instructions {
+  background-color: transparent;
+  border-style: solid;
+  border-width: 14px 16px;
+  border-image-source: url("../assets/stationery/options_card_9slice.webp");
+  border-image-slice: 38 38 38 38 fill;
+  border-image-repeat: stretch;
+  padding: 6px 10px 10px;
+  margin-top: 18px;
+  filter: drop-shadow(0 2px 6px rgba(92, 77, 73, 0.08));
+}
+
+.usage-instructions h2 {
+  color: #8f3550;
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+
+.usage-instructions p {
+  margin: 7px 0;
+  line-height: 1.6;
+  font-size: 13px;
+}
+
+.usage-instructions strong {
+  color: #8f3550;
+}
+
+/* 重要声明：胶带黄便签卡 */
+.warning-box {
+  background: transparent;
+  border-style: solid;
+  border-width: 18px 20px;
+  border-image-source: url("../assets/stationery/options_note_yellow.webp");
+  border-image-slice: 66 66 66 66 fill;
+  border-image-repeat: stretch;
+  padding: 2px 6px;
+  margin-bottom: 14px;
+  color: #6f4c15;
+}
+
+.warning-box h4 {
+  margin: 0 0 6px;
+  color: #7c4d0f;
+}
+
+.warning-box ul {
+  margin: 6px 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.warning-box a {
+  color: #8f4a32;
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(143, 74, 50, 0.55);
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.warning-box a:hover {
+  color: #6b243b;
+  border-bottom-color: #6b243b;
+}

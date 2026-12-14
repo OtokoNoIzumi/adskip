@@ -279,7 +279,7 @@
 
     panel.innerHTML = `
     <div class="adskip-panel-header indew-ops-page-header">
-      <h3 class="adskip-title">广告跳过与运维设置</h3>
+      <h3 class="adskip-title">跳过与分析设置</h3>
       <button id="adskip-ops-close-btn" class="indew-ops-back-btn" type="button" title="返回手书视图">${IconManager.render("close", "xs indew-icon-inline")}返回</button>
     </div>
 

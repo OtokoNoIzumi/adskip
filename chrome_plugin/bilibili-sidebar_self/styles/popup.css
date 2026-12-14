@@ -1,0 +1,388 @@
+/* ==========================================================================
+ * 未晞手书 · Popup 弹窗样式（「晨露手账」风格，外置替代原内联 <style>）
+ * ========================================================================== */
+
+body {
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  width: 340px;
+  padding: 14px 16px 16px;
+  margin: 0;
+  color: var(--indew-text-main);
+  background-color: #faf5ec;
+  background-image: url("../assets/stationery/spine_edge.webp"),
+    url("../assets/stationery/paper_tile.webp");
+  background-repeat: repeat-y, repeat;
+  background-position: left top, left top;
+  background-size: 14px 256px, 256px 256px;
+  box-sizing: border-box;
+}
+
+/* 顶栏：保留拟人主图标 + 标题 + 红泥篆刻 + 复古方钮 */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed rgba(162, 134, 114, 0.28);
+  position: relative;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+h1 {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--indew-text-main);
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+h1::after {
+  content: "";
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  background-image: url("../assets/stationery/deco_seal_indew.webp");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  opacity: 0.9;
+}
+
+.settings-btn {
+  width: 30px;
+  height: 30px;
+  background: rgba(252, 245, 234, 0.92);
+  border: 1px solid #d6c3ad;
+  border-radius: 7px;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 2px rgba(92, 77, 73, 0.1);
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.settings-btn:hover {
+  background-color: #fff5f7;
+  border-color: #e49bb1;
+  transform: translateY(-1px);
+}
+
+/* 使用提示条：胶带撕边便签卡 */
+#version-hint-area {
+  margin-bottom: 10px;
+}
+
+#version-hint-area > div {
+  margin: 0 !important;
+  background: transparent !important;
+  border-left: none !important;
+  border-radius: 0 !important;
+  border-style: solid !important;
+  border-width: 10px 14px 10px 14px !important;
+  border-image-source: url("../assets/stationery/popup_tip_tape.webp");
+  border-image-slice: 38 42 36 42 fill;
+  border-image-outset: 2px 3px;
+  border-image-repeat: stretch;
+  padding: 2px 4px !important;
+}
+
+/* 会员与配额主卡：粉暖缝线卡 9-Slice + 右下角低透明度战绩纪念邮戳水印 */
+#user-stats-area {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 12px !important;
+  font-size: 13px !important;
+  border-style: solid;
+  border-width: 12px 14px;
+  border-image-source: url("../assets/stationery/popup_member_card.webp");
+  border-image-slice: 32 34 32 34 fill;
+  border-image-repeat: stretch;
+  padding: 2px 4px;
+}
+
+#user-stats-area::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  width: 58px;
+  height: 49px;
+  background-image: url("../assets/stationery/popup_stamp_frame.webp");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+#toggle-activation-btn {
+  background: rgba(255, 250, 244, 0.85) !important;
+  border: 1px dashed #d8b8c0 !important;
+  border-radius: 8px !important;
+  color: var(--indew-text-heading) !important;
+  font-size: 12px !important;
+  padding: 7px 10px !important;
+}
+
+#toggle-activation-btn:hover {
+  background: var(--indew-bg-tint) !important;
+  border-color: var(--indew-brand) !important;
+  color: #a83c5c !important;
+}
+
+#activation-panel {
+  background: rgba(255, 251, 246, 0.92) !important;
+  border: 1px solid var(--indew-border) !important;
+  border-radius: 8px !important;
+}
+
+#submit-activation-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  background-color: transparent;
+  border-style: solid;
+  border-width: 5px 10px;
+  border-image-source: url("../assets/stationery/btn_export_bar.webp");
+  border-image-slice: 14 16 14 16 fill;
+  border-image-repeat: stretch;
+  border-radius: 0;
+  color: #6b243b;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 2px 10px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(155, 53, 84, 0.16);
+}
+
+#submit-activation-btn:hover {
+  filter: brightness(1.04);
+}
+
+/* 新手使用说明（视频数 < 3 时显示） */
+.instructions {
+  background: rgba(255, 251, 246, 0.88);
+  border: 1px solid #e4d6ca;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--indew-text-main);
+}
+
+.instructions h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--indew-text-heading);
+}
+
+.instructions p {
+  margin: 4px 0;
+}
+
+.feature-list {
+  list-style-type: none;
+  padding-left: 4px;
+  margin: 0 0 12px;
+}
+
+.feature-list li {
+  margin-bottom: 6px;
+  position: relative;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--indew-text-main);
+}
+
+.feature-list li::before {
+  content: "✓";
+  color: var(--indew-brand);
+  position: absolute;
+  left: 0;
+  font-weight: bold;
+}
+
+/* [过渡功能] 后台动态推送的赞赏文案与二维码，后续接入正式微信支付通道后移除 */
+#appreciate-area {
+  margin: 10px 0 8px !important;
+  padding: 8px 6px;
+}
+
+#appreciate-area h3 {
+  color: var(--indew-text-heading);
+  margin: 4px 0 !important;
+}
+
+#appreciate-area img {
+  max-width: 168px !important;
+  border-radius: 0 !important;
+  border-style: solid;
+  border-width: 24px 22px 30px 22px;
+  border-image-source: url("../assets/stationery/popup_qr_frame.webp");
+  border-image-slice: 72 68 92 68 fill;
+  border-image-repeat: stretch;
+  box-sizing: content-box;
+  filter: drop-shadow(0 2px 5px rgba(92, 77, 73, 0.14));
+}
+
+/* 页脚版本与外链 */
+.footer {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--indew-text-meta);
+  text-align: center;
+}
+
+/* 底部「分享给朋友」：粉色手揉纸火漆信封主按钮 */
+#share-container {
+  margin-top: 10px !important;
+}
+
+.indew-popup-share-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 7px 14px;
+  border-image-source: url("../assets/stationery/btn_export_bar.webp");
+  border-image-slice: 14 16 14 16 fill;
+  border-image-repeat: stretch;
+  background: transparent;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(138, 36, 68, 0.42);
+  padding: 4px 30px 4px 12px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  filter: drop-shadow(0 2px 5px rgba(199, 62, 104, 0.24));
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.indew-popup-share-btn::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  background-image: url("../assets/stationery/deco_wax_envelope.webp");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  pointer-events: none;
+}
+
+.indew-popup-share-btn:hover {
+  transform: translateY(-1px);
+  filter: drop-shadow(0 4px 9px rgba(199, 62, 104, 0.34)) brightness(1.03);
+}
+
+.indew-popup-share-btn:active {
+  transform: translateY(0);
+}
+
+/* 分享海报预览与状态卡（手账风收口，取代亮绿/亮蓝内联样式） */
+.share-status-box {
+  margin-top: 12px;
+  padding: 12px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  text-align: center;
+  background: rgba(255, 250, 244, 0.92);
+  border: 1px dashed rgba(181, 152, 132, 0.45);
+  border-left: 3px solid #c58a99;
+  color: #5c4d49;
+}
+
+.share-status-box.is-loading {
+  background: rgba(255, 248, 240, 0.92);
+  border-left-color: #d69848;
+  color: #7c4d0f;
+}
+
+.share-status-box.is-success {
+  background: rgba(255, 249, 244, 0.94);
+  border-left-color: #c8647f;
+  color: #5c4d49;
+}
+
+.share-status-box.is-error {
+  background: #fdf1f1;
+  border-left-color: #d9534f;
+  color: #9e2d2d;
+}
+
+.share-preview-img {
+  max-width: 276px;
+  width: 100%;
+  border-radius: 10px;
+  margin: 4px auto 10px;
+  display: block;
+  border: 1px solid rgba(196, 152, 165, 0.4);
+  box-shadow: 0 6px 18px rgba(72, 54, 42, 0.16);
+}
+
+.share-actions-row {
+  text-align: center;
+  margin-top: 4px;
+}
+
+.share-download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-style: solid;
+  border-width: var(--indew-btn-width-pill);
+  border-image-source: url("../assets/stationery/btn_secondary_9slice.webp");
+  border-image-slice: var(--indew-btn-slice-secondary);
+  border-image-repeat: stretch;
+  background: transparent;
+  color: #5c4d49;
+  text-decoration: none;
+  padding: 1px 10px;
+  line-height: 1.35;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.share-download-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(0.98);
+}
+
+.share-success-note {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #6b584d;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

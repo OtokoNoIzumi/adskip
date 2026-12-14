@@ -133,36 +133,7 @@ function showAdminPanel() {
     },
   );
 
-  // 创建复制按钮的样式
-  const copyBtnStyle = document.createElement("style");
-  copyBtnStyle.textContent = `
-        .with-copy-btn {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding-right: 5px;
-        }
-        .copy-data-btn {
-            background-color: #23ade5;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            padding: 2px 8px;
-            font-size: 12px;
-            cursor: pointer;
-            margin-left: 10px;
-            transition: background-color 0.2s;
-        }
-        .copy-data-btn:hover {
-            background-color: #1a9cd7;
-        }
-        .copy-data-btn.copied {
-            background-color: #4caf50;
-        }
-    `;
-  document.head.appendChild(copyBtnStyle);
-
-  // 创建管理面板基本结构
+  // 创建管理面板基本结构（.with-copy-btn 与 .copy-data-btn 样式已统一归口至 admin-panel.css / theme-stationery.css）
   const adminPanel = document.createElement("div");
   adminPanel.id = "adskip-admin-panel";
   adminPanel.className = "adskip-admin-panel";

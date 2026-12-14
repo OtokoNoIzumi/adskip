@@ -21,13 +21,36 @@
   --indew-z-hover-tip: 10002;
   --indew-z-toast: 10003;
 
-  /* 3. 「晨露手账」4 层 PNG 叠底资产槽位：
-   *    --indew-layer-highlight 已接入 theme-stationery.css；
-   *    其余 --indew-layer-* 为 POC 预留槽位，当前尚未接入任何样式规则。 */
+  /* 2.5 9-Slice 按钮参数化令牌（SSOT，按贴图真实圆角/缝线/下阴影比例等比定义，全仓共用） */
+  --indew-btn-width-primary: 7px 10px;
+  --indew-btn-slice-primary: 14 18 14 18 fill;
+  --indew-btn-width-pill: 10px 12px 14px 12px;
+  --indew-btn-slice-secondary: 24 26 36 26 fill;
+  --indew-btn-slice-danger: 24 26 36 26 fill;
+
+  /* 3. 「晨露手账」4 层 PNG 叠底资产槽位（已由 content/ui.js 注入真实 URL 并接入 theme-stationery.css） */
   --indew-layer-paper: none;
   --indew-layer-spine: none;
+  --indew-layer-tab-active: none;
+  --indew-layer-tab-inactive: none;
   --indew-layer-card-9slice: none;
   --indew-layer-note-9slice: none;
   --indew-layer-bar-9slice: none;
   --indew-layer-highlight: #fff1f4;
+  --indew-layer-highlight-bg: none;
+  --indew-layer-paperclip: none;
+  --indew-layer-ribbon: none;
+  --indew-layer-wood-capsule: none;
+  --indew-layer-switch-off: none;
+  --indew-layer-switch-on: none;
+  --indew-layer-btn-secondary: none;
+  --indew-layer-btn-danger: none;
+  --indew-layer-stale-flag: none;
+  --indew-layer-ad-note-tag: none;
+  --indew-layer-ad-stamp: none;
+  --indew-layer-illus-journal: none;
+  --indew-layer-slider-track: none;
+  --indew-layer-slider-thumb: none;
+  --indew-layer-illus-analyzing: none;
+  --indew-layer-score-ribbon: none;
 }

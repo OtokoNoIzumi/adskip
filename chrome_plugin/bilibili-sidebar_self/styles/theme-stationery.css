@@ -1,17 +1,930 @@
 /* ==========================================================================
- * 未晞手书 · 「晨露手账」皮肤覆盖层（渐进接管入口）
- * 当前状态：仅接管实时字幕高亮行（.adskip-subtitle-item.current）；
- * 其余 Layer 1–3（纸底纹理、九宫格容器、透明装饰件）待 POC 阶段逐步迁入。
+ * 未晞手书 · 「晨露手账」皮肤覆盖层（4 层原子 PNG 叠底实装）
+ * 当前覆盖范围：Dock 主视图 / 运维抽屉底纸 / 外侧耳标纸感与 4 层叠加；
+ * 不改动任何结构布局与滚动状态机。
  * ========================================================================== */
 
-/* Layer 1: 纸本肌理基底（待 POC 接入） */
+/* --------------------------------------------------------------------------
+ * Layer 1: 纸本肌理基底（无缝和纸底纹 repeat + 左侧装订书脊微影 repeat-y）
+ * -------------------------------------------------------------------------- */
+.adskip-subtitle-panel,
+.indew-ops-drawer,
+.adskip-subtitle-toggle {
+  background-color: #faf5ec;
+  background-image: var(--indew-layer-paper);
+  background-repeat: repeat;
+  background-size: 256px 256px;
+}
 
-/* Layer 2: 9-Slice 九宫格容器与纸张框架（待 POC 接入） */
+.adskip-subtitle-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 14px;
+  background-image: var(--indew-layer-spine);
+  background-repeat: repeat-y;
+  background-size: 14px 256px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.9;
+}
 
-/* Layer 3: 独立透明装饰件（待 POC 接入） */
+/* 透出和纸底纹：内部承托层设为透明或轻暖纸半透 */
+.indew-dock-header {
+  background: rgba(255, 248, 242, 0.45);
+  border-bottom-color: rgba(162, 134, 114, 0.22);
+}
 
-/* Layer 4: 实时字幕高亮行（唯一来源） */
+.indew-dock-signal-bar {
+  background: rgba(250, 242, 232, 0.55);
+  border-bottom-color: rgba(162, 134, 114, 0.18);
+}
+
+.indew-dock-body,
+.indew-dock-stage,
+.adskip-subtitle-insight,
+.adskip-panel.indew-ops-panel {
+  background: transparent;
+}
+
+.indew-pane-bar {
+  background: rgba(246, 238, 226, 0.72);
+  border-bottom-color: rgba(162, 134, 114, 0.2);
+}
+
+.indew-split-pane-subtitles .indew-pane-bar {
+  border-top-color: rgba(162, 134, 114, 0.2);
+}
+
+.adskip-subtitle-export {
+  background: rgba(252, 246, 238, 0.68);
+  border-top-color: rgba(162, 134, 114, 0.2);
+}
+
+/* 顶栏状态胶囊：接入通用木刻胶囊底板（ID 提高特异性以压过 adDetection.css !important） */
+#adskip-subtitle-panel .indew-dock-status-slot .adskip-button {
+  background-color: transparent !important;
+  border-radius: 0 !important;
+  border-style: solid;
+  border-width: 5px 14px;
+  border-image-source: var(--indew-layer-wood-capsule);
+  border-image-slice: 24 76 24 76 fill;
+  border-image-repeat: stretch;
+  padding: 0 2px;
+  color: #4b392a;
+  text-shadow: 0 1px 0 rgba(255, 250, 240, 0.72);
+  filter: drop-shadow(0 1px 2px rgba(75, 57, 42, 0.16));
+}
+
+#adskip-subtitle-panel .indew-dock-status-slot .adskip-button.no-ads {
+  color: #36682c;
+}
+
+#adskip-subtitle-panel .indew-dock-status-slot .adskip-button.has-ads,
+#adskip-subtitle-panel .indew-dock-status-slot .adskip-button.prepare {
+  color: #a63254;
+}
+
+#adskip-subtitle-panel .indew-dock-status-slot .adskip-button.undetected {
+  color: #24658c;
+}
+
+#adskip-subtitle-panel .indew-dock-status-slot .adskip-button.detecting {
+  color: #63449e;
+}
+
+#adskip-subtitle-panel .indew-dock-status-slot .adskip-button.no-subtitle {
+  color: #6b635e;
+}
+
+#adskip-subtitle-panel .indew-dock-status-slot .adskip-button.quota-exhausted {
+  color: #a62b2b;
+}
+
+/* --------------------------------------------------------------------------
+ * Layer 2: 9-Slice 九宫格容器与手账纸卡（Tab / 撕边结论卡 / 叠纸便签 / 导出栏）
+ * -------------------------------------------------------------------------- */
+.indew-dock-tablist {
+  background: transparent;
+  border-bottom: 1px solid rgba(176, 149, 127, 0.35);
+  padding: 6px 12px 0;
+  gap: 8px;
+  overflow: visible;
+  position: relative;
+  z-index: 3;
+}
+
+.indew-dock-tab {
+  position: relative;
+  padding: 2px 6px 5px;
+  margin-bottom: -1px;
+  background-color: transparent;
+  border-style: solid;
+  border-width: 6px 10px 0 10px;
+  border-image-source: var(--indew-layer-tab-inactive);
+  border-image-slice: 14 18 2 18 fill;
+  border-image-repeat: stretch;
+  color: var(--indew-text-heading);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.indew-dock-tab:hover {
+  background-color: transparent;
+  color: #a8425f;
+  transform: translateY(-1px);
+}
+
+.indew-dock-tab[aria-selected="true"] {
+  border-image-source: var(--indew-layer-tab-active);
+  color: #9b3554;
+  font-weight: 700;
+  z-index: 2;
+}
+
+/* 顶栏复古和纸方钮 */
+.indew-icon-btn {
+  background: rgba(252, 245, 234, 0.92);
+  border-color: #d6c3ad;
+  box-shadow: 0 1px 2px rgba(92, 77, 73, 0.1);
+}
+
+.indew-icon-btn:hover {
+  background: #fff5f7;
+  border-color: #e49bb1;
+}
+
+/* 核心结论撕边和纸卡 */
+.adskip-subtitle-insight-reason {
+  position: relative;
+  overflow: visible;
+  background: transparent;
+  border-radius: 0;
+  border-style: solid;
+  border-width: 10px 12px 12px 10px;
+  border-image-source: var(--indew-layer-card-9slice);
+  border-image-slice: 18 20 20 18 fill;
+  border-image-repeat: stretch;
+  padding: 2px 18px 2px 4px;
+  margin-top: 2px;
+}
+
+/* 全片时间轴折角叠纸便签卡 */
+.adskip-timeline-segment {
+  background: transparent;
+  border-radius: 0;
+  border-style: solid;
+  border-width: 10px 11px 10px 11px;
+  border-image-source: var(--indew-layer-note-9slice);
+  border-image-slice: 24 22 20 22 fill;
+  border-image-outset: 1px;
+  border-image-repeat: stretch;
+  overflow: visible;
+  padding: 0;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.adskip-timeline-segment:hover {
+  border-color: transparent;
+  filter: drop-shadow(0 2px 5px rgba(92, 77, 73, 0.12));
+}
+
+.adskip-timeline-segment.current {
+  border-color: transparent;
+  background: transparent;
+  filter: drop-shadow(0 2px 6px rgba(251, 114, 153, 0.25));
+}
+
+.adskip-timeline-seg-header {
+  background: transparent;
+  border-bottom: 1px dashed rgba(162, 134, 114, 0.28);
+  padding: 3px 4px 5px;
+}
+
+.adskip-timeline-seg-header:hover {
+  background: rgba(251, 114, 153, 0.05);
+}
+
+.adskip-timeline-items-list {
+  padding: 4px 2px 2px;
+}
+
+.adskip-timeline-item {
+  border-radius: 6px;
+}
+
+.adskip-timeline-item:hover {
+  background: rgba(251, 114, 153, 0.06);
+  border-radius: 6px;
+}
+
+.adskip-seg-copy-btn {
+  background: rgba(251, 114, 153, 0.09);
+  color: var(--indew-text-meta);
+  border: 1px solid rgba(244, 139, 169, 0.28);
+}
+
+.adskip-seg-copy-btn:hover {
+  background: #ffe8ef;
+  border-color: #f48ba9;
+  color: #a83c5c;
+}
+
+.adskip-item-score {
+  border-radius: 999px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+}
+
+.adskip-item-score.score-high {
+  background: #529647;
+}
+
+.adskip-item-score.score-mid {
+  background: #d9822b;
+}
+
+.adskip-item-score.score-low {
+  background: #d64f67;
+}
+
+/* 外侧收起耳标 & 信号药丸手账化 */
+.adskip-subtitle-toggle {
+  border-color: #d6c3ad;
+  border-right: none;
+  box-shadow: -3px 4px 12px rgba(75, 57, 42, 0.14);
+}
+
+.adskip-subtitle-toggle:hover {
+  border-color: #d98a9f;
+}
+
+.indew-ear-status-icon.status-no-ads {
+  background: #5e9e42;
+}
+
+.indew-ear-status-icon.status-has-ads,
+.indew-ear-status-icon.status-prepare {
+  background: #e66b8e;
+}
+
+.indew-ear-status-icon.status-undetected {
+  background: #4d9bc2;
+}
+
+.indew-ear-status-icon.status-detecting {
+  background: #8f6cc9;
+}
+
+.indew-ear-alert.is-warn,
+.indew-signal-pill.is-warn {
+  background: #fff5e6;
+  color: #8f5010;
+  border-color: #e5be82;
+}
+
+.indew-ear-alert.is-info,
+.indew-signal-pill.is-info {
+  background: #f2f7fb;
+  color: #31648c;
+  border-color: #bdd4e8;
+}
+
+.indew-ear-alert.is-stale {
+  background: #fef5df;
+  color: #7d4e0d;
+  border-color: #e6b85c;
+}
+
+/* 底部粉色手揉纸缝线导出操作栏 */
+.adskip-split-copy {
+  border-style: solid;
+  border-width: 6px 8px;
+  border-image-source: var(--indew-layer-bar-9slice);
+  border-image-slice: 14 16 14 16 fill;
+  border-image-repeat: stretch;
+  box-sizing: border-box;
+  filter: drop-shadow(0 2px 4px rgba(155, 53, 84, 0.12));
+}
+
+.adskip-copy-primary-btn,
+.adskip-copy-menu-btn {
+  background: transparent;
+  border: none;
+  color: #6b243b;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.adskip-copy-menu-btn {
+  border-left: 1px dashed rgba(155, 53, 84, 0.35);
+  border-radius: 0;
+}
+
+.adskip-copy-primary-btn:hover:not(:disabled),
+.adskip-copy-menu-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.24);
+  color: #4f1428;
+}
+
+.adskip-copy-primary-btn:disabled,
+.adskip-copy-menu-btn:disabled {
+  background: rgba(255, 255, 255, 0.38);
+  color: #9c7d87;
+}
+
+/* --------------------------------------------------------------------------
+ * Layer 3: 独立透明装饰件（粉色燕尾丝带书签 + 黄铜回形针）
+ * -------------------------------------------------------------------------- */
+.indew-dock-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto;
+  top: -6px;
+  right: 6px;
+  width: 13px;
+  height: 32px;
+  background-image: var(--indew-layer-ribbon);
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: top center;
+  border-block-end: none;
+  border-radius: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.adskip-subtitle-insight-reason::after {
+  content: "";
+  position: absolute;
+  top: -20px;
+  right: 0;
+  width: 18px;
+  height: 30px;
+  background-image: var(--indew-layer-paperclip);
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  transform: rotate(8deg);
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* --------------------------------------------------------------------------
+ * Layer 4: 暖墨排版与自适应樱花马克笔高亮行（手绘直角括号随文字长度自适应）
+ * -------------------------------------------------------------------------- */
+.adskip-subtitle-item:hover {
+  background: rgba(251, 114, 153, 0.06);
+}
+
 .adskip-subtitle-item.current {
-  background: var(--indew-layer-highlight);
-  border-left-color: var(--indew-brand);
+  background: linear-gradient(
+    90deg,
+    rgba(251, 114, 153, 0.16) 0%,
+    rgba(255, 226, 236, 0.55) 14%,
+    rgba(255, 226, 236, 0.42) 86%,
+    rgba(255, 226, 236, 0.14) 100%
+  );
+  border-left-color: #eb6b8f;
+}
+
+.adskip-subtitle-item.current .adskip-subtitle-text {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  flex: 0 1 auto;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: linear-gradient(
+    180deg,
+    transparent 16%,
+    rgba(251, 114, 153, 0.24) 22%,
+    rgba(251, 114, 153, 0.2) 84%,
+    transparent 90%
+  );
+}
+
+.adskip-subtitle-item.current .adskip-subtitle-text::before,
+.adskip-subtitle-item.current .adskip-subtitle-text::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  pointer-events: none;
+}
+
+.adskip-subtitle-item.current .adskip-subtitle-text::before {
+  top: 0;
+  left: 0;
+  border-top: 1.8px solid #d95b80;
+  border-left: 1.8px solid #d95b80;
+  border-top-left-radius: 2px;
+}
+
+.adskip-subtitle-item.current .adskip-subtitle-text::after {
+  right: 0;
+  bottom: 0;
+  border-right: 1.8px solid #d95b80;
+  border-bottom: 1.8px solid #d95b80;
+  border-bottom-right-radius: 2px;
+}
+
+.adskip-subtitle-time {
+  color: var(--indew-text-meta);
+}
+
+.adskip-subtitle-text {
+  color: var(--indew-text-main);
+}
+
+/* --------------------------------------------------------------------------
+ * 运维二级抽屉 & 全局 Toast 手账化（开关按扣 / 三层级按钮 / 暖纸提示贴）
+ * -------------------------------------------------------------------------- */
+.indew-ops-panel .indew-ops-card {
+  background: rgba(255, 252, 247, 0.88);
+  border-color: #e3d3c4;
+}
+
+.indew-ops-panel .adskip-switch {
+  width: 44px;
+  height: 24px;
+}
+
+.indew-ops-panel .adskip-switch-small {
+  width: 38px;
+  height: 21px;
+}
+
+.indew-ops-panel .adskip-slider {
+  background-color: transparent !important;
+  background-image: var(--indew-layer-switch-off);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  border-radius: 0;
+  box-shadow: none !important;
+}
+
+.indew-ops-panel .adskip-slider:before {
+  display: none;
+}
+
+.indew-ops-panel input:checked + .adskip-slider {
+  background-color: transparent !important;
+  background-image: var(--indew-layer-switch-on);
+}
+
+.indew-ops-panel .adskip-btn {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-primary {
+  background: transparent;
+  border-style: solid;
+  border-width: var(--indew-btn-width-primary);
+  border-image-source: var(--indew-layer-bar-9slice);
+  border-image-slice: var(--indew-btn-slice-primary);
+  border-image-repeat: stretch;
+  color: #6b243b;
+  font-weight: 700;
+  padding: 2px 6px;
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-primary:hover {
+  background: transparent;
+  filter: brightness(1.03);
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-secondary {
+  background: transparent;
+  border-style: solid;
+  border-width: var(--indew-btn-width-pill);
+  border-image-source: var(--indew-layer-btn-secondary);
+  border-image-slice: var(--indew-btn-slice-secondary);
+  border-image-repeat: stretch;
+  color: var(--indew-text-heading);
+  padding: 1px 8px;
+  line-height: 1.35;
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-secondary:hover {
+  background: transparent;
+  filter: brightness(0.98);
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-danger {
+  background: transparent;
+  border-style: solid;
+  border-width: var(--indew-btn-width-pill);
+  border-image-source: var(--indew-layer-btn-danger);
+  border-image-slice: var(--indew-btn-slice-danger);
+  border-image-repeat: stretch;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(120, 30, 30, 0.35);
+  font-weight: 600;
+  padding: 1px 8px;
+  line-height: 1.35;
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-danger:hover {
+  background: transparent;
+  filter: brightness(1.04);
+}
+
+/* 抽屉触发百分比滑块：统一手绘刻度尺滑槽 + 樱花圆钮（与 Options 共享几何边距） */
+.indew-ops-panel .adskip-percentage-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 30px;
+  background: transparent;
+  background-image: var(--indew-layer-slider-track);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  padding: 0;
+  box-sizing: border-box;
+  border-radius: 0;
+  outline: none;
+}
+
+.indew-ops-panel .adskip-percentage-slider::-webkit-slider-runnable-track {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 100%;
+  margin: 0 7.5%;
+  background: transparent;
+}
+
+.indew-ops-panel .adskip-percentage-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  background: transparent;
+  background-image: var(--indew-layer-slider-thumb);
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  border: none;
+  border-radius: 0;
+  margin-top: 5px;
+}
+
+.indew-ops-panel .adskip-percentage-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  background: transparent;
+  background-image: var(--indew-layer-slider-thumb);
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  border: none;
+  border-radius: 0;
+}
+
+/* 冷饭黄旗条 / 广告时段小纸贴 / AD 邮票角标 / 准备中&记录空态手账插画 */
+.adskip-stale-badge {
+  background: transparent;
+  border-radius: 0;
+  border-style: solid;
+  border-width: 3px 16px 3px 8px;
+  border-image-source: var(--indew-layer-stale-flag);
+  border-image-slice: 16 48 16 24 fill;
+  border-image-repeat: stretch;
+  padding: 0 2px;
+  color: #78480a;
+}
+
+.adskip-seg-ad-note-badge {
+  background: transparent;
+  border-radius: 0;
+  border-style: solid;
+  border-width: 4px 8px;
+  border-image-source: var(--indew-layer-ad-note-tag);
+  border-image-slice: 24 32 24 32 fill;
+  border-image-repeat: stretch;
+  padding: 0 2px;
+  color: #6b5342;
+}
+
+.adskip-subtitle-item.ad-segment {
+  background: rgba(214, 79, 103, 0.08);
+  border-left: 3px solid #d45d6e;
+  border-radius: 2px 6px 6px 2px;
+}
+
+.adskip-subtitle-item.ad-segment .adskip-subtitle-time::before {
+  background: transparent;
+  background-image: var(--indew-layer-ad-stamp);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: sepia(0.35) saturate(2.4) hue-rotate(-32deg)
+    drop-shadow(0 1px 1px rgba(136, 30, 48, 0.22));
+  color: #a82034;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  padding: 1px 6px;
+  border-radius: 0;
+}
+
+.adskip-insight-empty-box::before {
+  content: "";
+  display: block;
+  width: 96px;
+  height: 82px;
+  background-image: var(--indew-layer-illus-analyzing);
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.indew-journal-empty-illus {
+  width: 112px;
+  height: 112px;
+  background-image: var(--indew-layer-illus-journal);
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+.adskip-floating-toast {
+  background: #faf4e8;
+  color: var(--indew-text-main);
+  border: 1px solid #d6c3ad;
+  border-left: 4px solid #b58c6b;
+  box-shadow: 0 4px 14px rgba(75, 57, 42, 0.16);
+}
+
+.adskip-floating-toast.toast-success {
+  background: #f3f9ee;
+  color: #2f5e24;
+  border-color: #c2dcb2;
+  border-left-color: #5e9e42;
+}
+
+.adskip-floating-toast.toast-warning {
+  background: #fff8ea;
+  color: #875011;
+  border-color: #ecd1a0;
+  border-left-color: #efa636;
+}
+
+.adskip-floating-toast.toast-error {
+  background: #fdf1f1;
+  color: #9e2d2d;
+  border-color: #eab9b9;
+  border-left-color: #d9534f;
+}
+
+/* ==========================================================================
+ * 管理员模式与抽屉入口按钮（复用手账和纸卡、三档 9-slice 按钮与缝线态）
+ * ========================================================================== */
+.indew-ops-panel .adskip-admin-btn {
+  background-color: transparent;
+  background-image: none;
+  border-style: solid;
+  border-width: var(--indew-btn-width-pill);
+  border-image-source: var(--indew-layer-btn-secondary);
+  border-image-slice: var(--indew-btn-slice-secondary);
+  border-image-repeat: stretch;
+  color: #5c4d49;
+  padding: 1px 8px;
+  line-height: 1.35;
+  border-radius: 0;
+  font-size: 12px;
+  font-weight: 600;
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+
+.indew-ops-panel .adskip-admin-btn:hover {
+  filter: brightness(0.98);
+  transform: translateY(-1px);
+}
+
+.adskip-admin-panel {
+  background-color: var(--indew-bg-paper);
+  background-image: var(--indew-layer-paper);
+  background-repeat: repeat;
+  background-size: 320px auto;
+  border: 1px solid #d9cbb8;
+  border-radius: 10px;
+  color: var(--indew-text-main);
+  box-shadow: 0 12px 32px rgba(72, 54, 42, 0.24);
+  font-family: "LXGW WenKai", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.adskip-admin-panel .adskip-admin-header {
+  border-bottom: 1px dashed rgba(181, 152, 132, 0.45);
+  padding-bottom: 10px;
+}
+
+.adskip-admin-panel .adskip-admin-header h3 {
+  color: #4a3832;
+  font-weight: 700;
+}
+
+.adskip-admin-panel .adskip-close-btn {
+  color: #7c675b;
+  padding: 4px;
+  border-radius: 6px;
+}
+
+.adskip-admin-panel .adskip-close-btn:hover {
+  background: rgba(251, 114, 153, 0.12);
+  color: #a83c5c;
+}
+
+.adskip-admin-panel .adskip-tabs {
+  border-bottom: 1px dashed rgba(181, 152, 132, 0.5);
+  gap: 6px;
+}
+
+.adskip-admin-panel .adskip-tab {
+  color: #7a685e;
+  border-radius: 6px 6px 0 0;
+  font-weight: 600;
+}
+
+.adskip-admin-panel .adskip-tab:hover {
+  color: #a83c5c;
+  background: rgba(251, 114, 153, 0.07);
+}
+
+.adskip-admin-panel .adskip-tab.active {
+  color: #8f3550;
+  border-bottom: 2px solid #e07693;
+  background: rgba(255, 245, 248, 0.9);
+}
+
+.adskip-admin-panel .adskip-status-info,
+.adskip-admin-panel .adskip-api-section,
+.adskip-admin-panel .adskip-video-item,
+.adskip-admin-panel .credential-data,
+.adskip-admin-panel .subtitle-preview-list,
+.adskip-admin-panel #adskip-video-list.scrollable,
+.adskip-admin-panel #adskip-video-whitelist.scrollable {
+  background-color: rgba(255, 250, 245, 0.88);
+  border: 1px dashed rgba(181, 152, 132, 0.45);
+  border-radius: 8px;
+}
+
+.adskip-admin-panel .adskip-status-info {
+  padding: 10px 12px;
+  color: #5c4d49;
+}
+
+.adskip-admin-panel .adskip-api-section h4,
+.adskip-admin-panel .adskip-status-section h4,
+.adskip-admin-panel .adskip-video-list-section h4,
+.adskip-admin-panel .adskip-video-whitelist-section h4 {
+  color: #8f3550;
+  border-bottom-color: rgba(181, 152, 132, 0.35);
+}
+
+.adskip-admin-panel .adskip-video-title {
+  color: #4a3832;
+  border-bottom-color: rgba(181, 152, 132, 0.32);
+}
+
+.adskip-admin-panel .adskip-video-info,
+.adskip-admin-panel .adskip-video-time,
+.adskip-admin-panel .credential-value,
+.adskip-admin-panel .adskip-no-data,
+.adskip-admin-panel .adskip-loading {
+  color: #6b584d;
+}
+
+.adskip-admin-panel .credential-label,
+.adskip-admin-panel .subtitle-preview-header {
+  color: #4a3832;
+}
+
+.adskip-admin-panel .credential-note.info {
+  background-color: #fff6e6;
+  color: #7c4d0f;
+  border-left: 3px solid #d99b38;
+}
+
+.adskip-admin-panel .adskip-admin-footer {
+  border-top: 1px dashed rgba(181, 152, 132, 0.45);
+  padding-top: 12px;
+  gap: 10px;
+}
+
+.adskip-admin-panel .adskip-danger-btn,
+.adskip-admin-panel .adskip-delete-btn {
+  background: transparent;
+  border-style: solid;
+  border-width: var(--indew-btn-width-pill);
+  border-image-source: var(--indew-layer-btn-danger);
+  border-image-slice: var(--indew-btn-slice-danger);
+  border-image-repeat: stretch;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(120, 30, 30, 0.35);
+  padding: 1px 10px;
+  line-height: 1.35;
+  border-radius: 0;
+  font-weight: 600;
+}
+
+.adskip-admin-panel .adskip-info-btn,
+.adskip-admin-panel .adskip-goto-btn,
+.adskip-admin-panel .copy-data-btn,
+.adskip-admin-panel .adskip-remove-video-btn {
+  background: transparent;
+  border-style: solid;
+  border-width: var(--indew-btn-width-pill);
+  border-image-source: var(--indew-layer-btn-secondary);
+  border-image-slice: var(--indew-btn-slice-secondary);
+  border-image-repeat: stretch;
+  color: #5c4d49;
+  padding: 1px 10px;
+  line-height: 1.35;
+  border-radius: 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.adskip-admin-panel .copy-data-btn.copied {
+  color: #2f5e24;
+}
+
+.adskip-admin-panel .adskip-warn-btn,
+.adskip-admin-panel .adskip-success-btn {
+  background: transparent;
+  border-style: solid;
+  border-width: var(--indew-btn-width-primary);
+  border-image-source: var(--indew-layer-bar-9slice);
+  border-image-slice: var(--indew-btn-slice-primary);
+  border-image-repeat: stretch;
+  color: #6b243b;
+  padding: 2px 10px;
+  line-height: 1.35;
+  border-radius: 0;
+  font-weight: 700;
+  margin: 0;
+  cursor: pointer;
+}
+
+.adskip-admin-panel .adskip-whitelist-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.adskip-admin-panel .adskip-video-whitelist-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px;
+}
+
+.adskip-admin-panel .adskip-video-whitelist-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-bottom: 1px dashed rgba(181, 152, 132, 0.35);
+}
+
+.adskip-admin-panel .adskip-video-whitelist-item:last-child {
+  border-bottom: none;
+}
+
+.adskip-admin-panel .adskip-video-whitelist-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.adskip-admin-panel .adskip-video-id {
+  color: #8f3550;
+  font-weight: 600;
+  text-decoration: none;
+  font-family: monospace;
+}
+
+.adskip-admin-panel .adskip-video-id:hover {
+  text-decoration: underline;
+}
+
+.adskip-admin-panel .adskip-video-added-time {
+  font-size: 12px;
+  color: #7c675b;
+}
+
+.adskip-admin-panel .adskip-danger-btn:hover,
+.adskip-admin-panel .adskip-delete-btn:hover,
+.adskip-admin-panel .adskip-info-btn:hover,
+.adskip-admin-panel .adskip-goto-btn:hover,
+.adskip-admin-panel .copy-data-btn:hover,
+.adskip-admin-panel .adskip-remove-video-btn:hover,
+.adskip-admin-panel .adskip-warn-btn:hover,
+.adskip-admin-panel .adskip-success-btn:hover {
+  filter: brightness(1.03);
+  transform: translateY(-1px);
 }
