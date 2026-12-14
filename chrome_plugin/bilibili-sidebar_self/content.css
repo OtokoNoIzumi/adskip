@@ -1253,8 +1253,41 @@ input:checked + .adskip-slider:before {
   flex-direction: column;
 }
 
+.adskip-subtitle-panel.is-peeking {
+  box-shadow: -8px 0 30px rgba(56, 49, 46, 0.16);
+}
+
+.indew-edge-peek-zone {
+  position: fixed;
+  top: 64px;
+  right: 0;
+  bottom: 48px;
+  width: 18px;
+  z-index: 9999;
+  background: transparent;
+}
+
+.indew-edge-peek-zone::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 48px;
+  border-radius: 999px;
+  background: rgba(122, 92, 99, 0.22);
+  transition: background 0.16s ease, height 0.16s ease;
+}
+
+.indew-edge-peek-zone:hover::after {
+  height: 64px;
+  background: rgba(251, 114, 153, 0.65);
+}
+
 .adskip-subtitle-panel.is-fullscreen-hidden,
-.adskip-subtitle-toggle.is-fullscreen-hidden {
+.adskip-subtitle-toggle.is-fullscreen-hidden,
+.indew-edge-peek-zone.is-fullscreen-hidden {
   display: none !important;
 }
 

@@ -1474,14 +1474,6 @@ function setupManualDetectionTrigger(button) {
  * 同步广告跳过异常状态（统一交由 Dock 信号条与外侧耳标渲染，状态胶囊保持纯净）
  */
 async function syncExceptionBadges() {
-  const button = document.getElementById("adskip-button");
-  if (button) {
-    const legacyContainer = button.querySelector(".adskip-badge-container");
-    if (legacyContainer) {
-      legacyContainer.remove();
-    }
-  }
-
   const globalEnabled = await adskipStorage.getEnabled();
   const uploaderInfo = await adskipStorage.getCurrentVideoUploader();
   let whitelistEnabled = false;

@@ -34,6 +34,12 @@ let subtitlesPaneCollapsed = false;
 let userManualCollapseState = null;
 let savedCollapsedPreference = false;
 let smartCollapseVideoId = "";
+let isDockPeeking = false;
+let dockPeekOpenTimerId = null;
+let dockPeekCloseTimerId = null;
+let isSplitResizing = false;
+let lastExceptionStateKey = "";
+let lastCollapsedCardSignature = "";
 let currentExceptionState = {
   globalEnabled: true,
   whitelistEnabled: false,
@@ -740,11 +746,15 @@ function syncDockFullscreenVisibility() {
   const isFullscreen = isPlayerFullscreenMode();
   const panel = document.getElementById("adskip-subtitle-panel");
   const toggleBtn = document.getElementById("adskip-subtitle-toggle");
+  const peekZone = document.getElementById("adskip-edge-peek-zone");
   if (panel) {
     panel.classList.toggle("is-fullscreen-hidden", isFullscreen);
   }
   if (toggleBtn) {
     toggleBtn.classList.toggle("is-fullscreen-hidden", isFullscreen);
+  }
+  if (peekZone) {
+    peekZone.classList.toggle("is-fullscreen-hidden", isFullscreen);
   }
 }
 
@@ -807,12 +817,85 @@ function mountStatusButtonIntoDock() {
   const button = document.getElementById("adskip-button");
   if (slot && button && button.parentElement !== slot) {
     slot.appendChild(button);
+    syncToggleStatusDot();
   }
-  syncToggleStatusDot();
 }
 
-async function restoreAutoSkipFromSignal() {
-  await adskipStorage.setEnabled(true);
+function buildCollapsedCardSignature(insightData) {
+  const button = document.getElementById("adskip-button");
+  const statusKey = resolveStatusKeyFromButton(button);
+  const statusMeta = DOCK_STATUS_META[statusKey] || DOCK_STATUS_META.undetected;
+  const isAutoSkipPaused =
+    !currentExceptionState.globalEnabled ||
+    currentExceptionState.whitelistEnabled;
+  const statusLabel =
+    statusKey === "has-ads" && isAutoSkipPaused
+      ? statusMeta.pausedLabel
+      : statusMeta.label;
+  const valueScore =
+    typeof insightData?.value_score === "number"
+      ? insightData.value_score
+      : "";
+  const staleInfo = buildStaleBadgeInfo(insightData?.time_context);
+  const staleSig = staleInfo ? `${staleInfo.label}:${staleInfo.title}` : "";
+  return `${statusKey}|${statusLabel}|${valueScore}|${staleSig}|${currentExceptionState.globalEnabled ? 1 : 0}|${currentExceptionState.whitelistEnabled ? 1 : 0}|${currentExceptionState.upName || ""}`;
+}
+
+function buildExceptionStateKey(state) {
+  const io = state.introOutro;
+  const ioKey =
+    io && io.enabled
+      ? `${io.skipIntro ? 1 : 0}:${io.introDuration || 0}:${io.skipOutro ? 1 : 0}:${io.outroDuration || 0}`
+      : "0";
+  return `${state.globalEnabled !== false ? 1 : 0}|${state.whitelistEnabled ? 1 : 0}|${state.upName || ""}|${ioKey}`;
+}
+
+function updateEarPrimaryStatusLabel() {
+  const button = document.getElementById("adskip-button");
+  const statusKey = resolveStatusKeyFromButton(button);
+  if (statusKey !== "has-ads") return;
+  const labelSpan = document.querySelector(
+    "#adskip-subtitle-toggle .indew-ear-status-text",
+  );
+  if (!labelSpan) return;
+  const statusMeta = DOCK_STATUS_META["has-ads"];
+  const isPaused =
+    !currentExceptionState.globalEnabled ||
+    currentExceptionState.whitelistEnabled;
+  labelSpan.textContent = isPaused ? statusMeta.pausedLabel : statusMeta.label;
+}
+
+function removeOptimisticAlertPills(kindClass, clickedBtn) {
+  if (clickedBtn) {
+    clickedBtn.remove();
+  }
+  document
+    .querySelectorAll(
+      `#adskip-dock-signal-bar .indew-signal-pill.${kindClass}, #adskip-subtitle-toggle .indew-ear-alert.${kindClass}`,
+    )
+    .forEach((el) => el.remove());
+
+  const signalBar = document.getElementById("adskip-dock-signal-bar");
+  if (signalBar) {
+    signalBar.hidden = signalBar.childElementCount === 0;
+  }
+  const alertsRow = document.querySelector(
+    "#adskip-subtitle-toggle .indew-ear-alerts",
+  );
+  if (alertsRow && alertsRow.childElementCount === 0) {
+    alertsRow.remove();
+  }
+  updateEarPrimaryStatusLabel();
+  lastCollapsedCardSignature = buildCollapsedCardSignature(
+    getTimelineInsightData(),
+  );
+}
+
+async function restoreAutoSkipFromSignal(clickedBtn = null) {
+  currentExceptionState.globalEnabled = true;
+  lastExceptionStateKey = buildExceptionStateKey(currentExceptionState);
+  removeOptimisticAlertPills("is-warn", clickedBtn);
+
   const checkbox = document.getElementById("adskip-toggle");
   if (checkbox) checkbox.checked = true;
 
@@ -823,19 +906,33 @@ async function restoreAutoSkipFromSignal() {
       : `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
   }
 
-  if (
-    typeof currentAdTimestamps !== "undefined" &&
-    currentAdTimestamps.length > 0
-  ) {
-    adskipVideoMonitor.setupAdSkipMonitor(currentAdTimestamps);
+  try {
+    await adskipStorage.setEnabled(true);
+    if (currentAdTimestamps.length > 0) {
+      adskipVideoMonitor.setupAdSkipMonitor(currentAdTimestamps);
+    }
+    await adskipAdDetection.syncExceptionBadges();
+    showSubtitleToast("已恢复自动跳过", "success");
+  } catch (error) {
+    lastExceptionStateKey = "";
+    lastCollapsedCardSignature = "";
+    currentExceptionState.globalEnabled = false;
+    if (checkbox) checkbox.checked = false;
+    if (desc) {
+      desc.innerHTML = `${IconManager.render("pause", "sm indew-icon-inline")}手动模式，可以点击广告区域手动跳过`;
+    }
+    renderDockHeaderMeta(getTimelineInsightData());
+    await adskipAdDetection.syncExceptionBadges().catch(() => {});
+    showSubtitleToast(`恢复自动跳过失败：${error?.message || "存储异常"}`, "error");
   }
-  await adskipAdDetection.syncExceptionBadges();
-  showSubtitleToast("已恢复自动跳过", "success");
 }
 
-async function disableWhitelistFromSignal(upName) {
+async function disableWhitelistFromSignal(upName, clickedBtn = null) {
   if (!upName) return;
-  await adskipStorage.disableUploaderInWhitelist(upName);
+  currentExceptionState.whitelistEnabled = false;
+  lastExceptionStateKey = buildExceptionStateKey(currentExceptionState);
+  removeOptimisticAlertPills("is-info", clickedBtn);
+
   const checkbox = document.getElementById("adskip-whitelist-toggle");
   if (checkbox) checkbox.checked = false;
 
@@ -843,16 +940,113 @@ async function disableWhitelistFromSignal(upName) {
   if (desc && currentExceptionState.globalEnabled) {
     desc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
   }
-  await adskipAdDetection.syncExceptionBadges();
-  showSubtitleToast(`已取消 ${upName} 的白名单`, "info");
+
+  try {
+    await adskipStorage.disableUploaderInWhitelist(upName);
+    await adskipAdDetection.syncExceptionBadges();
+    showSubtitleToast(`已取消 ${upName} 的白名单`, "info");
+  } catch (error) {
+    lastExceptionStateKey = "";
+    lastCollapsedCardSignature = "";
+    currentExceptionState.whitelistEnabled = true;
+    if (checkbox) checkbox.checked = true;
+    if (desc && currentExceptionState.globalEnabled) {
+      desc.innerHTML = `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
+    }
+    renderDockHeaderMeta(getTimelineInsightData());
+    await adskipAdDetection.syncExceptionBadges().catch(() => {});
+    showSubtitleToast(`取消白名单失败：${error?.message || "存储异常"}`, "error");
+  }
+}
+
+function clearDockPeekTimers() {
+  if (dockPeekOpenTimerId) {
+    clearTimeout(dockPeekOpenTimerId);
+    dockPeekOpenTimerId = null;
+  }
+  if (dockPeekCloseTimerId) {
+    clearTimeout(dockPeekCloseTimerId);
+    dockPeekCloseTimerId = null;
+  }
+}
+
+function enterDockPeek() {
+  clearDockPeekTimers();
+  if (isPlayerFullscreenMode()) return;
+  const panel = document.getElementById("adskip-subtitle-panel");
+  const toggleBtn = document.getElementById("adskip-subtitle-toggle");
+  const peekZone = document.getElementById("adskip-edge-peek-zone");
+  if (!panel || !toggleBtn || panel.style.display !== "none") return;
+
+  isDockPeeking = true;
+  panel.classList.add("is-peeking");
+  panel.style.display = "flex";
+  toggleBtn.style.display = "none";
+  if (peekZone) peekZone.style.display = "none";
+  renderSubtitleTimelinePanel(false).then(() => {
+    syncSubtitleTimelineCurrentLine(true);
+  });
+  syncDockFullscreenVisibility();
+}
+
+function exitDockPeek() {
+  clearDockPeekTimers();
+  if (!isDockPeeking) return;
+  const panel = document.getElementById("adskip-subtitle-panel");
+  const toggleBtn = document.getElementById("adskip-subtitle-toggle");
+  const peekZone = document.getElementById("adskip-edge-peek-zone");
+  isDockPeeking = false;
+  if (panel) {
+    panel.classList.remove("is-peeking");
+    panel.style.display = "none";
+  }
+  if (toggleBtn) {
+    toggleBtn.style.display = "flex";
+  }
+  if (peekZone) {
+    peekZone.style.display = "block";
+  }
+  closeOpsDrawer();
+  if (userManualCollapseState === null && !savedCollapsedPreference) {
+    applySmartDockCollapse(
+      resolveStatusKeyFromButton(document.getElementById("adskip-button")),
+    );
+    return;
+  }
+  syncDockFullscreenVisibility();
+}
+
+function scheduleDockPeekClose() {
+  if (dockPeekCloseTimerId) {
+    clearTimeout(dockPeekCloseTimerId);
+    dockPeekCloseTimerId = null;
+  }
+  if (!isDockPeeking || isOpsDrawerOpen || isSplitResizing) return;
+  const copyMenu = document.getElementById("adskip-copy-menu");
+  if (copyMenu && copyMenu.classList.contains("open")) return;
+
+  dockPeekCloseTimerId = setTimeout(() => {
+    dockPeekCloseTimerId = null;
+    if (!isDockPeeking || isOpsDrawerOpen || isSplitResizing) return;
+    const activeCopyMenu = document.getElementById("adskip-copy-menu");
+    if (activeCopyMenu && activeCopyMenu.classList.contains("open")) return;
+    exitDockPeek();
+  }, 260);
 }
 
 function applyDockCollapseDOM(collapsed) {
+  clearDockPeekTimers();
+  isDockPeeking = false;
   const panel = document.getElementById("adskip-subtitle-panel");
   const toggleBtn = document.getElementById("adskip-subtitle-toggle");
+  const peekZone = document.getElementById("adskip-edge-peek-zone");
   if (!panel || !toggleBtn) return;
+  panel.classList.remove("is-peeking");
   panel.style.display = collapsed ? "none" : "flex";
   toggleBtn.style.display = collapsed ? "flex" : "none";
+  if (peekZone) {
+    peekZone.style.display = collapsed ? "block" : "none";
+  }
   if (collapsed) {
     closeOpsDrawer();
   }
@@ -860,6 +1054,7 @@ function applyDockCollapseDOM(collapsed) {
 }
 
 function applySmartDockCollapse(statusKey) {
+  if (isDockPeeking) return;
   const currentVid = adskipUtils.getCurrentVideoId().id || "";
   if (smartCollapseVideoId !== currentVid) {
     smartCollapseVideoId = currentVid;
@@ -895,7 +1090,7 @@ function renderDockSignalBar() {
     pausePill.innerHTML = `${IconManager.render("pause", "xs indew-icon-inline")}<span>暂停跳过</span>${IconManager.render("close", "xs indew-pill-close")}`;
     pausePill.addEventListener("click", (e) => {
       e.stopPropagation();
-      restoreAutoSkipFromSignal();
+      restoreAutoSkipFromSignal(pausePill);
     });
     signalBar.appendChild(pausePill);
   }
@@ -908,7 +1103,7 @@ function renderDockSignalBar() {
     wlPill.innerHTML = `${IconManager.render("dot_whitelist", "xs indew-icon-inline")}<span>白名单</span>${IconManager.render("close", "xs indew-pill-close")}`;
     wlPill.addEventListener("click", (e) => {
       e.stopPropagation();
-      disableWhitelistFromSignal(currentExceptionState.upName);
+      disableWhitelistFromSignal(currentExceptionState.upName, wlPill);
     });
     signalBar.appendChild(wlPill);
   }
@@ -942,6 +1137,15 @@ function renderDockSignalBar() {
 function renderCollapsedToggleCard(insightData) {
   const toggleBtn = document.getElementById("adskip-subtitle-toggle");
   if (!toggleBtn) return;
+
+  const cardSignature = buildCollapsedCardSignature(insightData);
+  if (
+    toggleBtn.childElementCount > 0 &&
+    cardSignature === lastCollapsedCardSignature
+  ) {
+    return;
+  }
+  lastCollapsedCardSignature = cardSignature;
 
   const button = document.getElementById("adskip-button");
   const statusKey = resolveStatusKeyFromButton(button);
@@ -1034,7 +1238,7 @@ function renderCollapsedToggleCard(insightData) {
     pauseBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       pauseBtn.blur();
-      restoreAutoSkipFromSignal();
+      restoreAutoSkipFromSignal(pauseBtn);
     });
     alertsRow.appendChild(pauseBtn);
   }
@@ -1048,7 +1252,7 @@ function renderCollapsedToggleCard(insightData) {
     wlBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       wlBtn.blur();
-      disableWhitelistFromSignal(currentExceptionState.upName);
+      disableWhitelistFromSignal(currentExceptionState.upName, wlBtn);
     });
     alertsRow.appendChild(wlBtn);
   }
@@ -1059,12 +1263,18 @@ function renderCollapsedToggleCard(insightData) {
 }
 
 function syncExceptionState(state) {
-  currentExceptionState = {
-    globalEnabled: state?.globalEnabled !== false,
-    whitelistEnabled: Boolean(state?.whitelistEnabled),
-    upName: String(state?.upName || ""),
-    introOutro: state?.introOutro || null,
+  const nextState = {
+    globalEnabled: state.globalEnabled !== false,
+    whitelistEnabled: Boolean(state.whitelistEnabled),
+    upName: String(state.upName || ""),
+    introOutro: state.introOutro || null,
   };
+  const nextKey = buildExceptionStateKey(nextState);
+  if (nextKey === lastExceptionStateKey) {
+    return;
+  }
+  lastExceptionStateKey = nextKey;
+  currentExceptionState = nextState;
   renderDockHeaderMeta(getTimelineInsightData());
 }
 
@@ -1133,6 +1343,7 @@ function switchDockTab(tabName) {
 
 function renderDockHeaderMeta(insightData) {
   mountStatusButtonIntoDock();
+  syncToggleStatusDot();
   renderDockSignalBar();
   renderCollapsedToggleCard(insightData);
   applySmartDockCollapse(
@@ -1627,6 +1838,7 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
   if (!panel || !list) return;
 
   mountStatusButtonIntoDock();
+  syncToggleStatusDot();
 
   const currentVideoId = adskipUtils.getCurrentVideoId().id || "";
   const adRanges = getCurrentAdRanges();
@@ -1834,7 +2046,7 @@ function isElementVisibleInContainer(el, container) {
   );
 }
 
-function syncInsightOutlineCurrentSegment(currentTime) {
+function syncInsightOutlineCurrentSegment(currentTime, instant = false) {
   const dock = document.getElementById("adskip-subtitle-panel");
   const panel = document.getElementById("adskip-subtitle-insight");
   if (!panel) return;
@@ -1885,21 +2097,28 @@ function syncInsightOutlineCurrentSegment(currentTime) {
       (elRect.top - bodyRect.top) -
       (body.clientHeight - elRect.height) / 2;
     insightOutlineProgrammaticScroll = true;
-    body.scrollTo({
-      top: Math.max(0, targetTop),
-      behavior: "smooth",
-    });
-    setTimeout(() => {
-      insightOutlineProgrammaticScroll = false;
-    }, 450);
+    if (instant) {
+      body.scrollTop = Math.max(0, targetTop);
+      setTimeout(() => {
+        insightOutlineProgrammaticScroll = false;
+      }, 60);
+    } else {
+      body.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior: "smooth",
+      });
+      setTimeout(() => {
+        insightOutlineProgrammaticScroll = false;
+      }, 450);
+    }
   }
 }
 
-function syncSubtitleTimelineCurrentLine() {
+function syncSubtitleTimelineCurrentLine(instant = false) {
   const player = adskipUtils.findVideoPlayer();
   if (!player) return;
   const currentTime = player.currentTime || 0;
-  syncInsightOutlineCurrentSegment(currentTime);
+  syncInsightOutlineCurrentSegment(currentTime, instant);
 
   const dock = document.getElementById("adskip-subtitle-panel");
   const list = document.getElementById("adskip-subtitle-list");
@@ -1941,10 +2160,16 @@ function syncSubtitleTimelineCurrentLine() {
 
     if (!isRowVisibleInList(activeRow, list)) {
       subtitleTimelineProgrammaticScroll = true;
-      activeRow.scrollIntoView({ block: "center", behavior: "smooth" });
-      setTimeout(() => {
-        subtitleTimelineProgrammaticScroll = false;
-      }, 450);
+      activeRow.scrollIntoView({
+        block: "center",
+        behavior: instant ? "instant" : "smooth",
+      });
+      setTimeout(
+        () => {
+          subtitleTimelineProgrammaticScroll = false;
+        },
+        instant ? 60 : 450,
+      );
     }
   }
 }
@@ -2026,6 +2251,16 @@ function executeSubtitleCopy(mode) {
 async function ensureSubtitleTimelineUI() {
   let toggleBtn = document.getElementById("adskip-subtitle-toggle");
   let panel = document.getElementById("adskip-subtitle-panel");
+  let peekZone = document.getElementById("adskip-edge-peek-zone");
+
+  if (!peekZone) {
+    peekZone = document.createElement("div");
+    peekZone.id = "adskip-edge-peek-zone";
+    peekZone.className = "indew-edge-peek-zone";
+    peekZone.setAttribute("aria-hidden", "true");
+    peekZone.style.display = "none";
+    document.body.appendChild(peekZone);
+  }
 
   if (!toggleBtn) {
     toggleBtn = document.createElement("div");
@@ -2033,7 +2268,7 @@ async function ensureSubtitleTimelineUI() {
     toggleBtn.className = "adskip-subtitle-toggle";
     toggleBtn.setAttribute("role", "button");
     toggleBtn.tabIndex = 0;
-    toggleBtn.title = "展开未晞手书侧栏";
+    toggleBtn.title = "点击固定展开未晞手书（屏幕右缘悬停预览 / Alt+` 切换）";
     toggleBtn.style.display = "none";
     document.body.appendChild(toggleBtn);
   }
@@ -2124,6 +2359,7 @@ async function ensureSubtitleTimelineUI() {
   }
 
   mountStatusButtonIntoDock();
+  syncToggleStatusDot();
 
   const [defaultCollapsed, savedCopyMode, savedSplitRatio] = await Promise.all([
     adskipStorage.getSubtitleTimelineDefaultCollapsed(),
@@ -2143,26 +2379,65 @@ async function ensureSubtitleTimelineUI() {
   adskipAdDetection.syncExceptionBadges();
 
   toggleBtn.onclick = async (e) => {
-    if (e && e.target && e.target.closest(".indew-ear-alert, .indew-ear-action-btn")) {
+    if (
+      e &&
+      e.target &&
+      e.target.closest("button.indew-ear-alert, .indew-ear-action-btn")
+    ) {
       return;
     }
+    clearDockPeekTimers();
     const button = document.getElementById("adskip-button");
     if (button && resolveStatusKeyFromButton(button) === "quota-exhausted") {
       toggleBtn.blur();
       createQuotaExhaustedPanel();
       return;
     }
-    const isCollapsed = panel.style.display === "none";
-    const nextCollapsed = !isCollapsed;
-    userManualCollapseState = nextCollapsed;
-    savedCollapsedPreference = nextCollapsed;
-    applyDockCollapseDOM(nextCollapsed);
+    userManualCollapseState = false;
+    savedCollapsedPreference = false;
+    applyDockCollapseDOM(false);
     toggleBtn.blur();
-    await adskipStorage.setSubtitleTimelineDefaultCollapsed(nextCollapsed);
-    if (!nextCollapsed) {
-      renderSubtitleTimelinePanel(true);
-    }
+    await adskipStorage.setSubtitleTimelineDefaultCollapsed(false);
+    await renderSubtitleTimelinePanel(false);
+    syncSubtitleTimelineCurrentLine(true);
   };
+
+  if (!peekZone.dataset.peekBound) {
+    peekZone.dataset.peekBound = "1";
+    peekZone.addEventListener("mouseenter", () => {
+      if (dockPeekCloseTimerId) {
+        clearTimeout(dockPeekCloseTimerId);
+        dockPeekCloseTimerId = null;
+      }
+      if (isPlayerFullscreenMode() || panel.style.display !== "none") return;
+      if (dockPeekOpenTimerId) clearTimeout(dockPeekOpenTimerId);
+      dockPeekOpenTimerId = setTimeout(() => {
+        dockPeekOpenTimerId = null;
+        enterDockPeek();
+      }, 180);
+    });
+    peekZone.addEventListener("mouseleave", () => {
+      if (dockPeekOpenTimerId) {
+        clearTimeout(dockPeekOpenTimerId);
+        dockPeekOpenTimerId = null;
+      }
+    });
+  }
+
+  if (!panel.dataset.peekBound) {
+    panel.dataset.peekBound = "1";
+    panel.addEventListener("mouseenter", () => {
+      if (dockPeekCloseTimerId) {
+        clearTimeout(dockPeekCloseTimerId);
+        dockPeekCloseTimerId = null;
+      }
+    });
+    panel.addEventListener("mouseleave", () => {
+      if (isDockPeeking) {
+        scheduleDockPeekClose();
+      }
+    });
+  }
   const collapseBtn = document.getElementById("adskip-subtitle-collapse-btn");
   if (collapseBtn && !collapseBtn.dataset.bound) {
     collapseBtn.dataset.bound = "1";
@@ -2206,9 +2481,63 @@ async function ensureSubtitleTimelineUI() {
 
   if (!document.body.dataset.adskipOpsEscapeBound) {
     document.body.dataset.adskipOpsEscapeBound = "1";
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && isOpsDrawerOpen) {
-        closeOpsDrawer();
+    const isEditableTarget = (target) => {
+      if (!target || typeof target.closest !== "function") return false;
+      if (target.isContentEditable) return true;
+      const tag = target.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    };
+
+    document.addEventListener("keydown", async (e) => {
+      if (e.key === "Escape") {
+        if (isOpsDrawerOpen) {
+          closeOpsDrawer();
+          return;
+        }
+        const activeCopyMenu = document.getElementById("adskip-copy-menu");
+        if (activeCopyMenu && activeCopyMenu.classList.contains("open")) {
+          activeCopyMenu.classList.remove("open");
+          return;
+        }
+        if (isEditableTarget(e.target) || isPlayerFullscreenMode()) {
+          return;
+        }
+        const dockPanel = document.getElementById("adskip-subtitle-panel");
+        if (dockPanel && dockPanel.style.display !== "none") {
+          if (isDockPeeking) {
+            exitDockPeek();
+          } else {
+            userManualCollapseState = true;
+            savedCollapsedPreference = true;
+            applyDockCollapseDOM(true);
+            await adskipStorage.setSubtitleTimelineDefaultCollapsed(true);
+          }
+        }
+        return;
+      }
+
+      if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        e.code === "Backquote"
+      ) {
+        if (isEditableTarget(e.target) || isPlayerFullscreenMode()) {
+          return;
+        }
+        const dockPanel = document.getElementById("adskip-subtitle-panel");
+        if (!dockPanel) return;
+        e.preventDefault();
+        const shouldExpand = dockPanel.style.display === "none" || isDockPeeking;
+        userManualCollapseState = !shouldExpand;
+        savedCollapsedPreference = !shouldExpand;
+        applyDockCollapseDOM(!shouldExpand);
+        await adskipStorage.setSubtitleTimelineDefaultCollapsed(!shouldExpand);
+        if (shouldExpand) {
+          await renderSubtitleTimelinePanel(false);
+          syncSubtitleTimelineCurrentLine(true);
+        }
       }
     });
   }
@@ -2264,6 +2593,7 @@ async function ensureSubtitleTimelineUI() {
       const startRatio = insightSplitRatio;
       const totalHeight = splitContainer.getBoundingClientRect().height || 1;
       splitResizer.classList.add("is-dragging");
+      isSplitResizing = true;
 
       const onMove = (moveEvent) => {
         const deltaRatio = ((moveEvent.clientY - startY) / totalHeight) * 100;
@@ -2274,6 +2604,7 @@ async function ensureSubtitleTimelineUI() {
         applyNotesSplitLayout();
       };
       const onUp = () => {
+        isSplitResizing = false;
         splitResizer.classList.remove("is-dragging");
         document.removeEventListener("pointermove", onMove);
         document.removeEventListener("pointerup", onUp);
@@ -2448,12 +2779,13 @@ async function openOpsDrawer() {
   const drawer = document.getElementById("adskip-ops-drawer");
   if (!drawer) return;
 
-  if (dockPanel && dockPanel.style.display === "none") {
+  if ((dockPanel && dockPanel.style.display === "none") || isDockPeeking) {
     userManualCollapseState = false;
     savedCollapsedPreference = false;
     applyDockCollapseDOM(false);
     await adskipStorage.setSubtitleTimelineDefaultCollapsed(false);
-    renderSubtitleTimelinePanel(true);
+    await renderSubtitleTimelinePanel(false);
+    syncSubtitleTimelineCurrentLine(true);
   }
 
   const existingFloatPanel = document.getElementById("adskip-panel");
@@ -2683,7 +3015,7 @@ async function openOpsDrawer() {
 
   document
     .getElementById("adskip-ops-close-btn")
-    ?.addEventListener("click", () => {
+    .addEventListener("click", () => {
       closeOpsDrawer();
     });
 
@@ -2702,12 +3034,7 @@ async function openOpsDrawer() {
             toggleDesc.innerHTML = `${IconManager.render("pause", "sm indew-icon-inline")}手动模式，可以点击广告区域手动跳过`;
           }
         }
-        if (
-          typeof window.adskipAdDetection !== "undefined" &&
-          window.adskipAdDetection.syncExceptionBadges
-        ) {
-          setTimeout(() => window.adskipAdDetection.syncExceptionBadges(), 50);
-        }
+        setTimeout(() => adskipAdDetection.syncExceptionBadges(), 50);
         if (!isEnabled && window.adSkipCheckInterval) {
           clearInterval(window.adSkipCheckInterval);
           window.adSkipCheckInterval = null;
@@ -2736,17 +3063,17 @@ async function openOpsDrawer() {
     );
 
     const clampSec = (el) => {
-      const n = Math.max(0, Math.min(3600, parseInt(el?.value, 10) || 0));
-      if (el && String(n) !== String(el.value)) {
+      const n = Math.max(0, Math.min(3600, parseInt(el.value, 10) || 0));
+      if (String(n) !== String(el.value)) {
         el.value = String(n);
       }
       return n;
     };
 
     const readIntroOutroValues = () => ({
-      skipIntro: Boolean(upSkipIntro?.checked),
+      skipIntro: Boolean(upSkipIntro.checked),
       introDuration: clampSec(upIntroSec),
-      skipOutro: Boolean(upSkipOutro?.checked),
+      skipOutro: Boolean(upSkipOutro.checked),
       outroDuration: clampSec(upOutroSec),
     });
 
@@ -2758,7 +3085,6 @@ async function openOpsDrawer() {
 
     let introOutroSaveTimer = null;
     const persistUploaderIntroOutro = async (autoEnable = false) => {
-      if (!upEnableToggle) return;
       if (autoEnable && !upEnableToggle.checked) {
         upEnableToggle.checked = true;
       }
@@ -2780,7 +3106,7 @@ async function openOpsDrawer() {
       await adskipAdDetection.syncExceptionBadges();
     };
 
-    upEnableToggle?.addEventListener("change", async function () {
+    upEnableToggle.addEventListener("change", async function () {
       const values = readIntroOutroValues();
       if (this.checked) {
         await adskipStorage.addUploaderToSkipIntroOutroList(currentUploader, {
@@ -2803,7 +3129,7 @@ async function openOpsDrawer() {
     });
 
     [upSkipIntro, upSkipOutro].forEach((el) => {
-      el?.addEventListener("change", () => persistUploaderIntroOutro(true));
+      el.addEventListener("change", () => persistUploaderIntroOutro(true));
     });
 
     [
@@ -2811,21 +3137,21 @@ async function openOpsDrawer() {
       { secEl: upOutroSec, toggleEl: upSkipOutro },
     ].forEach(({ secEl, toggleEl }) => {
       const syncSecAutoEnable = () => {
-        const val = parseInt(secEl?.value, 10);
+        const val = parseInt(secEl.value, 10);
         const isPositive = Number.isFinite(val) && val > 0;
-        if (isPositive && toggleEl && !toggleEl.checked) {
+        if (isPositive && !toggleEl.checked) {
           toggleEl.checked = true;
         }
         return isPositive;
       };
-      secEl?.addEventListener("input", () => {
+      secEl.addEventListener("input", () => {
         if (introOutroSaveTimer) clearTimeout(introOutroSaveTimer);
         introOutroSaveTimer = setTimeout(() => {
           const autoEn = syncSecAutoEnable();
           persistUploaderIntroOutro(autoEn);
         }, 250);
       });
-      secEl?.addEventListener("change", () => {
+      secEl.addEventListener("change", () => {
         if (introOutroSaveTimer) {
           clearTimeout(introOutroSaveTimer);
           introOutroSaveTimer = null;
@@ -2874,12 +3200,7 @@ async function openOpsDrawer() {
             }
           }
 
-          if (
-            typeof window.adskipAdDetection !== "undefined" &&
-            window.adskipAdDetection.syncExceptionBadges
-          ) {
-            setTimeout(() => window.adskipAdDetection.syncExceptionBadges(), 50);
-          }
+          setTimeout(() => adskipAdDetection.syncExceptionBadges(), 50);
 
           if (statusMessage) {
             updateStatusDisplay(statusMessage, "info");
@@ -2944,13 +3265,11 @@ async function openOpsDrawer() {
             `${adskipStorage.KEYS.VIDEO_PREFIX}${vid}`,
           ]);
           await adskipStorage.addVideoToNoAdsWhitelist(vid);
-          if (typeof adskipAdDetection !== "undefined") {
-            adskipAdDetection.updateVideoStatus(
-              adskipAdDetection.VIDEO_STATUS.NO_ADS,
-              {},
-              "Apply: 清空时间段",
-            );
-          }
+          adskipAdDetection.updateVideoStatus(
+            adskipAdDetection.VIDEO_STATUS.NO_ADS,
+            {},
+            "Apply: 清空时间段",
+          );
         }
         updateStatusDisplay(
           "设置已应用: 已清空所有时间段并加入无广告白名单",
@@ -2995,13 +3314,11 @@ async function openOpsDrawer() {
           if (isInWl) {
             await adskipStorage.removeVideoFromWhitelist(vid);
           }
-          if (typeof adskipAdDetection !== "undefined") {
-            adskipAdDetection.updateVideoStatus(
-              adskipAdDetection.VIDEO_STATUS.HAS_ADS,
-              { ad_timestamps: adTimestamps },
-              "Apply: 设置时间段",
-            );
-          }
+          adskipAdDetection.updateVideoStatus(
+            adskipAdDetection.VIDEO_STATUS.HAS_ADS,
+            { ad_timestamps: adTimestamps },
+            "Apply: 设置时间段",
+          );
         }
 
         updateStatusDisplay("设置已应用: " + input, "success");
@@ -3161,6 +3478,7 @@ function createLinkGenerator() {
   ensureSubtitleTimelineUI()
     .then(() => {
       mountStatusButtonIntoDock();
+  syncToggleStatusDot();
     })
     .catch((error) => {
       adskipUtils.logDebug(`[AdSkip] 初始化字幕动态轴失败: ${error.message}`);
