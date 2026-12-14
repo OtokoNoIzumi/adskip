@@ -1,0 +1,686 @@
+/* ==========================================================================
+ * 未晞手书 · 「手书」主视图样式
+ * 职责：要点大纲、时间轴、画面标记点、实时字幕流与导出栏样式
+ * ========================================================================== */
+
+.adskip-subtitle-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 0;
+}
+
+.adskip-subtitle-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.adskip-subtitle-list::-webkit-scrollbar-thumb {
+  background: #ebd7de;
+  border-radius: 4px;
+}
+
+.adskip-subtitle-insight {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--indew-bg-paper);
+}
+
+.adskip-insight-empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #888;
+  text-align: center;
+  padding: 10px 8px;
+  line-height: 1.5;
+}
+
+.adskip-trigger-analyze-btn {
+  border: 1px solid #f3bfd0;
+  background: #fffafc;
+  color: #fb7299;
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-size: 11px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: background 0.15s ease;
+}
+
+.adskip-trigger-analyze-btn:hover {
+  background: #fff0f5;
+}
+
+.adskip-badge-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 10px;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.adskip-badge-score.score-high {
+  background: #e6f7ee;
+  color: #137a43;
+  border: 1px solid #6ad29b;
+}
+
+.adskip-badge-score.score-mid {
+  background: #fff4e6;
+  color: #b85200;
+  border: 1px solid #ffb870;
+}
+
+.adskip-badge-score.score-low {
+  background: #fdecef;
+  color: #b81d38;
+  border: 1px solid #f38da0;
+}
+
+.adskip-stale-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: help;
+}
+
+.adskip-subtitle-insight-body {
+  padding: 10px 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 自定义轻量滚动条 */
+.adskip-subtitle-insight-body::-webkit-scrollbar {
+  width: 4px;
+}
+.adskip-subtitle-insight-body::-webkit-scrollbar-thumb {
+  background: #f5d0dc;
+  border-radius: 4px;
+}
+
+.adskip-subtitle-insight-section + .adskip-subtitle-insight-section {
+  margin-top: 8px;
+}
+
+.adskip-subtitle-insight-title {
+  font-size: 11px;
+  color: var(--indew-text-heading);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.adskip-subtitle-insight-reason {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--indew-text-main);
+  background: var(--indew-bg-tint);
+  padding: 10px 12px;
+  border-radius: 8px;
+  border-left: 3px solid #f48ba9;
+}
+
+.indew-content-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.adskip-verdict-title {
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 0;
+}
+
+.adskip-verdict-title .adskip-badge-score {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+
+.adskip-verdict-section[open] .adskip-verdict-title {
+  margin-bottom: 4px;
+}
+
+.adskip-verdict-text {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #666;
+  padding: 4px 8px;
+  border-left: 2px solid #f3bfd0;
+}
+
+/* --- 新版时间轴骨架样式 --- */
+.adskip-timeline-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adskip-timeline-segment {
+  border: 1px solid var(--indew-border);
+  border-radius: 6px;
+  background: #fff;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.adskip-timeline-segment:hover {
+  border-color: #e6d5d9;
+}
+
+.adskip-timeline-segment.current {
+  border-color: #f48ba9;
+  background: #fff9fb;
+}
+
+.adskip-timeline-seg-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  background: var(--indew-bg-paper);
+  cursor: pointer;
+  border-bottom: 1px solid var(--indew-border);
+}
+
+.adskip-timeline-seg-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.adskip-seg-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  background: rgba(251, 114, 153, 0.08);
+  color: #8c7b82;
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1.2;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.adskip-timeline-seg-header:hover .adskip-seg-copy-btn {
+  opacity: 0.9;
+}
+
+.adskip-seg-copy-btn:hover {
+  opacity: 1 !important;
+  color: #e45c84;
+  background: rgba(251, 114, 153, 0.16);
+}
+
+.adskip-timeline-seg-header:hover {
+  background: var(--indew-bg-tint);
+}
+
+.adskip-timeline-segment.is-single .adskip-timeline-seg-header {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.adskip-seg-time {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--indew-text-meta);
+  transition: color 0.15s ease;
+}
+
+.adskip-timeline-segment:hover .adskip-seg-time {
+  color: var(--indew-brand);
+}
+
+.adskip-seg-ad-note-badge {
+  font-size: 10px;
+  font-weight: 500;
+  color: #7b8089;
+  background: #f2f3f5;
+  border-radius: 4px;
+  padding: 1px 5px;
+  line-height: 1.4;
+}
+
+.adskip-seg-statement {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--indew-text-main);
+  line-height: 1.4;
+}
+
+.adskip-timeline-items-list {
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adskip-timeline-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--indew-text-main);
+  cursor: pointer;
+  position: relative;
+  transition: background 0.15s ease;
+}
+
+.adskip-timeline-item:hover {
+  background: var(--indew-bg-tint);
+}
+
+.adskip-item-icon {
+  font-size: 12px;
+  line-height: 1.2;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.adskip-item-icon .indew-icon {
+  width: 18px;
+  height: 18px;
+  vertical-align: -3px;
+}
+
+.adskip-item-text {
+  flex: 1;
+  word-break: break-word;
+}
+
+.adskip-item-score {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: #fff;
+  flex-shrink: 0;
+  line-height: 1.3;
+}
+
+.adskip-item-score.score-high {
+  background: #20bf6b;
+}
+
+.adskip-item-score.score-mid {
+  background: #fa8231;
+}
+
+.adskip-item-score.score-low {
+  background: #eb3b5a;
+}
+
+/* 审阅气泡：低分避坑用 is-warn，常规依据用 is-note。说明文字不放在卡片里，见 .adskip-hover-tip */
+.adskip-item-reason-bubble {
+  cursor: help;
+  font-size: 11px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.adskip-item-reason-bubble.is-note {
+  opacity: 0.42;
+  filter: grayscale(0.65);
+  transition: all 0.18s ease;
+}
+
+.adskip-timeline-item:hover .adskip-item-reason-bubble.is-note,
+.adskip-item-reason-bubble.is-note:hover {
+  opacity: 1;
+  filter: none;
+}
+
+.adskip-hover-tip {
+  display: none;
+  position: fixed;
+  z-index: var(--indew-z-hover-tip);
+  max-width: 220px;
+  background: rgba(33, 37, 41, 0.95);
+  color: #fff;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+
+/* 章节条目下的画面标记点胶囊 */
+.adskip-anchor-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 6px 0 24px;
+}
+
+.adskip-anchor-chip {
+  font-size: 10px;
+  line-height: 1.6;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #f4f5f7;
+  color: #61666d;
+  cursor: pointer;
+}
+
+.adskip-anchor-chip:hover {
+  background: #e9eaec;
+}
+
+/* 时间轴大纲里广告以外、未归入章节的区间 */
+.adskip-timeline-gap {
+  font-size: 11px;
+  color: #9499a0;
+  padding: 3px 8px;
+  border: 1px dashed #e3e5e7;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.adskip-timeline-gap:hover {
+  background: #f6f7f8;
+}
+
+/* 字幕流里的画面标记点分隔带 */
+.adskip-subtitle-gap-divider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.adskip-gap-line {
+  flex: 1;
+  border-top: 1px dashed #e3e5e7;
+}
+
+.adskip-gap-pill {
+  font-size: 10px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #f4f5f7;
+  color: #61666d;
+  white-space: nowrap;
+}
+
+/* 一键复制微按钮 */
+.adskip-item-copy-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 11px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+
+.adskip-timeline-item:hover .adskip-item-copy-btn {
+  opacity: 0.65;
+}
+
+.adskip-item-copy-btn:hover {
+  opacity: 1 !important;
+}
+
+.adskip-subtitle-item {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 10px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+}
+
+.adskip-subtitle-item.ad-segment {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 85, 85, 0.08) 0%,
+    rgba(255, 85, 85, 0.02) 45%,
+    transparent 100%
+  );
+  border-left-color: rgba(255, 85, 85, 0.7);
+}
+
+.adskip-subtitle-item.ad-segment .adskip-subtitle-time::before {
+  content: "AD";
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 1.3;
+  color: #fff;
+  background: linear-gradient(135deg, #ff5555, #ff0000);
+}
+
+.adskip-subtitle-item.key-point-segment {
+  background: linear-gradient(
+    90deg,
+    rgba(251, 114, 153, 0.16) 0%,
+    rgba(251, 114, 153, 0.04) 60%,
+    transparent 100%
+  );
+  border-left-color: rgba(251, 114, 153, 0.8);
+}
+
+.adskip-subtitle-item.key-point-segment .adskip-subtitle-time::before {
+  content: "要点";
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 1.3;
+  color: #fff;
+  background: linear-gradient(135deg, #fb7299, #ff4f87);
+}
+
+.adskip-subtitle-item:hover {
+  background: #f9f9f9;
+}
+
+.adskip-subtitle-time {
+  flex: 0 0 44px;
+  color: #999;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.adskip-subtitle-text {
+  flex: 1;
+  color: #333;
+  font-size: 12px;
+  line-height: 1.5;
+  user-select: text;
+}
+
+.adskip-subtitle-text.ad-mask {
+  filter: blur(5px);
+  transition: filter 0.25s ease;
+  opacity: 0.95;
+}
+
+.adskip-subtitle-text.ad-mask.reveal {
+  filter: blur(0);
+}
+
+.adskip-subtitle-text.ad-mask.reveal-group {
+  filter: blur(0);
+}
+
+.adskip-subtitle-item.ad-segment:hover .adskip-subtitle-text.ad-mask {
+  filter: blur(0);
+}
+
+.adskip-subtitle-empty {
+  padding: 14px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: #9499a0;
+}
+
+.adskip-subtitle-export {
+  border-top: 1px solid var(--indew-border);
+  padding: 8px 10px;
+  background: var(--indew-bg-paper);
+  border-radius: 0;
+  flex-shrink: 0;
+}
+
+.adskip-split-copy {
+  position: relative;
+  display: flex;
+  width: 100%;
+}
+
+.adskip-copy-primary-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #f48ba9;
+  border-right: none;
+  border-radius: 6px 0 0 6px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  color: #c73e68;
+  background: #ffe8ef;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  text-align: center;
+}
+
+.adskip-copy-primary-btn:hover:not(:disabled) {
+  background: #fb7299;
+  border-color: #fb7299;
+  color: #fff;
+}
+
+.adskip-copy-menu-btn {
+  width: 30px;
+  border: 1px solid #f48ba9;
+  border-left: 1px solid rgba(244, 139, 169, 0.55);
+  border-radius: 0 6px 6px 0;
+  font-size: 11px;
+  cursor: pointer;
+  color: #c73e68;
+  background: #ffe8ef;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.adskip-copy-menu-btn:hover:not(:disabled) {
+  background: #fb7299;
+  border-color: #fb7299;
+  color: #fff;
+}
+
+.adskip-copy-primary-btn:disabled,
+.adskip-copy-menu-btn:disabled {
+  background: #f3e9ed;
+  border-color: #e5d5dc;
+  color: #b8a3ab;
+  cursor: not-allowed;
+}
+
+.adskip-copy-menu {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: #fff;
+  border: 1px solid #f3bfd0;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  padding: 4px;
+  z-index: var(--indew-z-export-menu);
+  flex-direction: column;
+  gap: 2px;
+}
+
+.adskip-copy-menu.open {
+  display: flex;
+}
+
+.adskip-copy-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  padding: 7px 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.adskip-copy-menu-item:hover {
+  background: #fff3f7;
+}
+
+.adskip-copy-menu-item.active {
+  background: #ffe9f0;
+}
+
+.adskip-copy-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.adskip-copy-menu-item:disabled:hover {
+  background: transparent;
+}
+
+.adskip-copy-menu-item .mode-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #333;
+}
+
+.adskip-copy-menu-item.active .mode-title {
+  color: #fb7299;
+}
+
+.adskip-copy-menu-item .mode-desc {
+  font-size: 10px;
+  color: #888;
+}

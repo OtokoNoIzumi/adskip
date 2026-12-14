@@ -1,0 +1,568 @@
+/* ==========================================================================
+ * 未晞手书 · 运维二级设置抽屉与基础控件样式
+ * 职责：对应 content/uiOpsPanel.js 的运维二级抽屉、开关与白名单控件样式
+ * ========================================================================== */
+
+.adskip-panel {
+  position: fixed;
+  top: 140px;
+  right: 20px;
+  width: 300px;
+  padding: 15px;
+  background-color: var(--indew-bg-paper);
+  color: var(--indew-text-main);
+  border: 1px solid var(--indew-border);
+  border-radius: 8px;
+  z-index: var(--indew-z-dock);
+  box-shadow: 0 4px 20px rgba(56, 49, 46, 0.12);
+  font-size: 14px;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.adskip-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.adskip-title {
+  margin-top: 0;
+  margin-bottom: 0;
+  color: #fb7299;
+}
+
+/* 开关样式 */
+.adskip-switch {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 20px;
+}
+
+.adskip-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.adskip-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #ccc;
+  transition: 0.4s;
+  border-radius: 20px;
+}
+
+.adskip-slider:before {
+  position: absolute;
+  content: "";
+  height: 16px;
+  width: 16px;
+  left: 2px;
+  bottom: 2px;
+  background-color: white;
+  transition: 0.4s;
+  border-radius: 50%;
+}
+
+input:checked + .adskip-slider {
+  background-color: #fb7299;
+}
+
+input:focus + .adskip-slider {
+  box-shadow: 0 0 1px #fb7299;
+}
+
+input:checked + .adskip-slider:before {
+  transform: translateX(20px);
+}
+
+.adskip-video-id {
+  font-family: monospace;
+  font-size: 12px;
+  color: #666;
+}
+
+.adskip-panel p {
+  margin-top: 10px;
+  margin-bottom: 5px;
+}
+
+.adskip-panel input {
+  width: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+  margin-bottom: 10px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+}
+
+.adskip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #fb7299;
+  color: white;
+  border: 1px solid #fb7299;
+  padding: 10px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  width: 48%;
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: 0 2px 5px rgba(56, 49, 46, 0.08);
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.adskip-btn:hover {
+  background: #e05c83;
+  border-color: #e05c83;
+}
+
+.adskip-btn.adskip-btn-primary {
+  background: #fb7299;
+  color: #ffffff;
+  border-color: #fb7299;
+}
+
+.adskip-btn.adskip-btn-primary:hover {
+  background: #e05c83;
+  border-color: #e05c83;
+}
+
+.adskip-btn.adskip-btn-secondary {
+  background: #ffffff;
+  color: #5c4d49;
+  border: 1px solid #ebdde0;
+  box-shadow: none;
+}
+
+.adskip-btn.adskip-btn-secondary:hover {
+  background: #fff7f9;
+  border-color: #e2cfd3;
+}
+
+.adskip-btn.adskip-btn-danger {
+  background: #fff5f5;
+  color: #c85a5a;
+  border: 1px solid #fad2d2;
+  box-shadow: none;
+}
+
+.adskip-btn.adskip-btn-danger:hover {
+  background: #ffeaea;
+  border-color: #f4b8b8;
+}
+
+.adskip-status {
+  margin-top: 10px;
+  color: #4caf50;
+  display: none;
+  transition: opacity 0.5s ease;
+  border-radius: 4px;
+  padding: 8px;
+  opacity: 1;
+}
+
+.adskip-status.fade-out {
+  opacity: 0;
+}
+
+.adskip-status.status-success {
+  background-color: rgba(40, 167, 69, 0.1);
+  border-left: 3px solid #28a745;
+  color: #155724;
+}
+
+.adskip-status.status-warning {
+  background-color: rgba(255, 193, 7, 0.1);
+  border-left: 3px solid #ffc107;
+  color: #856404;
+}
+
+.adskip-status.status-error {
+  background-color: rgba(220, 53, 69, 0.1);
+  border-left: 3px solid #dc3545;
+  color: #721c24;
+}
+
+.adskip-status.status-info {
+  background-color: rgba(23, 162, 184, 0.1);
+  border-left: 3px solid #17a2b8;
+  color: #0c5460;
+}
+
+.adskip-result {
+  margin-top: 10px;
+  word-break: break-all;
+}
+
+.adskip-result a {
+  color: #fb7299;
+  word-break: break-all;
+}
+
+/* 广告跳过百分比滑块相关样式 */
+.adskip-percentage-container {
+  margin: 15px 0;
+  padding: 10px;
+  background-color: #f8f8f8;
+  border-radius: 6px;
+}
+
+.adskip-percentage-label {
+  margin-bottom: 10px;
+  font-weight: bold;
+  color: #333;
+}
+
+.adskip-percentage-value {
+  color: #fb7299;
+  font-weight: bold;
+}
+
+.adskip-percentage-slider {
+  width: 100%;
+  height: 8px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: #ddd;
+  outline: none;
+  border-radius: 4px;
+  margin: 10px 0;
+}
+
+.adskip-percentage-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  background: #fb7299;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.adskip-percentage-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  background: #fb7299;
+  border-radius: 50%;
+  cursor: pointer;
+  border: none;
+}
+
+.adskip-percentage-hints {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #666;
+  margin-top: 5px;
+}
+
+.adskip-percentage-preset {
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 3px;
+  transition: all 0.2s ease;
+}
+
+.adskip-percentage-preset:hover {
+  background-color: #f0f0f0;
+  color: #fb7299;
+}
+
+.indew-ops-drawer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--indew-z-drawer);
+  background: var(--indew-bg-paper);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.indew-ops-drawer[hidden] {
+  display: none !important;
+}
+
+.adskip-panel.indew-ops-panel {
+  position: static;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--indew-bg-paper);
+}
+
+.indew-ops-page-header {
+  margin-bottom: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--indew-border);
+}
+
+.indew-ops-page-header .adskip-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--indew-text-heading);
+}
+
+.indew-ops-back-btn {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--indew-border);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--indew-text-heading);
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.indew-ops-back-btn:hover {
+  background: var(--indew-bg-tint);
+  border-color: #f48ba9;
+  color: var(--indew-brand);
+}
+
+.indew-ops-card {
+  background: #ffffff;
+  border: 1px solid var(--indew-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.indew-ops-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.indew-ops-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--indew-text-heading);
+}
+
+.indew-ops-hint {
+  font-size: 11px;
+  color: var(--indew-text-meta);
+  line-height: 1.4;
+}
+
+.indew-ops-card input[type="text"] {
+  margin-bottom: 0;
+  border: 1px solid #e6dadc;
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 7px 9px;
+  color: var(--indew-text-main);
+  background: var(--indew-bg-paper);
+}
+
+.indew-ops-card input[type="text"]:focus {
+  outline: none;
+  border-color: var(--indew-brand);
+  background: #ffffff;
+}
+
+.indew-ops-card .adskip-percentage-container {
+  margin: 2px 0 0;
+  padding: 8px 10px;
+  background-color: var(--indew-bg-paper);
+  border: 1px solid var(--indew-border);
+}
+
+.indew-ops-card .adskip-percentage-label {
+  font-size: 12px;
+  margin-bottom: 4px;
+  color: var(--indew-text-heading);
+}
+
+.indew-ops-collapsible {
+  gap: 0;
+}
+
+.indew-ops-collapsible-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--indew-text-heading);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.indew-ops-collapsible-summary::-webkit-details-marker {
+  display: none;
+}
+
+.indew-ops-summary-state {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--indew-text-meta);
+  background: var(--indew-bg-paper);
+  border: 1px solid var(--indew-border);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.indew-ops-collapsible[open] .indew-ops-collapsible-summary {
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--indew-border);
+}
+
+.indew-ops-collapsible-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.indew-intro-outro-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.indew-intro-outro-item {
+  background: var(--indew-bg-paper);
+  border: 1px solid var(--indew-border);
+  border-radius: 6px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.indew-intro-outro-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--indew-text-heading);
+  cursor: pointer;
+}
+
+.indew-sec-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--indew-text-meta);
+}
+
+.adskip-panel.indew-ops-panel input.indew-sec-input {
+  width: 68px;
+  margin-bottom: 0;
+  padding: 4px 6px;
+  border: 1px solid #e6dadc;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--indew-text-main);
+  background: #ffffff;
+}
+
+.indew-ops-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.indew-ops-grid-2 .adskip-btn {
+  width: 100%;
+  padding: 8px 8px;
+  font-size: 12px;
+}
+
+.adskip-btn.indew-btn-full {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+
+.adskip-whitelist-container {
+  background-color: var(--indew-bg-tint);
+  border-radius: 6px;
+  padding: 7px 10px;
+  margin: 0;
+  border: 1px solid var(--indew-border);
+}
+
+.adskip-uploader-name {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--indew-text-main);
+  font-size: 13px;
+}
+
+.adskip-whitelist-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--indew-text-heading);
+}
+
+.adskip-whitelist-label span {
+  transition: color 0.3s ease;
+}
+
+.adskip-switch-small {
+  width: 36px;
+  height: 20px;
+}
+
+.adskip-switch-small .adskip-slider:before {
+  height: 14px;
+  width: 14px;
+  left: 3px;
+  bottom: 3px;
+}
+
+.adskip-switch-small input:checked + .adskip-slider:before {
+  transform: translateX(16px);
+}
+
+.adskip-toggle-desc {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--indew-text-heading);
+  margin-bottom: 4px;
+  transition: color 0.3s ease, opacity 0.2s ease;
+}
+
+.adskip-transcribe-estimate {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--indew-text-meta);
+  line-height: 1.5;
+}

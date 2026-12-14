@@ -41,7 +41,16 @@
         "content/adDetection.js",
         "content/core.js"
       ],
-      "css": ["styles/icons.css", "styles/content.css", "styles/adDetection.css"],
+      "css": [
+        "styles/tokens.css",
+        "styles/icons.css",
+        "styles/dock-layout.css",
+        "styles/ops-drawer.css",
+        "styles/admin-panel.css",
+        "styles/notes-stream.css",
+        "styles/theme-stationery.css",
+        "styles/adDetection.css"
+      ],
       "run_at": "document_end"
     },
     {

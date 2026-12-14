@@ -1,0 +1,33 @@
+/* ==========================================================================
+ * 未晞手书 · 视觉令牌与层叠阶梯（SSOT）
+ * ========================================================================== */
+
+:root {
+  /* 1. 暖纸色板与文字色阶（已生效，对齐 DESIGN_CODE.md v1.0） */
+  --indew-bg-paper: #fdfbf9;
+  --indew-bg-tint: #fff7f9;
+  --indew-border: #efe9e6;
+  --indew-text-main: #38312e;
+  --indew-text-heading: #5c4d49;
+  --indew-text-meta: #7a5c63;
+  --indew-brand: #fb7299;
+
+  /* 2. 全局与 Dock 内部 z-index 阶梯（已接入各分区样式） */
+  --indew-z-drawer: 25;
+  --indew-z-export-menu: 600;
+  --indew-z-dock-peek: 9999;
+  --indew-z-dock: 10000;
+  --indew-z-admin: 10001;
+  --indew-z-hover-tip: 10002;
+  --indew-z-toast: 10003;
+
+  /* 3. 「晨露手账」4 层 PNG 叠底资产槽位：
+   *    --indew-layer-highlight 已接入 theme-stationery.css；
+   *    其余 --indew-layer-* 为 POC 预留槽位，当前尚未接入任何样式规则。 */
+  --indew-layer-paper: none;
+  --indew-layer-spine: none;
+  --indew-layer-card-9slice: none;
+  --indew-layer-note-9slice: none;
+  --indew-layer-bar-9slice: none;
+  --indew-layer-highlight: #fff1f4;
+}
