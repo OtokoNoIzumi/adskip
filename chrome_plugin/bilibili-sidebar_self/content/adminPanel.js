@@ -218,6 +218,9 @@ function showAdminPanel() {
         </div>
     `;
 
+  if (window.adskipUI && typeof window.adskipUI.applyStationeryAssetVars === "function") {
+    window.adskipUI.applyStationeryAssetVars(adminPanel);
+  }
   document.body.appendChild(adminPanel);
 
   // 添加标签切换功能

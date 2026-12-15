@@ -79,7 +79,7 @@ function renderWhitelist() {
   ).length;
 
   if (countElement) {
-    countElement.textContent = enabledCount;
+    countElement.textContent = `共 ${whitelistData.length} 位，已启用 ${enabledCount} 位`;
   }
 
   // 清空容器

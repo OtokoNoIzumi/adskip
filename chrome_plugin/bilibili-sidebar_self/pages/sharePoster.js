@@ -1,6 +1,6 @@
 /**
  * sharePoster.js - 分享海报业务模块（Popup 独立业务能力）
- * 职责：拉取分享统计、匹配文案档位、拉取高容错暖梅红二维码、绘制「食间手书」同款刊物级手账明信片
+ * 职责：拉取分享统计、匹配文案档位、拉取高容错梅红二维码、绘制「白露未晞 · 把时间还给自己」出版物明信片
  */
 (function (globalScope) {
   "use strict";
@@ -10,7 +10,7 @@
   const POSTER_FONT_FAMILY =
     '"LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
   const SERIF_FONT_FAMILY =
-    '"Georgia", "Noto Serif SC", "Songti SC", serif';
+    '"Georgia", "Times New Roman", "Songti SC", "Noto Serif SC", serif';
 
   /**
    * 去除配置文案开头/末尾的系统扁平 Emoji，保持刊物排版洁净
@@ -44,6 +44,27 @@
       img.onerror = () => resolve(null);
       img.src = chrome.runtime.getURL(relPath);
     });
+  }
+
+  /**
+   * 优先加载服务端下发的远端限定插画，失败时自动回退内置「苇叶晨露」插画
+   * @param {string | undefined} remoteUrl
+   * @returns {Promise<HTMLImageElement | null>}
+   */
+  async function loadPosterIllustration(remoteUrl) {
+    if (remoteUrl && /^https:\/\//i.test(remoteUrl)) {
+      const remoteImg = await new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = remoteUrl;
+      });
+      if (remoteImg) {
+        return remoteImg;
+      }
+    }
+    return loadExtensionImage("assets/stationery/poster_reed_dew.webp");
   }
 
   /**
@@ -118,14 +139,14 @@
   }
 
   /**
-   * 生成高容错暖梅红二维码（纯白相纸底，方便中央嵌入小徽标）
+   * 生成高容错深梅红二维码（纯白相纸底，方便中央嵌入小徽标）
    * @param {string} text
    * @returns {Promise<string | null>}
    */
   async function generateQRCode(text) {
     const qrApiUrl =
       "https://api.qrserver.com/v1/create-qr-code/" +
-      `?size=220x220&color=c95a7a&bgcolor=ffffff&ecc=H&margin=2&data=${encodeURIComponent(text)}`;
+      `?size=220x220&color=8f2d4b&bgcolor=ffffff&ecc=H&margin=2&data=${encodeURIComponent(text)}`;
 
     try {
       const response = await fetch(qrApiUrl);
@@ -159,11 +180,11 @@
   }
 
   /**
-   * 绘制食间手书同款极细出版物外框与四角小方点定位饰
+   * 绘制极细出版物外框与四角小方点定位饰
    */
   function drawOrnamentFrame(ctx, x, y, width, height) {
     ctx.save();
-    ctx.strokeStyle = "rgba(182, 166, 148, 0.52)";
+    ctx.strokeStyle = "rgba(182, 166, 148, 0.45)";
     ctx.lineWidth = 1;
     ctx.strokeRect(x, y, width, height);
 
@@ -283,9 +304,9 @@
   }
 
   /**
-   * 居中绘制自适应字号单行文本，避免长标题溢出画布边界
+   * 左对齐自适应字号单行文本，防止长数字或标题溢出右边界
    */
-  function drawFittedCenteredText(
+  function drawFittedLeftText(
     ctx,
     text,
     x,
@@ -299,7 +320,7 @@
   ) {
     let size = initialSize;
     ctx.fillStyle = color;
-    ctx.textAlign = "center";
+    ctx.textAlign = "left";
     while (size >= minSize) {
       ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
       if (ctx.measureText(text).width <= maxWidth) {
@@ -311,49 +332,7 @@
   }
 
   /**
-   * 居中多行折行绘制（用于双栏指标副文案与换算文案）
-   */
-  function drawWrappedCenteredText(
-    ctx,
-    text,
-    centerX,
-    startY,
-    maxWidth,
-    lineHeight,
-    maxLines,
-    font,
-    color
-  ) {
-    ctx.save();
-    ctx.font = font;
-    ctx.fillStyle = color;
-    ctx.textAlign = "center";
-    const chars = Array.from(String(text || ""));
-    const lines = [];
-    let current = "";
-    for (const ch of chars) {
-      const next = current + ch;
-      if (ctx.measureText(next).width > maxWidth && current) {
-        lines.push(current);
-        current = ch;
-        if (lines.length === maxLines) {
-          break;
-        }
-      } else {
-        current = next;
-      }
-    }
-    if (current && lines.length < maxLines) {
-      lines.push(current);
-    }
-    lines.forEach((line, idx) => {
-      ctx.fillText(line, centerX, startY + idx * lineHeight);
-    });
-    ctx.restore();
-  }
-
-  /**
-   * 生成「食间手书」同款刊物级手账明信片 PNG Blob
+   * 生成「白露未晞 · 把时间还给自己」出版物级手账明信片 PNG Blob
    * @param {Object} userStats
    * @returns {Promise<Blob>}
    */
@@ -367,35 +346,25 @@
 
       const config = {
         main_title: stripDecorativeEmoji(
-          selectedConfig.main_title || "重新爱上了没广告的B站~"
-        ),
-        sub_title: stripDecorativeEmoji(
-          selectedConfig.sub_title || "朋友们，这波操作你们学会了吗"
-        ),
-        description: stripDecorativeEmoji(
-          selectedConfig.description || "今天也是没被广告打扰的一天"
+          selectedConfig.main_title || "把时间还给自己"
         ),
         conversion_unit_minutes: selectedConfig.conversion_unit_minutes || 1,
         conversion_template:
           selectedConfig.conversion_template || "相当于伸了 {count} 次懒腰",
-        video_count_template:
-          selectedConfig.video_count_template ||
-          "在 {count} 个含广告视频里进行了跃迁",
+        illustration_url: selectedConfig.illustration_url,
       };
 
       const [
         paperTileImg,
+        reedDewImg,
         sealImg,
         logoImg,
-        subtitlesIconImg,
-        giftIconImg,
         qrCodeDataUrl,
       ] = await Promise.all([
         loadExtensionImage("assets/stationery/paper_tile.webp"),
+        loadPosterIllustration(config.illustration_url),
         loadExtensionImage("assets/stationery/deco_seal_indew.webp"),
         loadExtensionImage("icons/icon48.png"),
-        loadExtensionImage("icons/ui/matte_subtitles.webp"),
-        loadExtensionImage("icons/ui/matte_achievement_gift.webp"),
         generateQRCode(SHARE_TARGET_URL),
       ]);
 
@@ -419,10 +388,10 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       // 2. 明信片主体（象牙白 #FDFBF7 + 极轻和纸微纹 + 桌面柔影）
-      const cardX = 28;
-      const cardY = 28;
-      const cardW = canvas.width - 56;
-      const cardH = canvas.height - 56;
+      const cardX = 26;
+      const cardY = 26;
+      const cardW = canvas.width - 52;
+      const cardH = canvas.height - 52;
 
       ctx.save();
       ctx.shadowColor = "rgba(100, 80, 60, 0.14)";
@@ -434,50 +403,62 @@
       ctx.fill();
       ctx.restore();
 
+      ctx.save();
+      roundRect(ctx, cardX, cardY, cardW, cardH, 10);
+      ctx.clip();
+
       if (paperTileImg) {
         ctx.save();
-        roundRect(ctx, cardX, cardY, cardW, cardH, 10);
-        ctx.clip();
         const pattern = ctx.createPattern(paperTileImg, "repeat");
         if (pattern) {
-          ctx.globalAlpha = 0.24;
+          ctx.globalAlpha = 0.28;
           ctx.fillStyle = pattern;
           ctx.fillRect(cardX, cardY, cardW, cardH);
         }
         ctx.restore();
       }
 
+      // 3. 中下部与右侧铺放「白露未晞 · 苇叶托晨露」主视觉无字插画（自然避让左上文本区与大号数字）
+      if (reedDewImg) {
+        const targetW = 668;
+        const targetH = Math.round((reedDewImg.height / reedDewImg.width) * targetW);
+        const drawX = cardX + cardW - targetW + 26;
+        const drawY = cardY + cardH - targetH + 46;
+        ctx.save();
+        ctx.globalAlpha = 0.96;
+        ctx.drawImage(reedDewImg, drawX, drawY, targetW, targetH);
+        ctx.restore();
+      }
+
+      ctx.restore(); // 结束 card 主体剪裁
+
       // 极细双线印刷定位外框（内缩 14px，四角方框装饰）
       drawOrnamentFrame(ctx, cardX + 14, cardY + 14, cardW - 28, cardH - 28);
 
-      // 3. 非对称编辑部页眉（左：Logo + 品牌标；右：当日邮戳日期 + 微倾 8° 邮票贴纸）
+      // 4. 上部约 15%：非对称编辑部页眉（左 Logo + 品牌；右日期 + 微倾 8° 齿孔邮票）
       const headerY = 66;
       if (logoImg) {
-        ctx.drawImage(logoImg, 66, headerY, 52, 52);
+        ctx.drawImage(logoImg, 64, headerY, 48, 48);
       }
       ctx.textAlign = "left";
-      ctx.fillStyle = "#c95a7a";
-      ctx.font = `600 31px ${POSTER_FONT_FAMILY}`;
-      ctx.fillText("未晞手书 · InDew", 132, headerY + 30);
-
-      ctx.fillStyle = "#8c7f70";
-      ctx.font = `400 16px ${POSTER_FONT_FAMILY}`;
-      ctx.fillText("你的随身 B站观影手账", 134, headerY + 56);
+      ctx.fillStyle = "#8f2d4b";
+      ctx.font = `600 28px ${POSTER_FONT_FAMILY}`;
+      ctx.fillText("未晞手书 · InDew", 124, headerY + 34);
 
       const now = new Date();
       const dayText = String(now.getDate());
-      const ymText = `${now.getFullYear()}.${now.getMonth() + 1}`;
+      const ymdText = `${now.getFullYear()}.${now.getMonth() + 1}.${now.getDate()}`;
       ctx.textAlign = "right";
-      ctx.fillStyle = "#4a3e35";
-      ctx.font = `500 34px ${SERIF_FONT_FAMILY}`;
-      ctx.fillText(dayText, 664, headerY + 30);
-      ctx.fillStyle = "#8c7f70";
-      ctx.font = `400 15px ${POSTER_FONT_FAMILY}`;
-      ctx.fillText(ymText, 664, headerY + 52);
+      ctx.fillStyle = "#3d312a";
+      ctx.font = `500 30px ${SERIF_FONT_FAMILY}`;
+      ctx.fillText(dayText, 662, headerY + 24);
+      ctx.fillStyle = "#7c6d60";
+      ctx.font = `400 14px ${POSTER_FONT_FAMILY}`;
+      ctx.fillText(ymdText, 662, headerY + 46);
 
       // 右上角微倾 8° 复古相框邮票贴纸
       ctx.save();
-      ctx.translate(706, headerY + 28);
+      ctx.translate(704, headerY + 26);
       ctx.rotate((8 * Math.PI) / 180);
       ctx.shadowColor = "rgba(0, 0, 0, 0.06)";
       ctx.shadowBlur = 8;
@@ -486,8 +467,8 @@
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(-27, -32, 54, 64);
       ctx.shadowColor = "transparent";
-      ctx.strokeStyle = "#c95a7a";
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "#b55c74";
+      ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 3]);
       ctx.strokeRect(-27, -32, 54, 64);
       ctx.setLineDash([]);
@@ -499,190 +480,52 @@
       }
       ctx.restore();
 
-      // 4. 洁白内页成就卡（充足留白、极轻阴影、精细排版层级）
-      const sheetX = 62;
-      const sheetY = 158;
-      const sheetW = 676;
-      const sheetH = 562;
-
-      ctx.save();
-      ctx.shadowColor = "rgba(100, 80, 60, 0.05)";
-      ctx.shadowBlur = 18;
-      ctx.shadowOffsetY = 4;
-      ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
-      roundRect(ctx, sheetX, sheetY, sheetW, sheetH, 12);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      ctx.strokeStyle = "rgba(201, 90, 122, 0.1)";
-      ctx.lineWidth = 1;
-      roundRect(ctx, sheetX, sheetY, sheetW, sheetH, 12);
-      ctx.stroke();
-      ctx.restore();
-
-      // 卡片内眉标与主题标题区
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#a69888";
-      ctx.font = `500 12px ${SERIF_FONT_FAMILY}`;
-      ctx.fillText("VIEWING ACHIEVEMENT · 观影手记", canvas.width / 2, sheetY + 38);
-
-      drawFittedCenteredText(
+      // 5. 中上部核心情绪焦点（彻底告别白色卡片与看板条框）
+      const contentLeft = 74;
+      drawFittedLeftText(
         ctx,
         config.main_title,
-        canvas.width / 2,
-        sheetY + 86,
-        590,
-        "600",
-        33,
-        24,
-        "#4a3e35"
+        contentLeft,
+        204,
+        640,
+        "700",
+        46,
+        32,
+        "#3d312a"
       );
 
-      if (config.sub_title) {
-        drawFittedCenteredText(
-          ctx,
-          config.sub_title,
-          canvas.width / 2,
-          sheetY + 124,
-          590,
-          "500",
-          20,
-          16,
-          "#c95a7a"
-        );
-      }
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#6e5f53";
+      ctx.font = `400 20px ${POSTER_FONT_FAMILY}`;
+      ctx.fillText("累计省下的广告时间", contentLeft, 250);
 
-      if (config.description) {
-        drawFittedCenteredText(
-          ctx,
-          config.description,
-          canvas.width / 2,
-          sheetY + 156,
-          590,
-          "400",
-          16,
-          14,
-          "#8c7f70"
-        );
-      }
-
-      // 极细分割线
-      ctx.save();
-      ctx.strokeStyle = "rgba(182, 166, 148, 0.28)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(sheetX + 68, sheetY + 184);
-      ctx.lineTo(sheetX + sheetW - 68, sheetY + 184);
-      ctx.stroke();
-      ctx.restore();
-
-      // Hero 主视觉指标：累计节省广告时间
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#8c7f70";
-      ctx.font = `400 15px ${POSTER_FONT_FAMILY}`;
-      ctx.fillText("累计为您节省广告时间", canvas.width / 2, sheetY + 226);
-
-      drawFittedCenteredText(
+      // 主角：超大号深梅红衬线数字（96–106px，确保缩小预览依然一目了然）
+      drawFittedLeftText(
         ctx,
         userStats.timeSaved,
-        canvas.width / 2,
-        sheetY + 300,
-        560,
-        "600",
-        62,
-        36,
-        "#c95a7a",
-        `"Helvetica Neue", "PingFang SC", ${POSTER_FONT_FAMILY}`
+        contentLeft - 2,
+        352,
+        650,
+        "500",
+        104,
+        58,
+        "#8f2d4b",
+        SERIF_FONT_FAMILY
       );
 
-      // 轻盈节奏刻度条（模拟刊物数据条视觉节奏）
-      const barW = 320;
-      const barH = 6;
-      const barX = (canvas.width - barW) / 2;
-      const barY = sheetY + 324;
-      const barGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
-      barGrad.addColorStop(0, "#e9a5b8");
-      barGrad.addColorStop(0.55, "#c95a7a");
-      barGrad.addColorStop(1, "#e28d6b");
-      ctx.fillStyle = barGrad;
-      roundRect(ctx, barX, barY, barW, barH, 3);
-      ctx.fill();
-
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
-      ctx.lineWidth = 2;
-      for (let i = 1; i < 4; i++) {
-        const tickX = barX + (barW / 4) * i;
-        ctx.beginPath();
-        ctx.moveTo(tickX, barY);
-        ctx.lineTo(tickX, barY + barH);
-        ctx.stroke();
-      }
-
-      // 底部双栏轻盈指标卡
-      const colGap = 18;
-      const colW = (sheetW - 64 - colGap) / 2;
-      const colH = 148;
-      const colY = sheetY + 372;
-      const leftColX = sheetX + 32;
-      const rightColX = leftColX + colW + colGap;
-
-      [leftColX, rightColX].forEach((cx) => {
-        ctx.fillStyle = "#fcfaf7";
-        roundRect(ctx, cx, colY, colW, colH, 10);
-        ctx.fill();
-        ctx.strokeStyle = "rgba(201, 90, 122, 0.1)";
-        ctx.lineWidth = 1;
-        roundRect(ctx, cx, colY, colW, colH, 10);
-        ctx.stroke();
-      });
-
-      // 左栏：品味视频数
-      const leftCenter = leftColX + colW / 2;
-      if (subtitlesIconImg) {
-        ctx.drawImage(subtitlesIconImg, leftCenter - 46, colY + 20, 18, 18);
-      }
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#8c7f70";
-      ctx.font = `400 14px ${POSTER_FONT_FAMILY}`;
-      ctx.fillText("专注品味视频", leftCenter - 22, colY + 34);
-
-      drawFittedCenteredText(
+      // 一至两行极简留白统计，不抢主数字风头
+      const videoText = `在 ${userStats.videoCount} 个含广告的视频里`;
+      drawFittedLeftText(
         ctx,
-        `${userStats.videoCount} 个`,
-        leftCenter,
-        colY + 84,
-        colW - 36,
-        "600",
-        32,
+        videoText,
+        contentLeft,
+        406,
+        560,
+        "500",
         24,
+        18,
         "#4a3e35"
       );
-
-      const videoNote = stripDecorativeEmoji(
-        config.video_count_template.replace("{count}", userStats.videoCount)
-      );
-      drawWrappedCenteredText(
-        ctx,
-        videoNote,
-        leftCenter,
-        colY + 114,
-        colW - 36,
-        18,
-        2,
-        `400 13px ${POSTER_FONT_FAMILY}`,
-        "#8c7f70"
-      );
-
-      // 右栏：等价时光换算
-      const rightCenter = rightColX + colW / 2;
-      if (giftIconImg) {
-        ctx.drawImage(giftIconImg, rightCenter - 46, colY + 20, 18, 18);
-      }
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#8c7f70";
-      ctx.font = `400 14px ${POSTER_FONT_FAMILY}`;
-      ctx.fillText("等价时光换算", rightCenter - 22, colY + 34);
 
       const conversionText = stripDecorativeEmoji(
         calculateConversionText(
@@ -691,73 +534,59 @@
           config.conversion_template
         )
       );
-      drawWrappedCenteredText(
-        ctx,
-        conversionText || "每一刻都远离广告喧嚣",
-        rightCenter,
-        colY + 78,
-        colW - 40,
-        26,
-        2,
-        `500 19px ${POSTER_FONT_FAMILY}`,
-        "#5c4e44"
-      );
+      if (conversionText) {
+        drawFittedLeftText(
+          ctx,
+          conversionText,
+          contentLeft,
+          442,
+          560,
+          "400",
+          19,
+          15,
+          "#7c6d60"
+        );
+      }
 
-      // 5. 食间手书同款页脚（横向虚线 + 左侧胶带倾斜二维码贴纸 & Slogan + 右侧 Recorded by 署名）
-      const footerLineY = 758;
-      ctx.save();
-      ctx.strokeStyle = "#dcd3c6";
-      ctx.lineWidth = 2;
-      ctx.setLineDash([7, 6]);
-      ctx.beginPath();
-      ctx.moveTo(64, footerLineY);
-      ctx.lineTo(canvas.width - 64, footerLineY);
-      ctx.stroke();
-      ctx.restore();
-
-      // 左下：微倾 -2° 白相纸二维码贴纸
-      const stickerX = 72;
-      const stickerY = 796;
-      const stickerW = 310;
-      const stickerH = 114;
+      // 6. 底部页脚（微倾胶带二维码贴纸 + 右下 Recorded by 署名）
+      const stickerX = 68;
+      const stickerY = 864;
+      const stickerW = 248;
+      const stickerH = 112;
 
       ctx.save();
       ctx.translate(stickerX + stickerW / 2, stickerY + stickerH / 2);
       ctx.rotate((-2 * Math.PI) / 180);
 
-      ctx.shadowColor = "rgba(100, 80, 60, 0.09)";
+      ctx.shadowColor = "rgba(80, 62, 48, 0.14)";
       ctx.shadowBlur = 14;
       ctx.shadowOffsetX = 2;
       ctx.shadowOffsetY = 5;
       ctx.fillStyle = "#ffffff";
-      roundRect(ctx, -stickerW / 2, -stickerH / 2, stickerW, stickerH, 4);
+      roundRect(ctx, -stickerW / 2, -stickerH / 2, stickerW, stickerH, 5);
       ctx.fill();
 
       ctx.shadowColor = "transparent";
-      ctx.strokeStyle = "#f0ece1";
+      ctx.strokeStyle = "#ece5d8";
       ctx.lineWidth = 1;
-      roundRect(ctx, -stickerW / 2, -stickerH / 2, stickerW, stickerH, 4);
+      roundRect(ctx, -stickerW / 2, -stickerH / 2, stickerW, stickerH, 5);
       ctx.stroke();
 
-      // 贴纸顶部居中微倾 3° 的半透明米色纸胶带
+      // 贴纸顶部居中微倾 2° 半透明纸胶带
       ctx.save();
       ctx.translate(0, -stickerH / 2 - 1);
-      ctx.rotate((3 * Math.PI) / 180);
-      ctx.shadowColor = "rgba(0, 0, 0, 0.06)";
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetY = 1;
-      ctx.fillStyle = "rgba(220, 210, 195, 0.86)";
-      ctx.fillRect(-23, -8, 46, 16);
+      ctx.rotate((2 * Math.PI) / 180);
+      ctx.fillStyle = "rgba(218, 208, 192, 0.88)";
+      ctx.fillRect(-21, -8, 42, 15);
       ctx.restore();
 
-      // 贴纸左侧二维码（高容错暖梅红）+ 中央嵌入式迷你徽标
       const qrSize = 86;
-      const qrBoxX = -stickerW / 2 + 16;
+      const qrBoxX = -stickerW / 2 + 14;
       const qrBoxY = -qrSize / 2;
       if (qrImg) {
         ctx.drawImage(qrImg, qrBoxX, qrBoxY, qrSize, qrSize);
         if (logoImg) {
-          const badgeR = 12;
+          const badgeR = 11;
           const badgeCx = qrBoxX + qrSize / 2;
           const badgeCy = qrBoxY + qrSize / 2;
           ctx.fillStyle = "#ffffff";
@@ -781,72 +610,55 @@
         ctx.fillText("QR", qrBoxX + qrSize / 2, qrBoxY + qrSize / 2 + 4);
       }
 
-      // 贴纸右侧左对齐引导文案
-      const textX = qrBoxX + qrSize + 14;
+      const brandX = qrBoxX + qrSize + 14;
       ctx.textAlign = "left";
-      ctx.font = `400 15px ${POSTER_FONT_FAMILY}`;
-      ctx.fillStyle = "#7A6F60";
-      ctx.fillText("扫码体验 ", textX, -8);
-      const prefixW = ctx.measureText("扫码体验 ").width;
-      ctx.font = `700 16px ${POSTER_FONT_FAMILY}`;
-      ctx.fillStyle = "#c95a7a";
-      ctx.fillText("告别广告", textX + prefixW, -8);
-
-      ctx.font = `400 15px ${POSTER_FONT_FAMILY}`;
-      ctx.fillStyle = "#7A6F60";
-      ctx.fillText("的 B站纯净观影手账", textX, 18);
-
-      ctx.restore();
-
-      // 贴纸下方微倾 -1° 手写感 Slogan
-      ctx.save();
-      ctx.translate(82, 956);
-      ctx.rotate((-1 * Math.PI) / 180);
-      ctx.textAlign = "left";
+      ctx.fillStyle = "#3d312a";
+      ctx.font = `600 22px ${POSTER_FONT_FAMILY}`;
+      ctx.fillText("未晞手书", brandX, 2);
       ctx.fillStyle = "#8c7f70";
-      ctx.font = `400 18px ${POSTER_FONT_FAMILY}`;
-      ctx.fillText("♪(´▽｀) 守护您的观影情绪", 0, 0);
+      ctx.font = `400 12px ${POSTER_FONT_FAMILY}`;
+      ctx.fillText("扫码洁净观影", brandX, 24);
       ctx.restore();
 
-      // 右下：Recorded by + 用户名 + 圆形红泥印章徽标
-      const avatarX = 708;
-      const avatarY = 918;
-      const avatarR = 26;
+      // 右下：Recorded by + 用户名 + 圆形红泥印章
+      const sealCx = 708;
+      const sealCy = 930;
+      const sealR = 25;
 
       ctx.save();
       ctx.textAlign = "right";
-      ctx.fillStyle = "#8c7f70";
+      ctx.fillStyle = "#7c6d60";
       ctx.font = `400 14px ${SERIF_FONT_FAMILY}`;
-      ctx.fillText("Recorded by", avatarX - avatarR - 14, avatarY - 6);
+      ctx.fillText("Recorded by", sealCx - sealR - 14, sealCy - 8);
 
-      ctx.fillStyle = "#4a3e35";
-      ctx.font = `500 26px ${POSTER_FONT_FAMILY}`;
-      ctx.fillText(userStats.userName, avatarX - avatarR - 14, avatarY + 24);
+      ctx.fillStyle = "#3d312a";
+      ctx.font = `600 26px ${POSTER_FONT_FAMILY}`;
+      ctx.fillText(userStats.userName, sealCx - sealR - 14, sealCy + 22);
 
       ctx.shadowColor = "rgba(100, 80, 60, 0.12)";
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 8;
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.arc(avatarX, avatarY + 4, avatarR + 2, 0, Math.PI * 2);
+      ctx.arc(sealCx, sealCy + 4, sealR + 2, 0, Math.PI * 2);
       ctx.fill();
       ctx.shadowColor = "transparent";
 
       ctx.fillStyle = "#faf3eb";
       ctx.beginPath();
-      ctx.arc(avatarX, avatarY + 4, avatarR, 0, Math.PI * 2);
+      ctx.arc(sealCx, sealCy + 4, sealR, 0, Math.PI * 2);
       ctx.fill();
 
       if (sealImg) {
         ctx.save();
         ctx.beginPath();
-        ctx.arc(avatarX, avatarY + 4, avatarR - 2, 0, Math.PI * 2);
+        ctx.arc(sealCx, sealCy + 4, sealR - 2, 0, Math.PI * 2);
         ctx.clip();
         ctx.drawImage(
           sealImg,
-          avatarX - (avatarR - 3),
-          avatarY + 4 - (avatarR - 3),
-          (avatarR - 3) * 2,
-          (avatarR - 3) * 2
+          sealCx - (sealR - 3),
+          sealCy + 4 - (sealR - 3),
+          (sealR - 3) * 2,
+          (sealR - 3) * 2
         );
         ctx.restore();
       }
@@ -865,7 +677,7 @@
 
       ctx.fillStyle = "#FDFBF7";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = "#c95a7a";
+      ctx.fillStyle = "#8f2d4b";
       ctx.font = `600 34px ${POSTER_FONT_FAMILY}`;
       ctx.textAlign = "center";
       ctx.fillText("生成海报时出错，请稍后重试", canvas.width / 2, canvas.height / 2);
@@ -950,7 +762,6 @@
         shareStatus.innerHTML = `${IconManager.render("error", "sm indew-icon-inline")}生成失败，请稍后重试`;
       } finally {
         shareButton.disabled = false;
-        // 与初始按钮保持一致：右侧由 CSS ::after 承载红泥火漆封，中间不叠加额外信封图标
         shareButton.textContent = "分享给朋友";
       }
     });

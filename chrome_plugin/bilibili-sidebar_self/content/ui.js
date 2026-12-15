@@ -1421,11 +1421,9 @@ function renderSubtitleInsightPanel(insightData) {
 
 function isRowVisibleInList(row, list) {
   if (!row || !list) return false;
-  const rowTop = row.offsetTop - list.offsetTop;
-  const rowBottom = rowTop + row.offsetHeight;
-  const viewTop = list.scrollTop;
-  const viewBottom = viewTop + list.clientHeight;
-  return rowTop >= viewTop && rowBottom <= viewBottom;
+  const rowRect = row.getBoundingClientRect();
+  const listRect = list.getBoundingClientRect();
+  return rowRect.top >= listRect.top && rowRect.bottom <= listRect.bottom;
 }
 
 function getVisibleTimeRange(list) {
@@ -1433,12 +1431,10 @@ function getVisibleTimeRange(list) {
   const rows = Array.from(list.querySelectorAll(".adskip-subtitle-item"));
   if (!rows.length) return null;
 
-  const viewTop = list.scrollTop;
-  const viewBottom = viewTop + list.clientHeight;
+  const listRect = list.getBoundingClientRect();
   const visible = rows.filter((row) => {
-    const top = row.offsetTop - list.offsetTop;
-    const bottom = top + row.offsetHeight;
-    return bottom >= viewTop && top <= viewBottom;
+    const rect = row.getBoundingClientRect();
+    return rect.bottom >= listRect.top && rect.top <= listRect.bottom;
   });
   if (!visible.length) return null;
   const times = visible
@@ -1550,6 +1546,8 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
   const maskGroupEls = new Map();
   const visualAnchors = insightData.visual_anchors;
   let anchorIndex = 0;
+  let currentAdGroupEl = null;
+  let currentAdMaskGroup = null;
 
   subtitles.forEach((item, index) => {
     const subtitleTime = Number(item.from || 0);
@@ -1557,6 +1555,8 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
       anchorIndex < visualAnchors.length &&
       Number(visualAnchors[anchorIndex].start_time) <= subtitleTime
     ) {
+      currentAdGroupEl = null;
+      currentAdMaskGroup = null;
       appendAnchorDivider(list, visualAnchors[anchorIndex]);
       anchorIndex++;
     }
@@ -1589,12 +1589,36 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
       }
       maskGroupEls.get(maskGroup).textEls.push(textEl);
       maskGroupEls.get(maskGroup).rowEls.push(row);
-    }
 
-    row.appendChild(timeEl);
-    row.appendChild(textEl);
-    row.addEventListener("click", () => jumpToPlayerTime(subtitleTime));
-    list.appendChild(row);
+      if (currentAdMaskGroup !== maskGroup || !currentAdGroupEl) {
+        currentAdMaskGroup = maskGroup;
+        currentAdGroupEl = document.createElement("div");
+        currentAdGroupEl.className = "adskip-ad-group";
+        currentAdGroupEl.dataset.maskGroup = maskGroup;
+
+        const stampRail = document.createElement("div");
+        stampRail.className = "adskip-ad-group-stamp-rail";
+        const stampEl = document.createElement("span");
+        stampEl.className = "adskip-ad-group-stamp";
+        stampEl.setAttribute("aria-hidden", "true");
+        stampEl.title = "商业广告片段（悬停可查看原文）";
+        stampRail.appendChild(stampEl);
+        currentAdGroupEl.appendChild(stampRail);
+
+        list.appendChild(currentAdGroupEl);
+      }
+      row.appendChild(timeEl);
+      row.appendChild(textEl);
+      row.addEventListener("click", () => jumpToPlayerTime(subtitleTime));
+      currentAdGroupEl.appendChild(row);
+    } else {
+      currentAdGroupEl = null;
+      currentAdMaskGroup = null;
+      row.appendChild(timeEl);
+      row.appendChild(textEl);
+      row.addEventListener("click", () => jumpToPlayerTime(subtitleTime));
+      list.appendChild(row);
+    }
   });
   visualAnchors
     .slice(anchorIndex)
@@ -1779,10 +1803,22 @@ function syncSubtitleTimelineCurrentLine(instant = false) {
 
     if (!isRowVisibleInList(activeRow, list)) {
       subtitleTimelineProgrammaticScroll = true;
-      activeRow.scrollIntoView({
-        block: "center",
-        behavior: instant ? "instant" : "smooth",
-      });
+      const rowRect = activeRow.getBoundingClientRect();
+      const listRect = list.getBoundingClientRect();
+      const targetTop = Math.max(
+        0,
+        list.scrollTop +
+          (rowRect.top - listRect.top) -
+          (list.clientHeight - rowRect.height) / 2,
+      );
+      if (instant) {
+        list.scrollTop = targetTop;
+      } else {
+        list.scrollTo({
+          top: targetTop,
+          behavior: "smooth",
+        });
+      }
       setTimeout(
         () => {
           subtitleTimelineProgrammaticScroll = false;
@@ -1868,7 +1904,7 @@ function executeSubtitleCopy(mode) {
 }
 
 /**
- * 向手书 Dock 与外侧耳标根节点注入「晨露手账」原子层图片资产变量（chrome-extension:// URL）
+ * 向手书 Dock、外侧耳标或独立浮窗根节点注入「晨露手账」原子层图片资产变量（chrome-extension:// URL）
  * @param {HTMLElement | null} targetEl
  */
 function applyStationeryAssetVars(targetEl) {
@@ -1905,14 +1941,12 @@ function applyStationeryAssetVars(targetEl) {
     "--indew-layer-slider-thumb": "assets/stationery/slider_thumb.webp",
     "--indew-layer-illus-analyzing": "assets/stationery/illus_analyzing.webp",
     "--indew-layer-score-ribbon": "assets/stationery/dock_score_ribbon.webp",
+    "--indew-layer-brush-highlight": "assets/stationery/brush_highlight_sakura.webp",
+    "--indew-layer-ad-stamp-vermilion": "assets/stationery/stamp_ad_vermilion.webp",
   };
   Object.entries(assetMap).forEach(([cssVar, relPath]) => {
     const val = `url("${chrome.runtime.getURL(relPath)}")`;
     targetEl.style.setProperty(cssVar, val);
-    // 确保挂载在 document.body 上的管理员浮窗也能读取共享纸张与按钮层资产
-    if (document.documentElement) {
-      document.documentElement.style.setProperty(cssVar, val);
-    }
   });
 }
 
@@ -2482,5 +2516,6 @@ window.adskipUI = {
     window.adskipUIOpsPanel.closeOpsDrawer(...args),
   syncExceptionState,
   ensureDockReadyForOps,
+  applyStationeryAssetVars,
   refreshSubtitlePanel: (force = false) => renderSubtitleTimelinePanel(force),
 };

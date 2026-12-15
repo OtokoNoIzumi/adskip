@@ -107,7 +107,7 @@
 .indew-dock-tablist {
   background: transparent;
   border-bottom: 1px solid rgba(176, 149, 127, 0.35);
-  padding: 6px 12px 0;
+  padding: 10px 12px 0;
   gap: 8px;
   overflow: visible;
   position: relative;
@@ -116,6 +116,7 @@
 
 .indew-dock-tab {
   position: relative;
+  overflow: visible;
   padding: 2px 6px 5px;
   margin-bottom: -1px;
   background-color: transparent;
@@ -168,53 +169,63 @@
   margin-top: 2px;
 }
 
-/* 全片时间轴折角叠纸便签卡 */
+/* 全片时间轴章节笔记：回归直接写在和纸上的段落，当前章节左侧 3px 樱梅色书签标示 */
 .adskip-timeline-segment {
   background: transparent;
-  border-radius: 0;
-  border-style: solid;
-  border-width: 10px 11px 10px 11px;
-  border-image-source: var(--indew-layer-note-9slice);
-  border-image-slice: 24 22 20 22 fill;
-  border-image-outset: 1px;
-  border-image-repeat: stretch;
+  border: none;
+  border-image: none;
+  border-left: 3px solid transparent;
+  border-bottom: 1px dashed rgba(142, 114, 92, 0.42);
+  border-radius: 0 6px 6px 0;
+  padding: 6px 8px 8px 9px;
+  margin-bottom: 2px;
   overflow: visible;
-  padding: 0;
-  transition: filter 0.15s ease, transform 0.15s ease;
+  filter: none;
+  transition: background-color 0.16s ease, border-left-color 0.16s ease;
+}
+
+.adskip-timeline-segment:last-child {
+  border-bottom-color: transparent;
 }
 
 .adskip-timeline-segment:hover {
-  border-color: transparent;
-  filter: drop-shadow(0 2px 5px rgba(92, 77, 73, 0.12));
+  border-left-color: rgba(212, 101, 134, 0.4);
+  background: rgba(251, 114, 153, 0.035);
+  filter: none;
 }
 
 .adskip-timeline-segment.current {
-  border-color: transparent;
-  background: transparent;
-  filter: drop-shadow(0 2px 6px rgba(251, 114, 153, 0.25));
+  border-left-color: #d46586;
+  background: rgba(251, 114, 153, 0.065);
+  filter: none;
+}
+
+.adskip-timeline-segment.current .adskip-timeline-seg-time {
+  color: #a83c5c;
+  font-weight: 700;
 }
 
 .adskip-timeline-seg-header {
   background: transparent;
-  border-bottom: 1px dashed rgba(162, 134, 114, 0.28);
-  padding: 3px 4px 5px;
+  border-bottom: none;
+  padding: 2px 2px 4px;
 }
 
 .adskip-timeline-seg-header:hover {
-  background: rgba(251, 114, 153, 0.05);
+  background: rgba(251, 114, 153, 0.04);
 }
 
 .adskip-timeline-items-list {
-  padding: 4px 2px 2px;
+  padding: 2px 0 0;
 }
 
 .adskip-timeline-item {
-  border-radius: 6px;
+  border-radius: 5px;
 }
 
 .adskip-timeline-item:hover {
-  background: rgba(251, 114, 153, 0.06);
-  border-radius: 6px;
+  background: rgba(251, 114, 153, 0.05);
+  border-radius: 5px;
 }
 
 .adskip-seg-copy-btn {
@@ -229,27 +240,37 @@
   color: #a83c5c;
 }
 
+/* 评分转为阅读批注：淡底 + 笔注下划线，不再用实心橙抢结论注意力 */
 .adskip-item-score {
-  border-radius: 999px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
+  border-radius: 3px;
+  min-width: 18px;
+  height: auto;
+  padding: 0 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  background: transparent;
 }
 
 .adskip-item-score.score-high {
-  background: #529647;
+  background: rgba(94, 158, 66, 0.1);
+  color: #235218;
+  border-bottom: 1.5px solid rgba(94, 158, 66, 0.52);
 }
 
 .adskip-item-score.score-mid {
-  background: #d9822b;
+  background: rgba(140, 120, 104, 0.09);
+  color: #3f322a;
+  border-bottom: 1.5px solid rgba(160, 132, 108, 0.45);
 }
 
 .adskip-item-score.score-low {
-  background: #d64f67;
+  background: rgba(184, 50, 42, 0.07);
+  color: #8f1d18;
+  border-bottom: 1.5px solid rgba(184, 50, 42, 0.55);
 }
 
 /* 外侧收起耳标 & 信号药丸手账化 */
@@ -344,18 +365,19 @@
   content: "";
   position: absolute;
   inset: auto;
-  top: -6px;
-  right: 6px;
-  width: 13px;
-  height: 32px;
+  top: -16px;
+  right: 8px;
+  width: 15px;
+  height: 48px;
   background-image: var(--indew-layer-ribbon);
   background-size: contain;
   background-repeat: no-repeat;
   background-position: top center;
   border-block-end: none;
   border-radius: 0;
+  filter: drop-shadow(0 2px 3px rgba(130, 52, 74, 0.22));
   pointer-events: none;
-  z-index: 4;
+  z-index: 6;
 }
 
 .adskip-subtitle-insight-reason::after {
@@ -375,21 +397,20 @@
 }
 
 /* --------------------------------------------------------------------------
- * Layer 4: 暖墨排版与自适应樱花马克笔高亮行（手绘直角括号随文字长度自适应）
+ * Layer 4: 暖墨排版与水彩荧光笔手划高亮（无选区括弧，时间戳保持稳定）
  * -------------------------------------------------------------------------- */
 .adskip-subtitle-item:hover {
-  background: rgba(251, 114, 153, 0.06);
+  background: rgba(251, 114, 153, 0.05);
 }
 
 .adskip-subtitle-item.current {
-  background: linear-gradient(
-    90deg,
-    rgba(251, 114, 153, 0.16) 0%,
-    rgba(255, 226, 236, 0.55) 14%,
-    rgba(255, 226, 236, 0.42) 86%,
-    rgba(255, 226, 236, 0.14) 100%
-  );
-  border-left-color: #eb6b8f;
+  background: transparent;
+  border-left-color: transparent;
+}
+
+.adskip-subtitle-item.current .adskip-subtitle-time {
+  color: #a83c5c;
+  font-weight: 700;
 }
 
 .adskip-subtitle-item.current .adskip-subtitle-text {
@@ -397,40 +418,21 @@
   width: fit-content;
   max-width: 100%;
   flex: 0 1 auto;
-  padding: 1px 7px;
-  border-radius: 3px;
-  background: linear-gradient(
-    180deg,
-    transparent 16%,
-    rgba(251, 114, 153, 0.24) 22%,
-    rgba(251, 114, 153, 0.2) 84%,
-    transparent 90%
-  );
+  padding: 0 4px;
+  margin-left: -4px;
+  border-radius: 0;
+  background-color: transparent;
+  background-image: var(--indew-layer-brush-highlight);
+  background-size: 100% 58%;
+  background-position: left 82%;
+  background-repeat: no-repeat;
+  transition: background-size 0.18s ease-out;
 }
 
 .adskip-subtitle-item.current .adskip-subtitle-text::before,
 .adskip-subtitle-item.current .adskip-subtitle-text::after {
-  content: "";
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  pointer-events: none;
-}
-
-.adskip-subtitle-item.current .adskip-subtitle-text::before {
-  top: 0;
-  left: 0;
-  border-top: 1.8px solid #d95b80;
-  border-left: 1.8px solid #d95b80;
-  border-top-left-radius: 2px;
-}
-
-.adskip-subtitle-item.current .adskip-subtitle-text::after {
-  right: 0;
-  bottom: 0;
-  border-right: 1.8px solid #d95b80;
-  border-bottom: 1.8px solid #d95b80;
-  border-bottom-right-radius: 2px;
+  display: none;
+  content: none;
 }
 
 .adskip-subtitle-time {
@@ -610,25 +612,73 @@
   color: #6b5342;
 }
 
+/* 广告段块级批注：左侧朱砂起收笔竖线 + 区块右上角 Sticky 朱砂 AD 印章（支持超长广告段滚动随行） */
+.adskip-ad-group {
+  position: relative;
+  background: rgba(214, 79, 103, 0.065);
+  border-left: 2px solid #b8322a;
+  border-radius: 0 6px 6px 0;
+  margin: 4px 2px 4px 4px;
+  padding: 3px 0;
+}
+
+.adskip-ad-group::before,
+.adskip-ad-group::after {
+  content: "";
+  position: absolute;
+  left: -4px;
+  width: 6px;
+  height: 1.5px;
+  background: #b8322a;
+  pointer-events: none;
+}
+
+.adskip-ad-group::before {
+  top: 0;
+}
+
+.adskip-ad-group::after {
+  bottom: 0;
+}
+
+.adskip-ad-group-stamp-rail {
+  position: sticky;
+  top: 6px;
+  z-index: 3;
+  height: 0;
+  overflow: visible;
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 6px;
+  pointer-events: none;
+}
+
+.adskip-ad-group-stamp {
+  display: block;
+  width: 30px;
+  height: 21px;
+  background-image: var(--indew-layer-ad-stamp-vermilion);
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  transform: rotate(-5deg);
+  opacity: 0.92;
+  filter: drop-shadow(0 1px 1px rgba(130, 30, 24, 0.14));
+}
+
 .adskip-subtitle-item.ad-segment {
-  background: rgba(214, 79, 103, 0.08);
-  border-left: 3px solid #d45d6e;
-  border-radius: 2px 6px 6px 2px;
+  background: transparent;
+  border-left: none;
+  border-radius: 0;
+}
+
+.adskip-subtitle-item.ad-segment .adskip-subtitle-text {
+  padding-right: 34px;
 }
 
 .adskip-subtitle-item.ad-segment .adskip-subtitle-time::before {
-  background: transparent;
-  background-image: var(--indew-layer-ad-stamp);
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  filter: sepia(0.35) saturate(2.4) hue-rotate(-32deg)
-    drop-shadow(0 1px 1px rgba(136, 30, 48, 0.22));
-  color: #a82034;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  padding: 1px 6px;
-  border-radius: 0;
+  display: none;
+  content: none;
 }
 
 .adskip-insight-empty-box::before {
@@ -815,8 +865,7 @@
   gap: 10px;
 }
 
-.adskip-admin-panel .adskip-danger-btn,
-.adskip-admin-panel .adskip-delete-btn {
+.adskip-admin-panel .adskip-danger-btn {
   background: transparent;
   border-style: solid;
   border-width: var(--indew-btn-width-pill);
@@ -831,10 +880,22 @@
   font-weight: 600;
 }
 
+.adskip-admin-panel .adskip-delete-btn {
+  background: #fdf1ef;
+  border: 1px solid #e6b4ac;
+  border-image: none;
+  border-radius: 6px;
+  color: #b8322a;
+  padding: 3px 10px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
 .adskip-admin-panel .adskip-info-btn,
 .adskip-admin-panel .adskip-goto-btn,
 .adskip-admin-panel .copy-data-btn,
-.adskip-admin-panel .adskip-remove-video-btn {
+.adskip-admin-panel .adskip-remove-video-btn,
+.adskip-admin-panel .adskip-warn-btn {
   background: transparent;
   border-style: solid;
   border-width: var(--indew-btn-width-pill);
@@ -853,7 +914,6 @@
   color: #2f5e24;
 }
 
-.adskip-admin-panel .adskip-warn-btn,
 .adskip-admin-panel .adskip-success-btn {
   background: transparent;
   border-style: solid;

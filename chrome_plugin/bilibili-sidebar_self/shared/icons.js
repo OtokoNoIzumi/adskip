@@ -14,13 +14,8 @@
   const WEBP_BASE_DIR = "icons/ui/";
 
   const ICONS = {
-    // ── 实验性替换：9 枚日式哑光手账风格 WebP ──
-    brand_indew: { kind: "webp", src: "matte_brand_indew.webp", type: "sticker", defaultClass: "" },
+    // ── 家族联动生态标 ──
     family_aidiet: { kind: "webp", src: "family_aidiet.webp", type: "sticker", defaultClass: "" },
-    brand_indew_art: { kind: "webp", src: "brand_indew.webp", type: "sticker", defaultClass: "" },
-    vip_crown_art: { kind: "webp", src: "vip_crown.webp", type: "sticker", defaultClass: "" },
-    achievement_gift_art: { kind: "webp", src: "achievement_gift.webp", type: "sticker", defaultClass: "" },
-    quota_jar_art: { kind: "webp", src: "quota_jar.webp", type: "sticker", defaultClass: "" },
 
     // ── 行内常规工具与导航（tone: neutral 90% 中性暖灰墨，不抢戏零跳色） ──
     ad_skip: { kind: "webp", src: "matte_ad_skip.webp", type: "sticker", defaultClass: "" },
@@ -62,11 +57,9 @@
     // ── 单主色强调与独立分享意象 ──
     quota_analyze: { kind: "webp", src: "matte_quota_analyze.webp", type: "sticker", defaultClass: "" },
     export_md: { kind: "webp", src: "matte_export_md.webp", type: "sticker", defaultClass: "" },
-    share_friend: { kind: "webp", src: "matte_share_friend.webp", type: "sticker", defaultClass: "" },
     vip_crown: { kind: "webp", src: "matte_vip_crown.webp", type: "sticker", defaultClass: "" },
     achievement_gift: { kind: "webp", src: "matte_achievement_gift.webp", type: "sticker", defaultClass: "" },
     quota_jar: { kind: "webp", src: "matte_quota_jar.webp", type: "sticker", defaultClass: "" },
-    ad_gem: { kind: "webp", src: "matte_ad_gem.webp", type: "sticker", defaultClass: "" },
     up_preferred: { kind: "webp", src: "matte_up_preferred.webp", type: "sticker", defaultClass: "" },
 
     // ── 手书笔记核心双意象：观点书签（takeaway）与行动纸飞机（practice） ──
@@ -76,18 +69,7 @@
     alert_pitfall: { kind: "webp", src: "matte_alert_pitfall.webp", type: "sticker", defaultClass: "" },
     stale_news: { kind: "webp", src: "matte_stale_news.webp", type: "sticker", defaultClass: "" },
 
-    // ── 低饱和鼠尾草绿 / 柔和玫红（tone: sage / rose） ──
-    judge_score: {
-      kind: "duotone",
-      tone: "sage",
-      paths:
-        '<path class="duotone-fill" d="M4.5 14h5a2.5 2.5 0 0 1-5 0zm10 0h5a2.5 2.5 0 0 1-5 0z"></path>' +
-        '<line x1="12" y1="4" x2="12" y2="20"></line>' +
-        '<line x1="7" y1="20" x2="17" y2="20"></line>' +
-        '<line x1="5" y1="7" x2="19" y2="7"></line>' +
-        '<path d="M7 7 4.5 14h5L7 7z"></path>' +
-        '<path d="M17 7 14.5 14h5L17 7z"></path>',
-    },
+    // ── 状态图标（tone: sage / rose） ──
     check: { kind: "webp", src: "matte_check.webp", type: "sticker", defaultClass: "" },
     error: {
       kind: "duotone",

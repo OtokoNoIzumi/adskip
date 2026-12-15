@@ -105,33 +105,159 @@ h1::after {
   padding: 2px 4px !important;
 }
 
-/* 会员与配额主卡：粉暖缝线卡 9-Slice + 右下角低透明度战绩纪念邮戳水印 */
+/* 会员与配额封面主卡：粉暖缝线卡 + 右下角淡雅苇叶晨露压纹 */
 #user-stats-area {
   position: relative;
   overflow: hidden;
-  margin-bottom: 12px !important;
+  margin-bottom: 10px !important;
   font-size: 13px !important;
   border-style: solid;
   border-width: 12px 14px;
   border-image-source: url("../assets/stationery/popup_member_card.webp");
   border-image-slice: 32 34 32 34 fill;
   border-image-repeat: stretch;
-  padding: 2px 4px;
+  padding: 4px 6px;
 }
 
 #user-stats-area::after {
   content: "";
   position: absolute;
   right: 4px;
-  bottom: 2px;
-  width: 58px;
-  height: 49px;
-  background-image: url("../assets/stationery/popup_stamp_frame.webp");
+  bottom: -6px;
+  width: 96px;
+  height: 138px;
+  background-image: url("../assets/stationery/watermark_reed_dew.webp");
   background-size: contain;
   background-repeat: no-repeat;
-  background-position: center;
-  opacity: 0.22;
+  background-position: right bottom;
+  opacity: 0.36;
   pointer-events: none;
+  z-index: 0;
+}
+
+#user-stats-area > * {
+  position: relative;
+  z-index: 1;
+}
+
+.indew-popup-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.indew-popup-user-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #3d312a;
+}
+
+.indew-popup-update-time {
+  font-size: 11px;
+  color: #6e5c53;
+}
+
+.indew-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.indew-tier-badge.tier-ultra {
+  background: #f6ebd1;
+  color: #6f5321;
+  border: 1px solid #d5ba81;
+}
+
+.indew-tier-badge.tier-pro {
+  background: #fcebf0;
+  color: #9e3d5b;
+  border: 1px solid #e7b5c4;
+}
+
+.indew-tier-badge.tier-basic {
+  background: #eef3f5;
+  color: #4f6670;
+  border: 1px solid #c5d4db;
+}
+
+/* 卡片视觉焦点：大号深梅红衬线累计节省时间 */
+.indew-popup-hero-stat {
+  margin-top: 12px;
+  padding: 12px 0 8px;
+  border-top: 1px dashed rgba(181, 152, 132, 0.45);
+}
+
+.indew-popup-hero-label {
+  font-size: 12px;
+  color: #7c675b;
+  margin-bottom: 2px;
+}
+
+.indew-popup-hero-time {
+  font-family: "Georgia", "Times New Roman", "Songti SC", serif;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #8f2d4b;
+  letter-spacing: 0.6px;
+  margin: 2px 0 4px;
+}
+
+.indew-popup-hero-sub {
+  font-size: 12px;
+  color: #5c4d49;
+}
+
+.indew-popup-task-tip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 2px;
+  font-size: 12px;
+  color: #8f4a32;
+}
+
+/* 简洁轻入口行（喝杯茶 / 激活码） */
+.indew-popup-row-link {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 4px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px dashed rgba(181, 152, 132, 0.4);
+  color: #5c4d49;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: color 0.16s ease;
+}
+
+.indew-popup-row-link:hover {
+  color: #8f2d4b;
+}
+
+.indew-row-link-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.indew-row-arrow {
+  font-size: 15px;
+  color: #6e5c53;
+  line-height: 1;
 }
 
 #toggle-activation-btn {
@@ -221,10 +347,18 @@ h1::after {
   font-weight: bold;
 }
 
-/* [过渡功能] 后台动态推送的赞赏文案与二维码，后续接入正式微信支付通道后移除 */
+/* [过渡功能] 默认折成一行「请作者喝杯茶」轻入口，点击后展开完整相纸二维码 */
 #appreciate-area {
-  margin: 10px 0 8px !important;
+  margin: 4px 0 6px !important;
+  padding: 0;
+}
+
+.indew-popup-tea-box {
+  margin-top: 8px;
   padding: 8px 6px;
+  text-align: center;
+  background: rgba(255, 250, 244, 0.72);
+  border-radius: 8px;
 }
 
 #appreciate-area h3 {
@@ -232,7 +366,7 @@ h1::after {
   margin: 4px 0 !important;
 }
 
-#appreciate-area img {
+.indew-popup-tea-box > img {
   max-width: 168px !important;
   border-radius: 0 !important;
   border-style: solid;
@@ -288,12 +422,14 @@ h1::after {
   right: 2px;
   top: 50%;
   transform: translateY(-50%);
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   background-image: url("../assets/stationery/deco_wax_envelope.webp");
   background-size: contain;
   background-repeat: no-repeat;
   background-position: center;
+  opacity: 0.9;
+  filter: saturate(0.92);
   pointer-events: none;
 }
 

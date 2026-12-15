@@ -40,12 +40,11 @@ document.addEventListener("DOMContentLoaded", function () {
   if (footer) {
     footer.innerHTML = `
       <div style="display: flex; align-items: center; justify-content: center; gap: 6px;">
-        <span>版本 ${version} | 作者: ${author}</span>
-        <span>个人主页</span>
-        <a href="https://space.bilibili.com/82205" target="_blank" title="B站主页" style="display: flex; align-items: center; line-height: 1; color: #00a1d6;">
+        <span>版本 ${version} · ${author}</span>
+        <a href="https://space.bilibili.com/82205" target="_blank" title="B站主页" style="display: flex; align-items: center; line-height: 1; color: #8c6a64;">
           ${IconManager.render("brand_bilibili", "sm")}
         </a>
-        <a href="https://otokonoizumi.github.io" target="_blank" title="GitHub" style="display: flex; align-items: center; line-height: 1; color: #38312e;">
+        <a href="https://otokonoizumi.github.io" target="_blank" title="GitHub" style="display: flex; align-items: center; line-height: 1; color: #5c4d49;">
           ${IconManager.render("brand_github", "sm")}
         </a>
       </div>
@@ -284,31 +283,50 @@ document.addEventListener("DOMContentLoaded", function () {
       console.log("支持信息API返回数据:", data);
 
       if (data.enabled) {
-        // 构建支持信息内容
-        let contentHTML = `<div style="margin: 8px 0 6px 0; font-size: 14px; color: #ffd700;">✨ ❤️ ✨</div>`;
-
+        let innerBody = "";
         if (data.supportPicUrl) {
-          console.log("显示图片模式, type:", data.supportType);
-          contentHTML += `
-            <h3 style="margin: 5px 0 3px 0; font-size: 14px;">${data.title}</h3>
-            <p style="font-size: 12px; color: #666; margin: 2px 0;">${data.description}</p>
-            ${data.supportType === "donate" ? '<p style="font-size: 12px; color: #666; margin: 2px 0 5px 0;">B站年度大会员每月可以领免费的5B币券用来赞赏充电~</p>' : ""}
-            <img src="${data.supportPicUrl}" alt="${data.altText}" style="max-width: 180px; border-radius: 5px;">
+          innerBody = `
+            <h3 style="margin: 4px 0 2px; font-size: 13px;">${data.title}</h3>
+            <p style="font-size: 12px; color: #7c675b; margin: 2px 0;">${data.description}</p>
+            ${data.supportType === "donate" ? '<p style="font-size: 11px; color: #8c766a; margin: 2px 0 6px;">B站年度大会员每月可领免费 5B 币券充电支持~</p>' : ""}
+            <img src="${data.supportPicUrl}" alt="${data.altText || "支持作者"}">
           `;
         } else {
-          console.log("显示纯文字模式, type:", data.supportType);
-          contentHTML += `
-            <h3 style="margin: 5px 0 3px 0; font-size: 14px;">${data.title}</h3>
-            <p style="font-size: 12px; color: #666; margin: 2px 0 5px 0;">${data.description}</p>
-            <p style="font-size: 12px; color: #999; margin: 2px 0;">点击下方"个人主页"了解更多项目信息</p>
+          innerBody = `
+            <h3 style="margin: 4px 0 2px; font-size: 13px;">${data.title}</h3>
+            <p style="font-size: 12px; color: #7c675b; margin: 2px 0 4px;">${data.description}</p>
+            <p style="font-size: 11px; color: #8c766a; margin: 2px 0;">点击下方 GitHub / B站图标了解更多项目信息</p>
           `;
         }
 
-        // 设置内容并显示
-        appreciateArea.innerHTML = contentHTML;
+        // 默认折叠为一行简洁轻入口，点击后展开完整赞赏相纸
+        appreciateArea.innerHTML = `
+          <button type="button" id="toggle-appreciate-btn" class="indew-popup-row-link">
+            <span class="indew-row-link-left">
+              ${IconManager.render("achievement_gift", "sm indew-icon-inline")}
+              <span>请作者喝杯茶</span>
+            </span>
+            <span class="indew-row-arrow">›</span>
+          </button>
+          <div id="appreciate-expand-panel" class="indew-popup-tea-box" style="display: none;">
+            ${innerBody}
+          </div>
+        `;
         appreciateArea.style.display = "block";
+
+        const teaToggle = document.getElementById("toggle-appreciate-btn");
+        const teaPanel = document.getElementById("appreciate-expand-panel");
+        if (teaToggle && teaPanel) {
+          teaToggle.addEventListener("click", () => {
+            const isHidden = teaPanel.style.display === "none";
+            teaPanel.style.display = isHidden ? "block" : "none";
+            const arrow = teaToggle.querySelector(".indew-row-arrow");
+            if (arrow) {
+              arrow.textContent = isHidden ? "⌄" : "›";
+            }
+          });
+        }
       } else {
-        // 如果禁用，保持隐藏
         appreciateArea.style.display = "none";
       }
     } catch (error) {
@@ -677,17 +695,15 @@ document.addEventListener("DOMContentLoaded", function () {
     if (usageInstructions) usageInstructions.style.display = "none";
     if (featureList) featureList.style.display = "none";
 
-    // ========= 【核心变更】：身份与阶级色彩 (B站色系) =========
+    // 身份藏书票标记（哑光浅金 / 柔樱 / 灰青）
     const renderTierBadge = (tier) => {
       if (tier === "ultra") {
-        return `<span style="background: linear-gradient(135deg, #FFD700, #FFA500); color: #fff; padding: 2px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold; box-shadow: 0 2px 4px rgba(255,165,0,0.3);">Ultra</span>`;
-      } else if (tier === "pro") {
-        // B站专版粉红 #fb7299
-        return `<span style="background-color: #fb7299; color: #fff; padding: 2px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold;">Pro</span>`;
-      } else {
-        // B站标准蓝 #00a1d6
-        return `<span style="background-color: #00a1d6; color: #fff; padding: 2px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold;">Basic</span>`;
+        return `<span class="indew-tier-badge tier-ultra">Ultra</span>`;
       }
+      if (tier === "pro") {
+        return `<span class="indew-tier-badge tier-pro">Pro</span>`;
+      }
+      return `<span class="indew-tier-badge tier-basic">Basic</span>`;
     };
 
     // ========= 【核心变更】：智能折叠与平滑降级展示 =========
@@ -762,7 +778,7 @@ document.addEventListener("DOMContentLoaded", function () {
       expireHtml = `<div style="font-size: 12px; color: #888; margin-top: 6px;">普通用户，支持升级解锁多维度功能</div>`;
     }
 
-    // 生成收起视图（推荐任务）
+    // 生成收起视图（推荐任务，克制暖棕梅调）
     let recommendationHTML = "";
     const summaryItem = Array.isArray(data?.usage_info)
       ? data.usage_info.find((item) => item.show_in_summary === true)
@@ -772,7 +788,7 @@ document.addEventListener("DOMContentLoaded", function () {
       if (summaryItem.max_value) {
         progressText += ` / ${summaryItem.max_value}`;
       }
-      recommendationHTML = `<div style="font-size: 0.85em; color: #007bff; margin: 6px 0 5px 0;">${IconManager.render("achievement_gift", "sm indew-icon-inline")}${summaryItem.description} (可获得 ${progressText} 次)</div>`;
+      recommendationHTML = `<div class="indew-popup-task-tip">${IconManager.render("achievement_gift", "sm indew-icon-inline")}<span>${summaryItem.description} (可获得 ${progressText} 次)</span></div>`;
     }
 
     let accountTypeDisplay = data.account_type_display || "未知";
@@ -780,29 +796,24 @@ document.addEventListener("DOMContentLoaded", function () {
       accountTypeDisplay += `<span style="color: #28a745;"> (推广体验期至${data.trial_end_date})</span>`;
     }
 
-    // ========= 【总装组合】 =========
+    // ========= 【封面卡片总装：身份 → 今日额度 → 累计节省时间（主角） → 补充操作】 =========
     let statsHTML = `
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
-            <div style="font-size: 16px; font-weight: bold; color: #222; display: flex; align-items: center; gap: 8px;">
-                <span title="B站用户 ${data.uid || "未知 UID"}">${data.username || "神秘过客"}</span> 
+        <div class="indew-popup-card-head">
+            <div class="indew-popup-user-row">
+                <span title="B站用户 ${data.uid || "未知 UID"}">${data.username || "神秘过客"}</span>
                 ${renderTierBadge(data.tier)}
             </div>
-            <span style="font-size: 10px; color: #aaa;" title="数据时间戳">更新: ${data.updateTimeDisplay || "刚刚"}</span>
+            <span class="indew-popup-update-time" title="数据时间戳">更新于 ${data.updateTimeDisplay || "刚刚"}</span>
         </div>
         ${expireHtml}
         ${quotaHtml}
+        <div class="indew-popup-hero-stat">
+            <div class="indew-popup-hero-label">累计节省时间</div>
+            <div class="indew-popup-hero-time">${data.total_ads_duration_display || "0秒"}</div>
+            <div class="indew-popup-hero-sub">已处理 ${data.total_videos_with_ads !== undefined ? data.total_videos_with_ads : "0"} 个含广告视频</div>
+        </div>
         ${activationHtml}
         ${recommendationHTML}
-        <div style="margin-top: 15px; border-top: 1px dashed #ccc; padding-top: 10px; font-size: 13px; color: #666;">
-            <div style="display: flex; justify-content: space-between;">
-                <span>总共为您节省时间</span>
-                <span style="color: #fb7299; font-weight: bold;">${data.total_ads_duration_display || "0秒"}</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; margin-top: 4px;">
-                <span>处理含广视频</span>
-                <span>${data.total_videos_with_ads !== undefined ? data.total_videos_with_ads : "0"} 个</span>
-            </div>
-        </div>
     `;
 
     userStatsArea.innerHTML = statsHTML;

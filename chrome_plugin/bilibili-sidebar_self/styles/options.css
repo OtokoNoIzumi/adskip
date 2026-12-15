@@ -107,26 +107,25 @@ h1::after {
   display: block;
 }
 
-/* 主卡片大底板：粉暖缝线 9-Slice + 右上角黄铜回形针 */
+/* 主卡片活页纸本底板：平铺和纸纹理 + 固定节距细虚线框（避免大卡片拉伸畸变） */
 .section {
   position: relative;
-  background-color: transparent;
-  border-radius: 0;
-  border-style: solid;
-  border-width: 14px 16px;
-  border-image-source: url("../assets/stationery/options_card_9slice.webp");
-  border-image-slice: 38 38 38 38 fill;
-  border-image-repeat: stretch;
-  padding: 6px 10px 10px;
+  background-color: #fdfbf7;
+  background-image: url("../assets/stationery/paper_tile.webp");
+  background-repeat: repeat;
+  background-size: 320px auto;
+  border: 1.5px dashed rgba(196, 152, 165, 0.52);
+  border-radius: 10px;
+  padding: 20px 24px;
   margin-bottom: 20px;
-  filter: drop-shadow(0 2px 6px rgba(92, 77, 73, 0.08));
+  box-shadow: 0 3px 14px rgba(92, 77, 73, 0.08);
 }
 
 .section:first-child::after {
   content: "";
   position: absolute;
-  top: -22px;
-  right: 8px;
+  top: -16px;
+  right: 16px;
   width: 24px;
   height: 40px;
   background-image: url("../assets/stationery/deco_paperclip.webp");
@@ -302,9 +301,11 @@ button:hover {
 }
 
 .preset-buttons {
-  margin-top: 10px;
+  margin-top: 8px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  max-width: 430px;
   gap: 8px;
 }
 
@@ -316,9 +317,10 @@ button:hover {
   color: var(--indew-text-heading);
   font-size: 12px;
   font-weight: 600;
-  padding: 1px 8px;
+  padding: 1px 6px;
   line-height: 1.35;
   margin: 0;
+  white-space: nowrap;
 }
 
 .preset-button:hover,
@@ -326,8 +328,8 @@ button:hover {
   filter: brightness(0.98);
 }
 
-#reset-data,
-.whitelist-btn-delete {
+/* 最终不可逆清空操作保留实心朱红按钮 */
+#reset-data {
   border-image-source: url("../assets/stationery/btn_danger_9slice.webp");
   border-image-slice: var(--indew-btn-slice-danger);
   border-width: var(--indew-btn-width-pill);
@@ -335,6 +337,22 @@ button:hover {
   text-shadow: 0 1px 1px rgba(120, 30, 30, 0.35);
   padding: 1px 10px;
   line-height: 1.35;
+}
+
+/* 列表级移除/启用/禁用采用克制薄纸描边，避免红块压过列表主角 */
+.whitelist-btn-delete {
+  border-image-source: none;
+  border: 1px solid #e6b4ac;
+  border-radius: 6px;
+  background-color: #fdf1ef;
+  color: #b8322a;
+  padding: 4px 10px;
+  font-weight: 600;
+}
+
+.whitelist-btn-delete:hover {
+  background-color: #fae3df;
+  border-color: #d98e82;
 }
 
 .whitelist-btn-enable {
@@ -559,17 +577,17 @@ button:hover {
   color: var(--indew-text-main);
 }
 
-/* 使用说明 */
+/* 使用说明（平铺和纸卡片，不拉伸边框贴图） */
 .usage-instructions {
-  background-color: transparent;
-  border-style: solid;
-  border-width: 14px 16px;
-  border-image-source: url("../assets/stationery/options_card_9slice.webp");
-  border-image-slice: 38 38 38 38 fill;
-  border-image-repeat: stretch;
-  padding: 6px 10px 10px;
+  background-color: #fdfbf7;
+  background-image: url("../assets/stationery/paper_tile.webp");
+  background-repeat: repeat;
+  background-size: 320px auto;
+  border: 1.5px dashed rgba(196, 152, 165, 0.5);
+  border-radius: 10px;
+  padding: 18px 22px;
   margin-top: 18px;
-  filter: drop-shadow(0 2px 6px rgba(92, 77, 73, 0.08));
+  box-shadow: 0 3px 12px rgba(92, 77, 73, 0.08);
 }
 
 .usage-instructions h2 {
