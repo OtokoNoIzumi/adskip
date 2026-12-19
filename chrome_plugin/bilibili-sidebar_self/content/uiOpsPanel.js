@@ -1,5 +1,10 @@
 /**
  * uiOpsPanel.js - 广告跳过与运维二级设置抽屉及额度耗尽引导模块
+ *
+ * 双向关联（策略真相源与协议）：
+ * - 后端 SSOT：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
+ * - 接口契约：Project_BILI_Tools/adskip_frontend_contract.md
+ * - 本文件入口：抽屉「重新听译分析」（#adskip-reanalyze）→ analysisMode: "force_retranscribe"
  */
 
 (function () {
@@ -684,6 +689,8 @@
         }
       });
 
+    // 抽屉「重新听译分析」按钮 → 传 force_retranscribe（三步全重跑，含重新调用 gemini-decision-2）
+    // 双向关联后端策略真相源：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
     document
       .getElementById("adskip-reanalyze")
       .addEventListener("click", async function () {

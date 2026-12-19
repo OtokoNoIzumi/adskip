@@ -1,6 +1,11 @@
 /**
  * adDetection.js - 广告检测模块
  * 实现基于字幕的广告检测和处理功能
+ *
+ * 双向关联（策略真相源与协议）：
+ * - 后端 SSOT：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
+ * - 接口契约：Project_BILI_Tools/adskip_frontend_contract.md
+ * - 本文件入口：5s 定时自动检测 / 准备态状态胶囊 → analysisMode: "auto_passive"
  */
 
 "use strict";
@@ -766,7 +771,7 @@ async function processVideoAdStatus(
           updateVideoStatus(VIDEO_STATUS.UNDETECTED, {}, "自动检测失败");
         }
       }
-    }, 10000); // 10秒延迟
+    }, 5000); // 5秒延迟（对应后端 pipeline_policy.py 的 auto_passive 分诊入口）
 
     adskipUtils.logDebug(
       `[AdSkip广告检测] 已设置自动检测定时器 (ID: ${autoDetectTimerId}). 状态保持 PREPARE.`,
@@ -895,6 +900,9 @@ async function sendDetectionRequest(subtitleData) {
     }
     adskipUtils.logDebug("[AdSkip广告检测] - 用户信息:", userInfo);
     // 准备请求数据：统一透传唯一意图枚举 analysisMode（并附带兼容旧字段）
+    // 双向关联后端策略真相源：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
+    // 按钮映射：5s 定时/准备态胶囊 → auto_passive；ui.js「立即分析」→ manual_upgrade；
+    //          ui.js 右上角 ↻ → force_reanalyze；uiOpsPanel.js「重新听译分析」→ force_retranscribe
     const analysisMode = subtitleData.analysisMode || "auto_passive";
     const isForceAnalyze =
       analysisMode === "force_reanalyze" ||

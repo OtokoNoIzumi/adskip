@@ -1,6 +1,11 @@
 /**
  * ui.js - 用户界面模块（主侧栏 Dock 骨架、状态耳标与同屏阅读器）
  * 对外唯一入口为 window.adskipUI；内部与 window.adskipUIOpsPanel 确定协作
+ *
+ * 双向关联（策略真相源与协议）：
+ * - 后端 SSOT：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
+ * - 接口契约：Project_BILI_Tools/adskip_frontend_contract.md
+ * - 本文件入口：中间「立即分析」→ "manual_upgrade"｜右上角 ↻ 按钮 → "force_reanalyze"
  */
 
 "use strict";
@@ -276,6 +281,8 @@ async function copyTextWithToast(text, successMsg) {
   }
 }
 
+// 双向关联后端策略真相源：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
+// 中间「立即分析」默认传 manual_upgrade（遇 v0_legacy_ad / v1_ad_only / v1_entertainment_skip 原地升级为 v1，复用 decision 缓存）
 async function triggerManualVideoAnalysis(analysisMode = "manual_upgrade") {
   const subtitleData = await adskipAdDetection.getVideoSubtitleData(false);
   if (!subtitleData || !subtitleData.hasSubtitle) {
@@ -2171,6 +2178,8 @@ async function ensureSubtitleTimelineUI() {
   );
   if (headerReanalyzeBtn && !headerReanalyzeBtn.dataset.bound) {
     headerReanalyzeBtn.dataset.bound = "1";
+    // 右上角 ↻ 按钮 → 传 force_reanalyze（跳过 v1 缓存强制重跑分析与裁判，复用字幕与 decision 缓存）
+    // 双向关联后端策略真相源：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
     headerReanalyzeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       triggerManualVideoAnalysis("force_reanalyze");
