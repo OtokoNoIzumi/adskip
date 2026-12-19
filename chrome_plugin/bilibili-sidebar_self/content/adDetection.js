@@ -318,8 +318,9 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     "quota-exhausted",
   );
 
-  // 清除可能的动画类
+  // 清除可能的动画类与准备态提示文案
   button.style.animation = "";
+  button.removeAttribute("title");
 
   // 设置新状态
   switch (status) {
@@ -361,6 +362,7 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     case VIDEO_STATUS.PREPARE:
       button.classList.add("prepare");
       button.innerHTML = `${IconManager.render("btn_hourglass", "sm indew-icon-inline")}少女准备中...`;
+      button.title = "点击立即开始分析";
       delete button.dataset.adTimestamps;
       break;
 
@@ -479,15 +481,18 @@ async function processVideoAdStatus(
           userInfo?.uid &&
           basicVideoInfo.owner.mid === userInfo.uid
         ) {
-          adskipUtils.logDebug("[AdSkip广告检测] 检测到自己的视频，跳过检测");
-          statusResult.status = VIDEO_STATUS.NO_ADS;
+          adskipUtils.logDebug(
+            "[AdSkip广告检测] 检测到自己的视频，跳过自动检测（保留手动分析入口）",
+          );
+          statusResult.status = VIDEO_STATUS.UNDETECTED;
           statusResult.source = "own_video_skip";
           statusResult.currentAdTimestamps = [];
           statusResult.statusData = {};
+          adskipVideoMonitor.stopAdSkipMonitor();
           updateVideoStatus(
             statusResult.status,
             statusResult.statusData,
-            "跳过自己的视频",
+            "跳过自己视频的自动检测，可手动点击分析",
           );
 
           return statusResult;
@@ -855,6 +860,70 @@ function signRequest(data) {
 }
 
 /**
+ * 将后端返回的广告边界吸附至当前视频原生浮点字幕行（±toleranceSeconds 窗口内）。
+ * 仅在回映后仍保持 end > start 时生效，无字幕时原样返回。
+ */
+function snapAdTimestampsToSubtitles(
+  adTimestamps,
+  subtitles,
+  toleranceSeconds = 1.0,
+) {
+  if (!Array.isArray(adTimestamps) || adTimestamps.length === 0) {
+    return [];
+  }
+  if (!Array.isArray(subtitles) || subtitles.length === 0) {
+    return adTimestamps;
+  }
+
+  const validSubtitles = subtitles
+    .map((item) => {
+      const from = Number(item?.from);
+      if (!Number.isFinite(from)) return null;
+      const rawTo = Number(item?.to);
+      const to = Number.isFinite(rawTo) && rawTo >= from ? rawTo : from;
+      return { from, to };
+    })
+    .filter(Boolean);
+
+  if (validSubtitles.length === 0) {
+    return adTimestamps;
+  }
+
+  const findNearest = (target, field) => {
+    let bestValue = target;
+    let bestDiff = toleranceSeconds + 1e-9;
+    for (const sub of validSubtitles) {
+      const candidate = sub[field];
+      const diff = Math.abs(candidate - target);
+      if (diff <= toleranceSeconds && diff < bestDiff) {
+        bestDiff = diff;
+        bestValue = candidate;
+      }
+    }
+    return bestValue;
+  };
+
+  return adTimestamps.map((seg) => {
+    if (!seg || typeof seg !== "object") return seg;
+    const start = Number(seg.start_time);
+    const end = Number(seg.end_time);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return seg;
+
+    const snappedStart = findNearest(start, "from");
+    const snappedEnd = findNearest(end, "to");
+
+    if (snappedEnd > snappedStart) {
+      return {
+        ...seg,
+        start_time: snappedStart,
+        end_time: snappedEnd,
+      };
+    }
+    return seg;
+  });
+}
+
+/**
  * 发送检测请求到服务端
  * @param {Object} subtitleData - 包含视频和字幕信息的数据对象
  * @returns {Promise<Object>} 广告检测结果
@@ -872,7 +941,15 @@ async function sendDetectionRequest(subtitleData) {
     adskipUtils.logDebug("[AdSkip广告检测] - 清除了待执行的自动检测定时器");
   }
 
-  // 更新按钮状态为检测中
+  const analysisMode = subtitleData?.analysisMode || "auto_passive";
+  const isForceAnalyze =
+    analysisMode === "force_reanalyze" ||
+    analysisMode === "force_retranscribe";
+
+  // 强制重检时仅停止监控并清空内存广告状态（不写空本地存储），随后交由 updateVideoStatus 统一刷新面板
+  if (isForceAnalyze) {
+    adskipVideoMonitor.stopAdSkipMonitor();
+  }
   updateVideoStatus(VIDEO_STATUS.DETECTING, {}, "发送检测请求");
 
   try {
@@ -909,10 +986,6 @@ async function sendDetectionRequest(subtitleData) {
     // 双向关联后端策略真相源：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
     // 按钮映射：5s 定时/准备态胶囊 → auto_passive；ui.js「立即分析」→ manual_upgrade；
     //          ui.js 右上角 ↻ → force_reanalyze；uiOpsPanel.js「重新听译分析」→ force_retranscribe
-    const analysisMode = subtitleData.analysisMode || "auto_passive";
-    const isForceAnalyze =
-      analysisMode === "force_reanalyze" ||
-      analysisMode === "force_retranscribe";
     const requestData = {
       videoId: videoId,
       title: subtitleData.title || "",
@@ -1071,9 +1144,18 @@ async function sendDetectionRequest(subtitleData) {
       };
     }
 
-    const adTimestamps = Array.isArray(result.ad_timestamps)
+    const rawAdTimestamps = Array.isArray(result.ad_timestamps)
       ? result.ad_timestamps
       : [];
+    const activeSubtitles =
+      Array.isArray(subtitleData?.subtitle_contents?.[0]) &&
+      subtitleData.subtitle_contents[0].length > 0
+        ? subtitleData.subtitle_contents[0]
+        : forcedSubtitleCache.get(videoId) || [];
+    const adTimestamps = snapAdTimestampsToSubtitles(
+      rawAdTimestamps,
+      activeSubtitles,
+    );
     const timeline = Array.isArray(result.timeline) ? result.timeline : [];
     const timelineGaps = Array.isArray(result.timeline_gaps)
       ? result.timeline_gaps
@@ -1391,15 +1473,23 @@ async function triggerManualDetectionForCurrentVideo() {
   const currentStatus = parseInt(
     button?.dataset.status || VIDEO_STATUS.UNDETECTED,
   );
-  if (currentStatus !== VIDEO_STATUS.UNDETECTED) {
+  if (
+    currentStatus !== VIDEO_STATUS.UNDETECTED &&
+    currentStatus !== VIDEO_STATUS.PREPARE
+  ) {
     adskipUtils.logDebug(
-      `[AdSkip广告检测] - 当前状态 (${currentStatus}) 非 UNDETECTED，跳过手动检测`,
+      `[AdSkip广告检测] - 当前状态 (${currentStatus}) 非 UNDETECTED/PREPARE，跳过手动检测`,
     );
     return;
   }
 
+  const isFromPrepare = currentStatus === VIDEO_STATUS.PREPARE;
   const videoId = adskipUtils.getCurrentVideoId().id;
-  adskipUtils.logDebug("[AdSkip广告检测] - 状态为 UNDETECTED，尝试手动检测");
+  adskipUtils.logDebug(
+    isFromPrepare
+      ? "[AdSkip广告检测] - 状态为 PREPARE，取消自动倒计时并立即开始检测"
+      : "[AdSkip广告检测] - 状态为 UNDETECTED，尝试手动检测",
+  );
 
   if (autoDetectTimerId) {
     clearTimeout(autoDetectTimerId);
@@ -1431,8 +1521,10 @@ async function triggerManualDetectionForCurrentVideo() {
     adskipUtils.logDebug(
       "[AdSkip广告检测] - 字幕数据获取成功，发送检测请求...",
     );
-    // 用户主动点击主按钮，统一标记为 manual_upgrade（允许原地升级历史 v0_legacy_ad）
-    subtitleData.analysisMode = "manual_upgrade";
+    // 从 PREPARE 点击立即开始时保留 auto_passive；从 UNDETECTED 主动点击维持 manual_upgrade
+    subtitleData.analysisMode = isFromPrepare
+      ? "auto_passive"
+      : "manual_upgrade";
     await sendDetectionRequest(subtitleData);
   } catch (error) {
     // sendDetectionRequest 内部已经处理了错误和状态恢复
@@ -1500,13 +1592,16 @@ function setupManualDetectionTrigger(button) {
       `(${currentStatus})`,
     );
 
-    if (currentStatus === VIDEO_STATUS.UNDETECTED) {
+    if (
+      currentStatus === VIDEO_STATUS.UNDETECTED ||
+      currentStatus === VIDEO_STATUS.PREPARE
+    ) {
       await triggerManualDetectionForCurrentVideo();
     } else if (currentStatus === VIDEO_STATUS.NO_SUBTITLE) {
       await triggerTranscribeForCurrentVideoWithToast();
     } else {
       adskipUtils.logDebug(
-        `[AdSkip广告检测] - 当前状态 (${currentStatus}) 非 UNDETECTED，不执行特殊操作`,
+        `[AdSkip广告检测] - 当前状态 (${currentStatus}) 非可触发检测态，不执行特殊操作`,
       );
     }
   });

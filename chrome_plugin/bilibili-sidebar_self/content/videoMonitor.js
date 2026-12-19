@@ -93,6 +93,19 @@ function setupPlaybackTimeMonitor() {
 }
 
 /**
+ * 停止当前视频的广告跳过监控并清空内存广告状态与进度条标记（不改写本地存储）
+ */
+function stopAdSkipMonitor() {
+  if (window.adSkipCheckInterval) {
+    clearInterval(window.adSkipCheckInterval);
+    window.adSkipCheckInterval = null;
+  }
+  currentAdTimestamps = [];
+  manualAdExemption = null;
+  markAdPositionsOnProgressBar();
+}
+
+/**
  * 设置广告跳过监控
  * @param {Array} adTimestamps 广告时间戳数组
  */
@@ -1194,6 +1207,7 @@ function resetSkipIntroOutroState() {
 // 导出模块函数
 window.adskipVideoMonitor = {
   setupAdSkipMonitor,
+  stopAdSkipMonitor,
   allowAdSegmentOnce,
   checkAndSkip,
   markAdPositionsOnProgressBar,

@@ -1397,7 +1397,8 @@ function renderSubtitleInsightPanel(insightData) {
     let emptyHint = "暂无当前视频的大纲与评价数据";
     let showAnalyzeBtn = true;
     if (videoStatus === 5) {
-      emptyHint = "准备中，即将自动提取要点（也可点击上方按钮立即开始）";
+      emptyHint =
+        "准备中，即将自动提取要点（也可点击左上角「少女准备中...」立即开始）";
       showAnalyzeBtn = false;
     } else if (videoStatus === 4) {
       emptyHint = "正在提取视频结构与要点，请稍候…";
@@ -1504,7 +1505,7 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
     return;
   }
 
-  if (subtitleTimelineVideoId !== currentVideoId) {
+  if (subtitleTimelineVideoId !== currentVideoId || adRanges.length === 0) {
     revealedAdRangeKeys.clear();
   }
   subtitleTimelineVideoId = currentVideoId;
@@ -2495,9 +2496,10 @@ function createLinkGenerator() {
       if (
         !isFromManualSetup &&
         (button.classList.contains("undetected") ||
-          button.classList.contains("no-subtitle"))
+          button.classList.contains("no-subtitle") ||
+          button.classList.contains("prepare"))
       ) {
-        // 未检测或无字幕时由 adDetection.js 触发检测/转录，不额外弹出设置页
+        // 未检测、无字幕或准备中时不额外弹出设置页
         return;
       }
 
