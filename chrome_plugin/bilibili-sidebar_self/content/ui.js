@@ -513,17 +513,27 @@ function mountStatusButtonIntoDock() {
   }
 }
 
-function buildCollapsedCardSignature(insightData) {
-  const button = document.getElementById("adskip-button");
-  const statusKey = resolveStatusKeyFromButton(button);
+/**
+ * 解析耳标/卡片签名共用的状态文案：暂停跳过、处理阶段文案优先于默认文案
+ */
+function resolveDockStatusLabel(statusKey, button) {
   const statusMeta = DOCK_STATUS_META[statusKey] || DOCK_STATUS_META.undetected;
   const isAutoSkipPaused =
     !currentExceptionState.globalEnabled ||
     currentExceptionState.whitelistEnabled;
-  const statusLabel =
-    statusKey === "has-ads" && isAutoSkipPaused
-      ? statusMeta.pausedLabel
-      : statusMeta.label;
+  if (statusKey === "has-ads" && isAutoSkipPaused) {
+    return statusMeta.pausedLabel;
+  }
+  if (statusKey === "detecting" && button?.dataset.phaseLabel) {
+    return button.dataset.phaseLabel;
+  }
+  return statusMeta.label;
+}
+
+function buildCollapsedCardSignature(insightData) {
+  const button = document.getElementById("adskip-button");
+  const statusKey = resolveStatusKeyFromButton(button);
+  const statusLabel = resolveDockStatusLabel(statusKey, button);
   const valueScore =
     typeof insightData?.value_score === "number"
       ? insightData.value_score
@@ -853,13 +863,7 @@ function renderCollapsedToggleCard(insightData) {
   const button = document.getElementById("adskip-button");
   const statusKey = resolveStatusKeyFromButton(button);
   const statusMeta = DOCK_STATUS_META[statusKey] || DOCK_STATUS_META.undetected;
-  const isAutoSkipPaused =
-    !currentExceptionState.globalEnabled ||
-    currentExceptionState.whitelistEnabled;
-  const statusLabel =
-    statusKey === "has-ads" && isAutoSkipPaused
-      ? statusMeta.pausedLabel
-      : statusMeta.label;
+  const statusLabel = resolveDockStatusLabel(statusKey, button);
 
   toggleBtn.innerHTML = "";
 

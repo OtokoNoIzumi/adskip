@@ -295,6 +295,12 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     delete button.dataset.recommendationReason;
   }
 
+  if (data.phase_label && typeof data.phase_label === "string") {
+    button.dataset.phaseLabel = data.phase_label;
+  } else {
+    delete button.dataset.phaseLabel;
+  }
+
   if (data.main_point && typeof data.main_point === "string") {
     button.dataset.mainPoint = data.main_point;
   } else {
@@ -346,7 +352,7 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
 
     case VIDEO_STATUS.DETECTING:
       button.classList.add("detecting");
-      button.innerHTML = `${IconManager.render("btn_hourglass", "sm indew-icon-inline")}在检测啦！`;
+      button.innerHTML = `${IconManager.render("btn_hourglass", "sm indew-icon-inline")}${data.phase_label || "在检测啦！"}`;
       // 应用动画
       button.style.animation = "adskip-pulse 1.5s infinite";
       delete button.dataset.adTimestamps;
@@ -1226,6 +1232,7 @@ async function forceTranscribeForCurrentVideo(options = {}) {
   if (!button) return { success: false, message: "无可操作按钮" };
   const analysisMode = options?.analysisMode || "manual_upgrade";
   const forceTranscribe = analysisMode === "force_retranscribe";
+  let transcribeSucceeded = false;
 
   try {
     const quota = await adskipStorage.getQuotaEntitlement(
@@ -1236,14 +1243,18 @@ async function forceTranscribeForCurrentVideo(options = {}) {
       return { success: false, message: quota.message || "今日听译次数已用完" };
     }
 
+    // 额度通过后立即切换全局状态，使外侧耳标与手书面板同步显示处理中
+    updateVideoStatus(
+      VIDEO_STATUS.DETECTING,
+      { phase_label: "听译中" },
+      "语音转录处理中",
+    );
+
     // 先获取一次视频基础信息和权限
     const videoData = await adskipSubtitleService.getVideoData(false);
     if (!videoData || !videoData.bvid || !videoData.cid) {
       throw new Error("无法获取视频标识");
     }
-
-    // 修改UI状态为获取音频链接
-    button.innerHTML = "正在获取音频流...";
 
     // 1. 获取带有鉴权的 B站 dash 音频源
     const playUrlRes = await fetch(
@@ -1266,15 +1277,11 @@ async function forceTranscribeForCurrentVideo(options = {}) {
       throw new Error("无法从B站接口解析出音频源");
     }
 
-    button.innerHTML = "正在下载音频...";
-
     // 2. 将音频内容下载至缓存在本地内存的Blob对象
     const audioRes = await fetch(dashAudioUrl);
     if (!audioRes.ok)
       throw new Error(`音频流下载失败: HTTP ${audioRes.status}`);
     const audioBlob = await audioRes.blob();
-
-    button.innerHTML = "正在提交听译(需较长时间)...";
 
     // 3. 构建表单发送到后端 - 透传唯一意图 analysisMode 与兼容字段 forceTranscribe
     const formData = new FormData();
@@ -1345,7 +1352,6 @@ async function forceTranscribeForCurrentVideo(options = {}) {
         );
       }
 
-      button.innerHTML = "录入成功，开始检测...";
       // 唯一意图推进：若本次产出了全新转录字幕且非三步全重跑，则升级检测意图为 force_reanalyze
       const subtitleData = await getVideoSubtitleData(true);
       const detectMode =
@@ -1361,6 +1367,7 @@ async function forceTranscribeForCurrentVideo(options = {}) {
         analysisMode: detectMode,
       };
       await sendDetectionRequest(mergedSubtitleData);
+      transcribeSucceeded = true;
       return { success: true, message: "转录成功并已启动重检测" };
     } else {
       throw new Error("服务端返回了成功状态但并未包含有效的字幕内容");
@@ -1369,8 +1376,8 @@ async function forceTranscribeForCurrentVideo(options = {}) {
     adskipUtils.logDebug("[AdSkip广告检测] 强制提取过程错误:", e);
     return { success: false, message: e.message || "操作失败" };
   } finally {
-    // 恢复状态的逻辑由后续 sendDetectionRequest 控制，如果失败我们重置
-    if (button && button.innerHTML.includes("...")) {
+    // 成功路径的状态由 sendDetectionRequest 接管；未成功则恢复为无字幕
+    if (!transcribeSucceeded && button?.dataset.status === String(VIDEO_STATUS.DETECTING)) {
       updateVideoStatus(VIDEO_STATUS.NO_SUBTITLE, {}, "恢复原样");
     }
   }
