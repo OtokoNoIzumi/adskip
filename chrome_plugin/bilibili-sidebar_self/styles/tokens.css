@@ -11,14 +11,15 @@
   --indew-text-heading: #5c4d49;
   --indew-text-meta: #7a5c63;
   --indew-brand: #fb7299;
+  --indew-dock-top: 64px;
 
   /* 2. 全局与 Dock 内部 z-index 阶梯（已接入各分区样式） */
   --indew-z-drawer: 25;
   --indew-z-export-menu: 600;
-  --indew-z-dock-peek: 9999;
-  --indew-z-dock: 10000;
+  --indew-z-dock-peek: 999;
+  --indew-z-dock: 1000;
+  --indew-z-hover-tip: 1001;
   --indew-z-admin: 10001;
-  --indew-z-hover-tip: 10002;
   --indew-z-toast: 10003;
 
   /* 2.5 9-Slice 按钮参数化令牌（SSOT，按贴图真实圆角/缝线/下阴影比例等比定义，全仓共用） */

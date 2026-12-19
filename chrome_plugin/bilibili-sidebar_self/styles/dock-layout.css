@@ -254,15 +254,16 @@
 
 .adskip-subtitle-panel {
   position: fixed;
-  top: 0;
+  top: var(--indew-dock-top, 64px);
   right: 0;
   width: 360px;
   max-width: 92vw;
-  height: 100vh;
-  max-height: 100vh;
+  height: calc(100vh - var(--indew-dock-top, 64px));
+  max-height: calc(100vh - var(--indew-dock-top, 64px));
   background: var(--indew-bg-paper);
   color: var(--indew-text-main);
   border: none;
+  border-top: 1px solid var(--indew-border);
   border-left: 1px solid var(--indew-border);
   border-radius: 0;
   z-index: var(--indew-z-dock);
@@ -279,7 +280,7 @@
 
 .indew-edge-peek-zone {
   position: fixed;
-  top: 64px;
+  top: var(--indew-dock-top, 64px);
   right: 0;
   bottom: 48px;
   width: 18px;
