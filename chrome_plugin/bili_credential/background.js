@@ -9,6 +9,8 @@
 let currentData = null;
 let apiEndpoint = null;
 let adminSecretKey = null;
+let secondaryApiEndpoint = null;
+let secondaryAdminSecretKey = null;
 let accountId = null;
 
 // 从存储加载数据
@@ -17,16 +19,22 @@ async function loadStoredData() {
     const result = await chrome.storage.local.get([
       "apiEndpoint",
       "adminSecretKey",
+      "secondaryApiEndpoint",
+      "secondaryAdminSecretKey",
       "accountId",
       "credentialData",
     ]);
     apiEndpoint = result.apiEndpoint || null;
     adminSecretKey = result.adminSecretKey || null;
+    secondaryApiEndpoint = result.secondaryApiEndpoint || null;
+    secondaryAdminSecretKey = result.secondaryAdminSecretKey || null;
     accountId = result.accountId || null;
     currentData = result.credentialData || null;
     console.log("[BiliCredential] 从存储加载数据完成", {
       hasApiEndpoint: !!apiEndpoint,
       hasAdminSecretKey: !!adminSecretKey,
+      hasSecondaryEndpoint: !!secondaryApiEndpoint,
+      hasSecondaryKey: !!secondaryAdminSecretKey,
       hasAccountId: !!accountId,
       hasData: !!currentData,
       dataTimestamp: currentData?.timestamp,
@@ -61,13 +69,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       });
     return true; // 异步响应
   } else if (message.action === "setApiSettings") {
-    // 设置API配置
-    apiEndpoint = message.endpoint;
-    adminSecretKey = message.adminSecretKey;
-    accountId = message.accountId;
+    // 设置API配置（支持可选第二同步端点）
+    apiEndpoint = message.endpoint || null;
+    adminSecretKey = message.adminSecretKey || null;
+    secondaryApiEndpoint = message.secondaryEndpoint || null;
+    secondaryAdminSecretKey = message.secondaryAdminSecretKey || null;
+    accountId = message.accountId || null;
     chrome.storage.local.set({
       apiEndpoint: apiEndpoint,
       adminSecretKey: adminSecretKey,
+      secondaryApiEndpoint: secondaryApiEndpoint,
+      secondaryAdminSecretKey: secondaryAdminSecretKey,
       accountId: accountId,
     });
     sendResponse({ success: true });
@@ -77,6 +89,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       success: true,
       endpoint: apiEndpoint,
       adminSecretKey: adminSecretKey,
+      secondaryEndpoint: secondaryApiEndpoint,
+      secondaryAdminSecretKey: secondaryAdminSecretKey,
       accountId: accountId,
     });
   } else if (message.action === "manualSync") {
@@ -300,53 +314,94 @@ async function getLocalStorageData(tabId) {
 }
 
 /**
- * 同步数据到API
+ * 向单个端点同步数据（带最多 3 次重试）
  */
-async function syncDataToAPI() {
-  if (!apiEndpoint || !adminSecretKey || !currentData) {
-    console.log("[BiliCredential] 跳过同步：无API端点、无管理员密钥或无数据");
-    return { success: false, reason: "missing_config_or_data" };
-  }
-
+async function syncSingleEndpoint({ label, endpoint, secretKey }) {
   const maxRetries = 3;
   let lastError = null;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      console.log(`[BiliCredential] 尝试同步数据到API (第${attempt}次)...`);
+      console.log(`[BiliCredential] [${label}] 尝试同步 (第${attempt}次)...`);
 
       const requestData = {
         ...currentData,
-        admin_secret_key: adminSecretKey,
+        admin_secret_key: secretKey,
       };
 
-      const response = await fetch(apiEndpoint, {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Admin-Secret-Key": adminSecretKey,
+          "X-Admin-Secret-Key": secretKey,
         },
         body: JSON.stringify(requestData),
       });
 
       if (response.ok) {
         const result = await response.json();
-        console.log("[BiliCredential] 数据同步成功:", result);
-        return { success: true, attempt, result };
+        console.log(`[BiliCredential] [${label}] 同步成功:`, result);
+        return { label, endpoint, success: true, attempt, result };
       } else {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
     } catch (error) {
       lastError = error;
-      console.error(`[BiliCredential] 第${attempt}次同步失败:`, error);
+      console.error(`[BiliCredential] [${label}] 第${attempt}次同步失败:`, error);
 
       if (attempt < maxRetries) {
-        // 等待后重试
         await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
       }
     }
   }
 
-  console.error("[BiliCredential] 所有同步尝试都失败了");
-  return { success: false, error: lastError?.message, attempts: maxRetries };
+  return {
+    label,
+    endpoint,
+    success: false,
+    error: lastError?.message,
+    attempts: maxRetries,
+  };
+}
+
+/**
+ * 同步数据到所有已配置的API端点（自动与手动共用）
+ */
+async function syncDataToAPI() {
+  if (!currentData) {
+    console.log("[BiliCredential] 跳过同步：无凭证数据");
+    return { success: false, reason: "missing_data", results: [] };
+  }
+
+  const targets = [];
+  if (apiEndpoint && adminSecretKey) {
+    targets.push({
+      label: "主端点",
+      endpoint: apiEndpoint,
+      secretKey: adminSecretKey,
+    });
+  }
+  if (secondaryApiEndpoint && secondaryAdminSecretKey) {
+    targets.push({
+      label: "第二端点",
+      endpoint: secondaryApiEndpoint,
+      secretKey: secondaryAdminSecretKey,
+    });
+  }
+
+  if (targets.length === 0) {
+    console.log("[BiliCredential] 跳过同步：未配置任何完整API端点");
+    return { success: false, reason: "missing_config", results: [] };
+  }
+
+  const results = await Promise.all(targets.map(syncSingleEndpoint));
+  const allOk = results.every((r) => r.success);
+  return {
+    success: allOk,
+    results,
+    // 兼容单字段读取
+    attempt: results[0]?.attempt || 1,
+    result: results[0]?.result,
+    error: results.find((r) => !r.success)?.error,
+  };
 }

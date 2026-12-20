@@ -11,6 +11,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   const timestampEl = document.getElementById("timestamp");
   const apiEndpointEl = document.getElementById("apiEndpoint");
   const adminSecretKeyEl = document.getElementById("adminSecretKey");
+  const secondaryApiEndpointEl = document.getElementById("secondaryApiEndpoint");
+  const secondaryAdminSecretKeyEl = document.getElementById("secondaryAdminSecretKey");
   const accountIdEl = document.getElementById("accountId");
   const saveApiBtn = document.getElementById("saveApi");
   const syncNowBtn = document.getElementById("syncNow");
@@ -129,6 +131,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (response.success) {
         apiEndpointEl.value = response.endpoint || "";
         adminSecretKeyEl.value = response.adminSecretKey || "";
+        secondaryApiEndpointEl.value = response.secondaryEndpoint || "";
+        secondaryAdminSecretKeyEl.value = response.secondaryAdminSecretKey || "";
         accountIdEl.value = response.accountId || "";
       }
     } catch (error) {
@@ -140,15 +144,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   async function saveApiSettings() {
     const endpoint = apiEndpointEl.value.trim();
     const adminSecretKey = adminSecretKeyEl.value.trim();
+    const secondaryEndpoint = secondaryApiEndpointEl.value.trim();
+    const secondaryAdminSecretKey = secondaryAdminSecretKeyEl.value.trim();
     const accountId = accountIdEl.value.trim();
 
     if (!endpoint) {
-      showStatus("请输入API端点地址", "error");
+      showStatus("请输入主API端点地址", "error");
       return;
     }
 
     if (!adminSecretKey) {
-      showStatus("请输入管理员密钥", "error");
+      showStatus("请输入主端点管理员密钥", "error");
+      return;
+    }
+
+    if (secondaryEndpoint && !secondaryAdminSecretKey) {
+      showStatus("已填写第二同步端点，请同时填写第二端点管理员密钥", "error");
       return;
     }
 
@@ -157,11 +168,16 @@ document.addEventListener("DOMContentLoaded", async () => {
         action: "setApiSettings",
         endpoint: endpoint,
         adminSecretKey: adminSecretKey,
+        secondaryEndpoint: secondaryEndpoint,
+        secondaryAdminSecretKey: secondaryAdminSecretKey,
         accountId: accountId,
       });
 
       if (response.success) {
-        showStatus("API设置保存成功", "success");
+        showStatus(
+          secondaryEndpoint ? "双端点API设置保存成功" : "API设置保存成功",
+          "success",
+        );
       } else {
         showStatus("保存失败", "error");
       }
@@ -251,44 +267,48 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
 
       if (response.success) {
-        if (response.result.success) {
-          const result = response.result.result;
-          let logMessage = `同步成功 (第${response.result.attempt}次尝试)`;
-          let logDetails = null;
-
-          if (result && result.success) {
-            logMessage = `同步成功: ${result.message || "数据已更新"}`;
-
-            if (
-              result.updated_fields &&
-              Object.keys(result.updated_fields).length > 0
-            ) {
-              const fields = Object.keys(result.updated_fields);
-              logDetails = `更新字段: ${fields.join(", ")}`;
-
-              // 显示具体字段变化
-              if (result.updated_fields) {
-                const fieldDetails = Object.entries(result.updated_fields)
+        const res = response.result || {};
+        const items = Array.isArray(res.results) ? res.results : [];
+        if (items.length > 0) {
+          let okCount = 0;
+          for (const item of items) {
+            if (item.success) {
+              okCount += 1;
+              const body = item.result || {};
+              let details = body.message || "数据已更新";
+              if (
+                body.updated_fields &&
+                Object.keys(body.updated_fields).length > 0
+              ) {
+                const fieldDetails = Object.entries(body.updated_fields)
                   .map(([field, change]) => `${field}: ${change}`)
                   .join("; ");
-                logDetails += `\n详细变化: ${fieldDetails}`;
+                details = `更新字段: ${fieldDetails}`;
+              } else {
+                details = "数据无变化，无需更新";
               }
+              addSyncLog(
+                `[${item.label}] 同步成功 (第${item.attempt}次)`,
+                "success",
+                `${item.endpoint} | ${details}`,
+              );
             } else {
-              logDetails = "数据无变化，无需更新";
-            }
-
-            if (result.account_id) {
-              logDetails += `\n账号ID: ${result.account_id}`;
+              addSyncLog(
+                `[${item.label}] 同步失败: ${item.error || "未知错误"}`,
+                "error",
+                item.endpoint,
+              );
             }
           }
-
-          addSyncLog(logMessage, "success", logDetails);
           showStatus(
-            `同步成功 (第${response.result.attempt}次尝试)`,
-            "success",
+            `同步完成：成功 ${okCount}/${items.length}`,
+            okCount === items.length ? "success" : "error",
           );
+        } else if (res.success) {
+          addSyncLog("同步成功", "success");
+          showStatus("同步成功", "success");
         } else {
-          const errorMsg = response.result.error || "未知错误";
+          const errorMsg = res.error || res.reason || "未知错误";
           addSyncLog(`同步失败: ${errorMsg}`, "error");
           showStatus(`同步失败: ${errorMsg}`, "error");
         }
@@ -311,23 +331,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   syncNowBtn.addEventListener("click", syncNow);
   exportDataBtn.addEventListener("click", exportData);
 
-  // 回车保存API设置
-  apiEndpointEl.addEventListener("keypress", (e) => {
-    if (e.key === "Enter") {
-      saveApiSettings();
-    }
-  });
-
-  adminSecretKeyEl.addEventListener("keypress", (e) => {
-    if (e.key === "Enter") {
-      saveApiSettings();
-    }
-  });
-
-  accountIdEl.addEventListener("keypress", (e) => {
-    if (e.key === "Enter") {
-      saveApiSettings();
-    }
+  [
+    apiEndpointEl,
+    adminSecretKeyEl,
+    secondaryApiEndpointEl,
+    secondaryAdminSecretKeyEl,
+    accountIdEl,
+  ].forEach((el) => {
+    el.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") {
+        saveApiSettings();
+      }
+    });
   });
 
   // 初始化

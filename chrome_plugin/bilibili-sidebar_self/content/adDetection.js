@@ -1030,10 +1030,14 @@ async function sendDetectionRequest(subtitleData) {
       : Number(subtitleData?.page || 1);
     const pageNumber =
       Number.isFinite(rawPage) && rawPage >= 1 ? Math.trunc(rawPage) : 1;
+    // 严格按触发意图映射 2.0 mode：自动进页仅走 ad_only（0 晨露命中 v0/v1 缓存，未命中仅扣 1 晨露）
+    // 仅用户主动点击（manual_upgrade / force_reanalyze / force_retranscribe）才发 full
+    const resolvedMode =
+      analysisMode === "auto_passive" ? "ad_only" : "full";
     const analyzePayload = {
       bvid: cleanBvid,
       page: pageNumber,
-      mode: "full",
+      mode: resolvedMode,
       duration_seconds: Number(requestData.duration) || 0,
       force_reanalyze: isForceAnalyze,
       video_data: requestData.videoData,
@@ -1129,7 +1133,7 @@ async function sendDetectionRequest(subtitleData) {
         result.message,
       );
 
-      // 检查是否是晨露/配额不足错误
+      // 检查是否是晨露/配额不足错误（以服务端实时 dew_status 为准，不再写入本地按天锁死缓存）
       if (
         result.error_code === "INSUFFICIENT_DEW" ||
         (result.message &&
@@ -1138,15 +1142,9 @@ async function sendDetectionRequest(subtitleData) {
             result.message.includes("已达限制") ||
             result.message.includes("晨露")))
       ) {
-        // 保存次数耗尽状态（使用统一的东八区日期函数）
         const today = adskipUtils.getTodayInEast8();
 
-        await adskipStorage.saveQuotaExhaustedStatus(today);
-
-        // 将视频添加到次数耗尽失败缓存
-        await adskipStorage.addVideoToQuotaFailedCache(videoId);
-
-        // 更新状态为次数耗尽
+        // 更新状态为次数耗尽（不锁死后续 0 晨露缓存命中与 1-4 晨露简易跳广）
         updateVideoStatus(
           VIDEO_STATUS.QUOTA_EXHAUSTED,
           { quotaDate: today },

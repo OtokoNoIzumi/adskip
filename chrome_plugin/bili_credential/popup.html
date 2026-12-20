@@ -212,13 +212,25 @@
         type="text"
         id="apiEndpoint"
         class="api-input"
-        placeholder="输入API端点地址 (例如: http://localhost:3000/api/sync)"
+        placeholder="主 API 端点 (例如: https://bili.izumitech.com/api/admin/update_credential)"
       />
       <input
         type="text"
         id="adminSecretKey"
         class="api-input"
-        placeholder="输入管理员密钥 (admin_secret_key)"
+        placeholder="主端点管理员密钥 (X-Admin-Secret-Key)"
+      />
+      <input
+        type="text"
+        id="secondaryApiEndpoint"
+        class="api-input"
+        placeholder="第二同步端点（可选，如: https://indew.izumitech.com/api/admin/update_credential）"
+      />
+      <input
+        type="text"
+        id="secondaryAdminSecretKey"
+        class="api-input"
+        placeholder="第二端点管理员密钥（可选）"
       />
       <input
         type="text"
