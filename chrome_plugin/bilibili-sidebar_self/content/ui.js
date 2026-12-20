@@ -71,7 +71,7 @@ const DOCK_STATUS_META = {
   undetected: { label: "未检测", iconKey: "btn_question" },
   detecting: { label: "分析中", iconKey: "btn_hourglass" },
   prepare: { label: "准备中", iconKey: "btn_hourglass" },
-  "quota-exhausted": { label: "次数已满", iconKey: "btn_ban" },
+  "quota-exhausted": { label: "晨露已尽", iconKey: "btn_ban" },
 };
 
 function getCurrentAdRanges() {

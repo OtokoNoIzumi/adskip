@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "B站 切片广告之友",
-  "version": "1.4.0",
+  "name": "未晞手书",
+  "version": "2.0.0",
   "description": "AI智能识别并自动跳过B站视频中的切片广告，带来纯净的观影体验。",
   "background": {
     "service_worker": "background.js",
@@ -10,6 +10,9 @@
   "host_permissions": [
     "*://*.bilibili.com/*",
     "*://*.hdslb.com/*",
+    "http://localhost:2233/*",
+    "http://127.0.0.1:2233/*",
+    "http://localhost:3000/*",
     "https://localhost:3000/*"
   ],
   "action": {

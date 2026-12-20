@@ -803,13 +803,13 @@ function isValidServerUrl(url) {
   try {
     const parsed = new URL(url);
 
-    // 只允许 https，但 localhost:3000 可以用 http
+    // 允许 https，或本地调试 http (localhost / 127.0.0.1 的 2233 / 3000 端口)
     if (parsed.protocol === "https:") {
       return true;
     } else if (
       parsed.protocol === "http:" &&
-      parsed.hostname === "localhost" &&
-      parsed.port === "3000"
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") &&
+      (parsed.port === "2233" || parsed.port === "3000")
     ) {
       return true;
     }
@@ -862,7 +862,7 @@ function toggleCustomServer() {
     if (!isValidServerUrl(url)) {
       enableCheckbox.checked = false; // 验证失败，取消勾选
       showCustomServerStatus(
-        "无效的服务器地址。支持 https:// 或 http://localhost:3000",
+        "无效的服务器地址。支持 https:// 或本地 http://localhost:2233 / 127.0.0.1:2233 / localhost:3000",
         "error",
       );
       return;

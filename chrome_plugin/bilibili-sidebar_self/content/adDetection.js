@@ -1011,14 +1011,44 @@ async function sendDetectionRequest(subtitleData) {
 
     const signedData = signRequest(requestData);
 
-    // 动态获取API URL
+    // 动态获取 API URL 与无感 2.0 会话令牌
     const apiUrls = await adskipStorage.getApiUrls();
-    const apiUrl = apiUrls.detect;
+    const apiUrl = apiUrls.insightAnalyze;
+    let sessionToken = await adskipStorage.ensureSessionToken();
 
-    adskipUtils.logDebug("[AdSkip广告检测] - 使用API URL:", apiUrl);
-    adskipUtils.logDebug("[AdSkip广告检测] - 发送请求，签名：", signedData);
+    // 后台静默同步 B 站等级与大会员状态（不阻塞分析主流程）
+    if (userInfo) {
+      adskipStorage.syncUserProfileToServer(userInfo).catch(() => {});
+    }
 
-    // --- 添加重试逻辑 ---
+    const cleanBvid = String(subtitleData?.bvid || videoId || "")
+      .split("_")[0]
+      .trim();
+    const pageMatch = String(videoId || "").match(/_p(\d+)/i);
+    const rawPage = pageMatch
+      ? Number(pageMatch[1])
+      : Number(subtitleData?.page || 1);
+    const pageNumber =
+      Number.isFinite(rawPage) && rawPage >= 1 ? Math.trunc(rawPage) : 1;
+    const analyzePayload = {
+      bvid: cleanBvid,
+      page: pageNumber,
+      mode: "full",
+      duration_seconds: Number(requestData.duration) || 0,
+      force_reanalyze: isForceAnalyze,
+      video_data: requestData.videoData,
+    };
+
+    adskipUtils.logDebug("[AdSkip广告检测] - 使用 2.0 API URL:", apiUrl);
+    adskipUtils.logDebug("[AdSkip广告检测] - 发送 2.0 分析请求:", {
+      bvid: cleanBvid,
+      page: pageNumber,
+      mode: analyzePayload.mode,
+      duration_seconds: analyzePayload.duration_seconds,
+      force_reanalyze: analyzePayload.force_reanalyze,
+    });
+
+    // --- 添加重试逻辑（仅对网络错误重试；401 不自动建新空号以免覆盖已购账户） ---
     const MAX_RETRIES = 3;
     const INITIAL_DELAY_MS = 1000; // 1秒
     let attempts = 0;
@@ -1032,9 +1062,14 @@ async function sendDetectionRequest(subtitleData) {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            Authorization: `Bearer ${sessionToken}`,
           },
-          body: JSON.stringify(signedData),
+          body: JSON.stringify(analyzePayload),
         });
+
+        if (response.status === 401) {
+          throw new Error("会话令牌已失效，请重新绑定设备后重试");
+        }
 
         // 检查响应状态
         if (!response.ok) {
@@ -1094,12 +1129,14 @@ async function sendDetectionRequest(subtitleData) {
         result.message,
       );
 
-      // 检查是否是次数耗尽错误
+      // 检查是否是晨露/配额不足错误
       if (
-        result.message &&
-        (result.message.includes("已达到每日分析限制") ||
-          result.message.includes("Gemini权限不足") ||
-          result.message.includes("已达限制"))
+        result.error_code === "INSUFFICIENT_DEW" ||
+        (result.message &&
+          (result.message.includes("已达到每日分析限制") ||
+            result.message.includes("Gemini权限不足") ||
+            result.message.includes("已达限制") ||
+            result.message.includes("晨露")))
       ) {
         // 保存次数耗尽状态（使用统一的东八区日期函数）
         const today = adskipUtils.getTodayInEast8();
@@ -1144,8 +1181,14 @@ async function sendDetectionRequest(subtitleData) {
       };
     }
 
-    const rawAdTimestamps = Array.isArray(result.ad_timestamps)
-      ? result.ad_timestamps
+    const payload =
+      result.data && typeof result.data === "object" ? result.data : result;
+    const judgment =
+      payload.judgment && typeof payload.judgment === "object"
+        ? payload.judgment
+        : {};
+    const rawAdTimestamps = Array.isArray(payload.ad_timestamps)
+      ? payload.ad_timestamps
       : [];
     const activeSubtitles =
       Array.isArray(subtitleData?.subtitle_contents?.[0]) &&
@@ -1156,27 +1199,34 @@ async function sendDetectionRequest(subtitleData) {
       rawAdTimestamps,
       activeSubtitles,
     );
-    const timeline = Array.isArray(result.timeline) ? result.timeline : [];
-    const timelineGaps = Array.isArray(result.timeline_gaps)
-      ? result.timeline_gaps
+    const timeline = Array.isArray(payload.timeline) ? payload.timeline : [];
+    const timelineGaps = Array.isArray(payload.timeline_gaps)
+      ? payload.timeline_gaps
       : [];
-    const visualAnchors = Array.isArray(result.visual_anchors)
-      ? result.visual_anchors
+    const visualAnchors = Array.isArray(payload.visual_anchors)
+      ? payload.visual_anchors
       : [];
+    const rawTimeContext = payload.time_context || payload.time_relevance;
     const timeContext =
-      result.time_context &&
-      typeof result.time_context === "object" &&
-      !Array.isArray(result.time_context)
-        ? result.time_context
+      rawTimeContext &&
+      typeof rawTimeContext === "object" &&
+      !Array.isArray(rawTimeContext)
+        ? rawTimeContext
         : null;
     const valueScore =
-      typeof result.value_score === "number" ? result.value_score : null;
+      typeof judgment.value_score === "number"
+        ? judgment.value_score
+        : typeof payload.value_score === "number"
+          ? payload.value_score
+          : null;
     const recommendationReason =
-      typeof result.recommendation_reason === "string"
-        ? result.recommendation_reason.trim()
-        : "";
+      typeof judgment.recommendation_reason === "string"
+        ? judgment.recommendation_reason.trim()
+        : typeof payload.recommendation_reason === "string"
+          ? payload.recommendation_reason.trim()
+          : "";
     const mainPoint =
-      typeof result.main_point === "string" ? result.main_point.trim() : "";
+      typeof payload.main_point === "string" ? payload.main_point.trim() : "";
 
     const newStatus =
       adTimestamps.length > 0 ? VIDEO_STATUS.HAS_ADS : VIDEO_STATUS.NO_ADS;
@@ -1365,11 +1415,23 @@ async function forceTranscribeForCurrentVideo(options = {}) {
       throw new Error(`音频流下载失败: HTTP ${audioRes.status}`);
     const audioBlob = await audioRes.blob();
 
-    // 3. 构建表单发送到后端 - 透传唯一意图 analysisMode 与兼容字段 forceTranscribe
+    // 3. 构建表单发送到 2.0 转录接口（携带 Bearer session_token 与 bvid/durationSeconds）
+    const cleanTranscribeBvid = String(videoData.bvid || "")
+      .split("_")[0]
+      .trim();
+    const transcribePageMatch = String(videoData.bvid || "").match(/_p(\d+)/i);
+    const rawTranscribePage = transcribePageMatch
+      ? Number(transcribePageMatch[1])
+      : Number(videoData.page || 1);
+    const transcribePage =
+      Number.isFinite(rawTranscribePage) && rawTranscribePage >= 1
+        ? Math.trunc(rawTranscribePage)
+        : 1;
     const formData = new FormData();
     formData.append("audioFile", audioBlob, "audio.m4s");
-    formData.append("videoId", videoData.bvid || "");
-    formData.append("analysisMode", analysisMode);
+    formData.append("bvid", cleanTranscribeBvid);
+    formData.append("page", String(transcribePage));
+    formData.append("durationSeconds", String(Number(videoData.duration) || 0));
     formData.append("forceTranscribe", String(forceTranscribe));
 
     let userInfo = null;
@@ -1378,16 +1440,23 @@ async function forceTranscribeForCurrentVideo(options = {}) {
         .getBilibiliLoginStatus()
         .catch(() => null);
     }
-    if (userInfo && userInfo.uid) {
-      formData.append("uid", String(userInfo.uid));
+    if (userInfo) {
+      adskipStorage.syncUserProfileToServer(userInfo).catch(() => {});
     }
 
     const apiUrls = await adskipStorage.getApiUrls();
-    const transcribeRequest = await fetch(apiUrls.transcribe, {
+    const transcribeToken = await adskipStorage.ensureSessionToken();
+    const transcribeRequest = await fetch(apiUrls.insightTranscribe, {
       method: "POST",
       // 注意不要手动设置 Content-Type，让浏览器自动设置 boundary
+      headers: {
+        Authorization: `Bearer ${transcribeToken}`,
+      },
       body: formData,
     });
+    if (transcribeRequest.status === 401) {
+      throw new Error("会话令牌已失效，请重新绑定设备后重试");
+    }
 
     const resultText = await transcribeRequest.text();
     let transcribeResult;

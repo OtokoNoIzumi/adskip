@@ -19,9 +19,9 @@ const EXTERNAL_CONFIG_TIMEOUT = 5000; // 5秒超时
 
 // 默认配置（超时时使用）
 const DEFAULT_CONFIG = {
-  version: "1.3.1",
+  version: "2.0.0",
   api: {
-    adSkipServerBaseURL: "https://izumiai.site:3000",
+    adSkipServerBaseURL: "https://indew.izumitech.com",
   },
   version_hint: {
     default: [
@@ -3534,6 +3534,13 @@ function buildApiUrls(config) {
     commentSubmit: `${baseURL}/api/sharing/comment/submit`,
     commentList: `${baseURL}/api/sharing/messages`,
     updateAds: `${baseURL}/api/admin/update_ads`,
+    // 未晞手书 2.0 商业化与三接口新端点
+    authGuest: `${baseURL}/api/auth/guest`,
+    authPair: `${baseURL}/api/auth/pair`,
+    insightLookup: `${baseURL}/api/insight/lookup`,
+    insightAnalyze: `${baseURL}/api/insight/analyze`,
+    insightTranscribe: `${baseURL}/api/insight/transcribe`,
+    profileSync: `${baseURL}/api/user/profile-sync`,
   };
 }
 
@@ -3699,6 +3706,116 @@ async function markVideoAsRead(videoId) {
   }
 }
 
+const SESSION_TOKEN_STORAGE_KEY = "indew_session_token";
+const DEVICE_ID_STORAGE_KEY = "indew_device_id";
+const SESSION_UID_STORAGE_KEY = "indew_session_uid";
+
+/**
+ * 清除本地缓存的 2.0 会话令牌（供 401 时触发无感重建）。
+ */
+async function clearSessionToken() {
+  await new Promise((resolve) => {
+    chrome.storage.local.remove([SESSION_TOKEN_STORAGE_KEY], resolve);
+  });
+}
+
+/**
+ * 获取或无感创建当前扩展的 2.0 独立会话令牌（Bearer session_token）。
+ * @param {{forceRefresh?: boolean}} [options]
+ * @returns {Promise<string>}
+ */
+async function ensureSessionToken(options = {}) {
+  const forceRefresh = Boolean(options && options.forceRefresh);
+  const stored = await new Promise((resolve) => {
+    chrome.storage.local.get(
+      [SESSION_TOKEN_STORAGE_KEY, DEVICE_ID_STORAGE_KEY],
+      resolve,
+    );
+  });
+
+  if (!forceRefresh && stored[SESSION_TOKEN_STORAGE_KEY]) {
+    return stored[SESSION_TOKEN_STORAGE_KEY];
+  }
+
+  let deviceId = stored[DEVICE_ID_STORAGE_KEY];
+  if (!deviceId) {
+    deviceId = `ext_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    await new Promise((resolve) => {
+      chrome.storage.local.set({ [DEVICE_ID_STORAGE_KEY]: deviceId }, resolve);
+    });
+  }
+
+  const apiUrls = await getApiUrls();
+  const resp = await fetch(apiUrls.authGuest, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      device_id: deviceId,
+      device_name: "Chrome 扩展",
+    }),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => "");
+    throw new Error(`初始化会话失败 (${resp.status}): ${errText}`);
+  }
+  const data = await resp.json();
+  if (!data || !data.session_token) {
+    throw new Error("初始化会话未返回有效 session_token");
+  }
+
+  await new Promise((resolve) => {
+    chrome.storage.local.set(
+      {
+        [SESSION_TOKEN_STORAGE_KEY]: data.session_token,
+        [SESSION_UID_STORAGE_KEY]: data.uid || "",
+      },
+      resolve,
+    );
+  });
+  adskipUtils.logDebug("[AdSkip存储] 已初始化 2.0 无感会话:", data.uid || "");
+  return data.session_token;
+}
+
+/**
+ * 静默同步当前 B 站等级与大会员状态到 2.0 后端（失败仅记日志，不阻塞主流程）。
+ * @param {Object|null} userInfo
+ */
+async function syncUserProfileToServer(userInfo) {
+  if (!userInfo) return;
+  try {
+    const token = await ensureSessionToken();
+    const apiUrls = await getApiUrls();
+    const rawLevel = Number(userInfo.level);
+    const rawVip = Number(userInfo.vipType);
+    const body = {
+      bili_level: Number.isFinite(rawLevel) ? Math.min(6, Math.max(0, Math.trunc(rawLevel))) : 0,
+      vip_type: Number.isFinite(rawVip) ? Math.min(2, Math.max(0, Math.trunc(rawVip))) : 0,
+    };
+    const username = String(userInfo.username || "").trim();
+    if (username) {
+      body.bili_username = username;
+    }
+    try {
+      const manifestVersion = chrome.runtime.getManifest()?.version;
+      if (manifestVersion) {
+        body.client_version = String(manifestVersion);
+      }
+    } catch (_err) {
+      // 忽略版本读取异常
+    }
+    await fetch(apiUrls.profileSync, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    adskipUtils.logDebug("[AdSkip存储] 静默同步用户档案失败:", e?.message || e);
+  }
+}
+
 // 导出模块接口
 window.adskipStorage = {
   // 存储键常量
@@ -3839,6 +3956,9 @@ window.adskipStorage = {
   loadForcedTranscribedSubtitles,
   getApiUrls,
   buildApiUrls,
+  ensureSessionToken,
+  clearSessionToken,
+  syncUserProfileToServer,
 
   // 新增: 服务端数据同步
   syncServerDataToLocal, // 新增: 服务端数据同步方法
