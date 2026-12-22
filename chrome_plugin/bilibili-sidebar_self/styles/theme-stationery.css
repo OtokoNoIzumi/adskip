@@ -68,7 +68,7 @@
   border-style: solid;
   border-width: 5px 14px;
   border-image-source: var(--indew-layer-wood-capsule);
-  border-image-slice: 24 76 24 76 fill;
+  border-image-slice: var(--indew-slice-wood-capsule);
   border-image-repeat: stretch;
   padding: 0 2px;
   color: #4b392a;
@@ -163,7 +163,7 @@
   border-style: solid;
   border-width: 10px 12px 12px 10px;
   border-image-source: var(--indew-layer-card-9slice);
-  border-image-slice: 18 20 20 18 fill;
+  border-image-slice: var(--indew-slice-torn-paper);
   border-image-repeat: stretch;
   padding: 2px 18px 2px 4px;
   margin-top: 2px;

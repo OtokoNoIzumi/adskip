@@ -559,7 +559,7 @@ button:hover {
   border-style: solid;
   border-width: 16px 16px;
   border-image-source: url("../assets/stationery/options_note_yellow.webp");
-  border-image-slice: 66 66 66 66 fill;
+  border-image-slice: var(--indew-slice-options-card);
   border-image-repeat: stretch;
   padding: 2px 4px;
 }
@@ -612,7 +612,7 @@ button:hover {
   border-style: solid;
   border-width: 18px 20px;
   border-image-source: url("../assets/stationery/options_note_yellow.webp");
-  border-image-slice: 66 66 66 66 fill;
+  border-image-slice: var(--indew-slice-options-card);
   border-image-repeat: stretch;
   padding: 2px 6px;
   margin-bottom: 14px;

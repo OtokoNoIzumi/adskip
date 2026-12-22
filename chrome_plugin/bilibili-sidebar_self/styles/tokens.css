@@ -29,6 +29,11 @@
   --indew-btn-width-pill-sm: 8px 12px 12px 12px;
   --indew-btn-slice-secondary: 24 26 36 26 fill;
   --indew-btn-slice-danger: 24 26 36 26 fill;
+  --indew-slice-wood-capsule: 24 76 24 76 fill;
+  --indew-slice-options-card: 66 66 66 66 fill;
+  --indew-slice-torn-paper: 18 20 20 18 fill;
+  --indew-slice-member-card: 32 34 32 34 fill;
+  --indew-slice-tip-tape: 38 42 36 42 fill;
 
   /* 3. 「晨露手账」4 层 PNG 叠底资产槽位（已由 content/ui.js 注入真实 URL 并接入 theme-stationery.css） */
   --indew-layer-paper: none;

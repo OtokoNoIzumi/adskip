@@ -99,7 +99,7 @@ h1::after {
   border-style: solid !important;
   border-width: 10px 14px 10px 14px !important;
   border-image-source: url("../assets/stationery/popup_tip_tape.webp");
-  border-image-slice: 38 42 36 42 fill;
+  border-image-slice: var(--indew-slice-tip-tape);
   border-image-outset: 2px 3px;
   border-image-repeat: stretch;
   padding: 2px 4px !important;
@@ -114,7 +114,7 @@ h1::after {
   border-style: solid;
   border-width: 12px 14px;
   border-image-source: url("../assets/stationery/popup_member_card.webp");
-  border-image-slice: 32 34 32 34 fill;
+  border-image-slice: var(--indew-slice-member-card);
   border-image-repeat: stretch;
   padding: 4px 6px;
 }
