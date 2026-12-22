@@ -326,7 +326,7 @@
   border-style: solid;
   border-width: 6px 8px;
   border-image-source: var(--indew-layer-bar-9slice);
-  border-image-slice: 14 16 14 16 fill;
+  border-image-slice: var(--indew-btn-slice-primary);
   border-image-repeat: stretch;
   box-sizing: border-box;
   filter: drop-shadow(0 2px 4px rgba(155, 53, 84, 0.12));

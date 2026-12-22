@@ -288,7 +288,7 @@ h1::after {
   border-style: solid;
   border-width: 5px 10px;
   border-image-source: url("../assets/stationery/btn_export_bar.webp");
-  border-image-slice: 14 16 14 16 fill;
+  border-image-slice: var(--indew-btn-slice-primary);
   border-image-repeat: stretch;
   border-radius: 0;
   color: #6b243b;
@@ -402,7 +402,7 @@ h1::after {
   border-style: solid;
   border-width: 7px 14px;
   border-image-source: url("../assets/stationery/btn_export_bar.webp");
-  border-image-slice: 14 16 14 16 fill;
+  border-image-slice: var(--indew-btn-slice-primary);
   border-image-repeat: stretch;
   background: transparent;
   color: #ffffff;
