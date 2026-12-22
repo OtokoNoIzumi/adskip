@@ -19,7 +19,71 @@ const VIDEO_STATUS = {
   DETECTING: 4, // 当前视频有字幕信息，且在请求服务器处理识别广告区间中
   PREPARE: 5, // 准备状态，等待自动检测或用户操作
   QUOTA_EXHAUSTED: 6, // 次数耗尽状态，需要等待次日重置
+  CONTENT_BLOCKED: 7, // 内容暂不支持分析，刷新后不再自动请求
 };
+
+const AD_DETECTION_BLOCKED_DEFAULT_LABEL = "暂不支持分析";
+const AD_DETECTION_BLOCKED_DEFAULT_MESSAGE =
+  "该视频内容暂不支持分析，无法生成大纲与广告标记";
+const BUSY_FAILURE_MESSAGE = "分析服务有点忙，请稍后再试";
+const UNKNOWN_FAILURE_MESSAGE = "分析未完成，请稍后重试";
+
+function isBusyFailureText(raw) {
+  return /failed to fetch|networkerror|load failed|aborterror|timeout|timed out|502|503|429/i.test(
+    String(raw || ""),
+  );
+}
+
+function isTechnicalFailureText(raw) {
+  return /failed to fetch|networkerror|load failed|aborterror|timeout|typeerror|http\s*\d{3}|internal server error|badrequesterror|服务器响应错误|prohibited_content|input blocked|429|500|502|503/i.test(
+    String(raw || ""),
+  );
+}
+
+function toUserFacingFailureMessage(raw, fallback) {
+  console.warn("[AdSkip广告检测] 请求异常:", raw);
+  const text = String(raw || "").trim();
+  if (!text || isTechnicalFailureText(text)) {
+    return fallback || UNKNOWN_FAILURE_MESSAGE;
+  }
+  return text;
+}
+
+function isContentBlockedPayload(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  return payload.code === "CONTENT_BLOCKED" || payload.retryable === false;
+}
+
+async function enterContentBlockedState(videoId, payload) {
+  const uiLabel = String(
+    payload?.ui_label || payload?.uiLabel || AD_DETECTION_BLOCKED_DEFAULT_LABEL,
+  );
+  const userMessage = String(
+    payload?.user_message ||
+      payload?.userMessage ||
+      payload?.message ||
+      AD_DETECTION_BLOCKED_DEFAULT_MESSAGE,
+  );
+  await adskipStorage.saveContentBlockedState(videoId, {
+    code: payload?.code || "CONTENT_BLOCKED",
+    uiLabel,
+    userMessage,
+  });
+  updateVideoStatus(
+    VIDEO_STATUS.CONTENT_BLOCKED,
+    { ui_label: uiLabel, user_message: userMessage },
+    "内容暂不支持分析",
+  );
+  return {
+    success: false,
+    code: "CONTENT_BLOCKED",
+    retryable: false,
+    ui_label: uiLabel,
+    user_message: userMessage,
+    message: userMessage,
+    suppressToast: true,
+  };
+}
 
 // 全局变量
 window.adskipAdDetection = window.adskipAdDetection || {};
@@ -307,6 +371,24 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     delete button.dataset.mainPoint;
   }
 
+  if (typeof data.ui_label === "string" && data.ui_label) {
+    button.dataset.blockedUiLabel = data.ui_label;
+  } else {
+    delete button.dataset.blockedUiLabel;
+  }
+
+  if (typeof data.user_message === "string" && data.user_message) {
+    button.dataset.blockedUserMessage = data.user_message;
+  } else {
+    delete button.dataset.blockedUserMessage;
+  }
+
+  if (typeof data.failure_message === "string" && data.failure_message) {
+    button.dataset.failureMessage = data.failure_message;
+  } else {
+    delete button.dataset.failureMessage;
+  }
+
   // 移除所有状态类
   button.classList.remove(
     "no-subtitle",
@@ -316,7 +398,9 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     "detecting",
     "prepare",
     "quota-exhausted",
+    "content-blocked",
   );
+  button.removeAttribute("aria-disabled");
 
   // 清除可能的动画类与准备态提示文案
   button.style.animation = "";
@@ -369,6 +453,13 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     case VIDEO_STATUS.QUOTA_EXHAUSTED:
       button.classList.add("quota-exhausted");
       button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}今日次数已用完`;
+      delete button.dataset.adTimestamps;
+      break;
+
+    case VIDEO_STATUS.CONTENT_BLOCKED:
+      button.classList.add("content-blocked");
+      button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}${button.dataset.blockedUiLabel || AD_DETECTION_BLOCKED_DEFAULT_LABEL}`;
+      button.setAttribute("aria-disabled", "true");
       delete button.dataset.adTimestamps;
       break;
 
@@ -578,6 +669,25 @@ async function processVideoAdStatus(
     }
 
     // 9. 检查是否为次数耗尽状态下请求失败的视频 (优先级 5)
+    const blockedState = await adskipStorage.loadContentBlockedState(videoId);
+    if (blockedState) {
+      adskipUtils.logDebug(
+        `[AdSkip广告检测] 视频 ${videoId} 命中内容拦截终态，跳过自动检测`,
+      );
+      statusResult.source = "content_blocked_cache";
+      statusResult.status = VIDEO_STATUS.CONTENT_BLOCKED;
+      statusResult.statusData = {
+        ui_label: blockedState.uiLabel,
+        user_message: blockedState.userMessage,
+      };
+      updateVideoStatus(
+        statusResult.status,
+        statusResult.statusData,
+        "Source: content_blocked_cache",
+      );
+      return statusResult;
+    }
+
     const isQuotaFailedVideo =
       await adskipStorage.checkVideoInQuotaFailedCache(videoId);
     if (isQuotaFailedVideo) {
@@ -1078,8 +1188,27 @@ async function sendDetectionRequest(subtitleData) {
         // 检查响应状态
         if (!response.ok) {
           const errorText = await response.text();
-          // 对于服务器错误，不进行重试，直接抛出
-          throw new Error(`服务器响应错误 (${response.status}): ${errorText}`);
+          let errorPayload = null;
+          try {
+            errorPayload = JSON.parse(errorText);
+          } catch (_parseError) {
+            errorPayload = null;
+          }
+          if (isContentBlockedPayload(errorPayload)) {
+            return await enterContentBlockedState(videoId, errorPayload);
+          }
+          console.warn(
+            "[AdSkip广告检测] 分析接口返回非成功状态:",
+            response.status,
+            errorText,
+          );
+          throw new Error(
+            response.status === 429 ||
+            response.status === 502 ||
+            response.status === 503
+              ? BUSY_FAILURE_MESSAGE
+              : UNKNOWN_FAILURE_MESSAGE,
+          );
         }
         // 如果fetch成功且response.ok，则跳出重试循环
         break;
@@ -1164,18 +1293,26 @@ async function sendDetectionRequest(subtitleData) {
       // 根据服务器返回决定是否需要关闭免费体验 (未来实现)
       // if (result.disableTrial) { ... }
 
-      // 更新状态为 UNDETECTED
+      if (isContentBlockedPayload(result)) {
+        return await enterContentBlockedState(videoId, result);
+      }
+
+      const failureMessage = toUserFacingFailureMessage(
+        result.message,
+        isBusyFailureText(result.message)
+          ? BUSY_FAILURE_MESSAGE
+          : UNKNOWN_FAILURE_MESSAGE,
+      );
       updateVideoStatus(
         VIDEO_STATUS.UNDETECTED,
-        {},
-        `检测失败: ${result.message || "未知原因"}`,
+        { failure_message: failureMessage },
+        `检测失败: ${failureMessage}`,
       );
-      // 返回一个表示失败的结构，避免后续处理出错
       return {
         success: false,
         hasAds: false,
         ad_timestamps: [],
-        message: result.message || "检测失败",
+        message: failureMessage,
       };
     }
 
@@ -1302,14 +1439,18 @@ async function sendDetectionRequest(subtitleData) {
     return result; // 返回原始成功结果
   } catch (error) {
     adskipUtils.logDebug("[AdSkip广告检测] - 检测请求失败:", error);
-    // 请求失败时（网络错误、JSON解析错误等），尝试将状态恢复为UNDETECTED
-    // 但要确保当前视频还是发送请求时的视频
+    const failureMessage = isBusyFailureText(error && error.message)
+      ? BUSY_FAILURE_MESSAGE
+      : toUserFacingFailureMessage(error && error.message, UNKNOWN_FAILURE_MESSAGE);
     const currentVideoCheck = adskipUtils.getCurrentVideoId().id;
     if (currentVideoCheck === videoId) {
-      updateVideoStatus(VIDEO_STATUS.UNDETECTED, {}, "检测请求异常");
+      updateVideoStatus(
+        VIDEO_STATUS.UNDETECTED,
+        { failure_message: failureMessage },
+        "检测请求异常",
+      );
     }
-    // 重新抛出错误以便API测试按钮能捕获
-    throw error;
+    throw new Error(failureMessage);
   }
 }
 
@@ -1343,7 +1484,12 @@ async function reanalyzeCurrentVideo() {
     analysisMode: "force_retranscribe",
   });
   if (!result?.success) {
-    return { success: false, message: result?.message || "重新分析失败" };
+    return {
+      success: false,
+      message: result?.message || "重新分析失败",
+      suppressToast: Boolean(result?.suppressToast),
+      code: result?.code,
+    };
   }
   return { success: true, message: "已完成重新听译并重新分析" };
 }
@@ -1515,8 +1661,16 @@ async function forceTranscribeForCurrentVideo(options = {}) {
         subtitle_contents: [normalizedSubtitles],
         analysisMode: detectMode,
       };
-      await sendDetectionRequest(mergedSubtitleData);
+      const detectResult = await sendDetectionRequest(mergedSubtitleData);
       transcribeSucceeded = true;
+      if (detectResult && detectResult.code === "CONTENT_BLOCKED") {
+        return {
+          success: false,
+          suppressToast: true,
+          code: "CONTENT_BLOCKED",
+          message: detectResult.message,
+        };
+      }
       return { success: true, message: "转录成功并已启动重检测" };
     } else {
       throw new Error("服务端返回了成功状态但并未包含有效的字幕内容");

@@ -72,6 +72,7 @@ const DOCK_STATUS_META = {
   detecting: { label: "分析中", iconKey: "btn_hourglass" },
   prepare: { label: "准备中", iconKey: "btn_hourglass" },
   "quota-exhausted": { label: "晨露已尽", iconKey: "btn_ban" },
+  "content-blocked": { label: "暂不支持分析", iconKey: "btn_ban" },
 };
 
 function getCurrentAdRanges() {
@@ -121,6 +122,9 @@ function getTimelineInsightData() {
       recommendation_reason: "",
       main_point: "",
       video_status: null,
+      blocked_ui_label: "",
+      blocked_user_message: "",
+      failure_message: "",
     };
   }
 
@@ -145,6 +149,9 @@ function getTimelineInsightData() {
     recommendation_reason: recommendationReason,
     main_point: mainPoint,
     video_status: videoStatus,
+    blocked_ui_label: String(button.dataset.blockedUiLabel || "").trim(),
+    blocked_user_message: String(button.dataset.blockedUserMessage || "").trim(),
+    failure_message: String(button.dataset.failureMessage || "").trim(),
   };
 }
 
@@ -166,7 +173,8 @@ function buildInsightHash(insightData) {
     (ranges || [])
       .map((item) => `${item.start_time}-${item.end_time}`)
       .join("|");
-  return `${videoStatus}__${mainPoint}__${recommendationReason}__${valueScore}__${staleKey}__${timelineHash}__${rangeHash(insightData?.timeline_gaps)}__${rangeHash(insightData?.visual_anchors)}`;
+  const blockedKey = `${insightData?.blocked_user_message || ""}__${insightData?.failure_message || ""}`;
+  return `${videoStatus}__${mainPoint}__${recommendationReason}__${valueScore}__${staleKey}__${timelineHash}__${rangeHash(insightData?.timeline_gaps)}__${rangeHash(insightData?.visual_anchors)}__${blockedKey}`;
 }
 
 function getAdRangeKey(adRange) {
@@ -465,12 +473,14 @@ function resolveStatusKeyFromButton(button) {
     "4": "detecting",
     "5": "prepare",
     "6": "quota-exhausted",
+    "7": "content-blocked",
   };
   if (code !== undefined && statusMap[code]) {
     return statusMap[code];
   }
   const classes = [
     "quota-exhausted",
+    "content-blocked",
     "detecting",
     "has-ads",
     "no-ads",
@@ -526,6 +536,9 @@ function resolveDockStatusLabel(statusKey, button) {
   }
   if (statusKey === "detecting" && button?.dataset.phaseLabel) {
     return button.dataset.phaseLabel;
+  }
+  if (statusKey === "content-blocked" && button?.dataset.blockedUiLabel) {
+    return button.dataset.blockedUiLabel;
   }
   return statusMeta.label;
 }
@@ -1409,6 +1422,13 @@ function renderSubtitleInsightPanel(insightData) {
     } else if (videoStatus === 6) {
       emptyHint = "今日分析次数已用完，点击上方按钮查看获取方式";
       showAnalyzeBtn = false;
+    } else if (videoStatus === 7) {
+      emptyHint =
+        insightData?.blocked_user_message ||
+        "该视频内容暂不支持分析，无法生成大纲与广告标记";
+      showAnalyzeBtn = false;
+    } else if (insightData?.failure_message) {
+      emptyHint = insightData.failure_message;
     }
 
     emptySection.innerHTML = `

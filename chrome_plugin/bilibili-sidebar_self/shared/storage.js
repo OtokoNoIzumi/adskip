@@ -793,6 +793,7 @@ async function removeVideoData(videoId) {
   ];
   await removeKeys(targetKeys);
   await removeVideoFromWhitelist(videoId);
+  await removeContentBlockedState(videoId);
   adskipUtils.logDebug(`[AdSkip存储] 已清除视频 ${videoId} 的本地缓存`);
   return true;
 }
@@ -3817,6 +3818,100 @@ async function syncUserProfileToServer(userInfo) {
 }
 
 // 导出模块接口
+const CONTENT_BLOCKED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const CONTENT_BLOCKED_DEFAULT_LABEL = "暂不支持分析";
+const CONTENT_BLOCKED_DEFAULT_MESSAGE =
+  "该视频内容暂不支持分析，无法生成大纲与广告标记";
+
+/**
+ * 把视频 ID 收成存储用的 bvid，去掉分 P 后缀。
+ * @param {string} videoId
+ * @returns {string}
+ */
+function normalizeContentBlockedBvid(videoId) {
+  const raw = String(videoId || "").trim();
+  const matched = raw.match(/^(BV[0-9A-Za-z]+)/i);
+  if (matched) return matched[1];
+  return raw.split(/_p/i)[0];
+}
+
+function contentBlockedStorageKey(videoId) {
+  return `adskip_content_blocked_${normalizeContentBlockedBvid(videoId)}`;
+}
+
+/**
+ * 写入「暂不支持分析」终态。与成功分析结果缓存隔离。
+ * @param {string} videoId
+ * @param {{code?: string, uiLabel?: string, ui_label?: string, userMessage?: string, user_message?: string, message?: string}} fields
+ * @returns {Promise<boolean>}
+ */
+async function saveContentBlockedState(videoId, fields = {}) {
+  const bvid = normalizeContentBlockedBvid(videoId);
+  if (!bvid) return false;
+  const record = {
+    status: "blocked",
+    code: String(fields.code || "CONTENT_BLOCKED"),
+    retryable: false,
+    uiLabel: String(
+      fields.uiLabel || fields.ui_label || CONTENT_BLOCKED_DEFAULT_LABEL,
+    ),
+    userMessage: String(
+      fields.userMessage ||
+        fields.user_message ||
+        fields.message ||
+        CONTENT_BLOCKED_DEFAULT_MESSAGE,
+    ),
+    cachedAt: Date.now(),
+  };
+  await new Promise((resolve) => {
+    chrome.storage.local.set({ [contentBlockedStorageKey(bvid)]: record }, resolve);
+  });
+  return true;
+}
+
+/**
+ * 读取未过期的内容拦截终态。超过 7 天视为过期并删除。
+ * @param {string} videoId
+ * @returns {Promise<Object|null>}
+ */
+async function loadContentBlockedState(videoId) {
+  const bvid = normalizeContentBlockedBvid(videoId);
+  if (!bvid) return null;
+  const key = contentBlockedStorageKey(bvid);
+  const stored = await new Promise((resolve) => {
+    chrome.storage.local.get([key], resolve);
+  });
+  const record = stored[key];
+  if (!record || typeof record !== "object") return null;
+  const cachedAt = Number(record.cachedAt) || 0;
+  if (!cachedAt || Date.now() - cachedAt > CONTENT_BLOCKED_TTL_MS) {
+    await removeContentBlockedState(bvid);
+    return null;
+  }
+  return {
+    status: "blocked",
+    code: String(record.code || "CONTENT_BLOCKED"),
+    retryable: false,
+    uiLabel: String(record.uiLabel || CONTENT_BLOCKED_DEFAULT_LABEL),
+    userMessage: String(record.userMessage || CONTENT_BLOCKED_DEFAULT_MESSAGE),
+    cachedAt,
+  };
+}
+
+/**
+ * 删除指定视频的内容拦截终态。
+ * @param {string} videoId
+ * @returns {Promise<boolean>}
+ */
+async function removeContentBlockedState(videoId) {
+  const bvid = normalizeContentBlockedBvid(videoId);
+  if (!bvid) return false;
+  await new Promise((resolve) => {
+    chrome.storage.local.remove([contentBlockedStorageKey(bvid)], resolve);
+  });
+  return true;
+}
+
 window.adskipStorage = {
   // 存储键常量
   KEYS: STORAGE_KEYS,
@@ -3954,6 +4049,9 @@ window.adskipStorage = {
   markVideoAsRead,
   saveForcedTranscribedSubtitles,
   loadForcedTranscribedSubtitles,
+  saveContentBlockedState,
+  loadContentBlockedState,
+  removeContentBlockedState,
   getApiUrls,
   buildApiUrls,
   ensureSessionToken,

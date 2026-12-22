@@ -696,12 +696,16 @@
       .addEventListener("click", async function () {
         try {
           const result = await adskipAdDetection.reanalyzeCurrentVideo();
+          if (result && result.suppressToast) {
+            return;
+          }
           updateStatusDisplay(
             result.message || "已触发重新分析",
             result.success ? "success" : "warning",
           );
         } catch (e) {
-          updateStatusDisplay(`重新分析失败: ${e.message}`, "error");
+          console.warn("[AdSkip运维] 重新分析失败:", e);
+          updateStatusDisplay("分析未完成，请稍后重试", "error");
         }
       });
 

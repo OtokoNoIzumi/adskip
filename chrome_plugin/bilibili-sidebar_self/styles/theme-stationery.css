@@ -101,6 +101,11 @@
   color: #a62b2b;
 }
 
+#adskip-subtitle-panel .indew-dock-status-slot .adskip-button.content-blocked {
+  color: #6b635e;
+  cursor: default;
+}
+
 /* --------------------------------------------------------------------------
  * Layer 2: 9-Slice 九宫格容器与手账纸卡（Tab / 撕边结论卡 / 叠纸便签 / 导出栏）
  * -------------------------------------------------------------------------- */

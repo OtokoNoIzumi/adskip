@@ -160,6 +160,10 @@
   background: #e25555;
 }
 
+.indew-ear-status-icon.status-content-blocked {
+  background: #8d8680;
+}
+
 .indew-ear-status-text {
   font-size: 12px;
   font-weight: 700;
