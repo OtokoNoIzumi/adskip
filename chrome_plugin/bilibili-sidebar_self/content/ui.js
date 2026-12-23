@@ -166,7 +166,12 @@ function buildInsightHash(insightData) {
     .map((item) => {
       const grouped = Array.isArray(item.items) && item.items.length >= 2;
       const label = grouped ? item.summary || "" : item.text || "";
-      return `${item.start_time}-${item.end_time}:${label}:${grouped ? item.items.length : 0}`;
+      const reviewKey = grouped
+        ? item.items
+            .map((sub) => `${sub.score ?? ""}:${sub.reason || ""}`)
+            .join(",")
+        : `${item.score ?? ""}:${item.reason || ""}`;
+      return `${item.start_time}-${item.end_time}:${label}:${grouped ? item.items.length : 0}:${reviewKey}`;
     })
     .join("|");
   const rangeHash = (ranges) =>
