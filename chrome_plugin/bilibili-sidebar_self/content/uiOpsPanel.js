@@ -56,6 +56,33 @@
     }, duration);
   }
 
+  function parseAdTimestampInput(inputValue) {
+    const input = String(inputValue || "").trim();
+    if (!input) {
+      return [];
+    }
+
+    return input.split(",").map((segment) => {
+      const [startStr, endStr] = segment.split("-");
+      if (!startStr || !endStr) {
+        throw new Error("时间段格式无效");
+      }
+
+      const start = adskipUtils.parseTimeString(startStr);
+      const end = adskipUtils.parseTimeString(endStr);
+
+      if (isNaN(start) || isNaN(end) || start >= end || start < 0 || end < 0) {
+        throw new Error("时间格式无效");
+      }
+
+      return {
+        start_time: start,
+        end_time: end,
+        description: "",
+      };
+    });
+  }
+
   async function submitProUpdateAds(inputValue) {
     const quota = await adskipStorage.getQuotaEntitlement(
       "ad_correction",
@@ -105,6 +132,20 @@
           .catch((e) => {
             adskipUtils.logDebug("[AdSkip广告检测] - 同步修正额度扣减失败:", e);
           });
+      }
+      const adoptedInput =
+        typeof result.new_ad_timestamps === "string"
+          ? result.new_ad_timestamps
+          : inputValue;
+      try {
+        const adoptedTimestamps = parseAdTimestampInput(adoptedInput);
+        await adskipAdDetection.applyAuthoritativeAdState(
+          currentVideoId,
+          adoptedTimestamps,
+          "提交修正",
+        );
+      } catch (e) {
+        adskipUtils.logDebug("[AdSkip运维] 提交修正后覆盖本机广告状态失败:", e);
       }
       updateStatusDisplay("已提交广告片段修正", "success");
     } else {
@@ -600,78 +641,35 @@
       .getElementById("adskip-apply")
       .addEventListener("click", async function () {
         const input = document.getElementById("adskip-input").value.trim();
-
-        if (!input) {
-          adskipVideoMonitor.setupAdSkipMonitor([]);
-          const vid = adskipUtils.getCurrentVideoId().id;
-          if (vid) {
-            await adskipStorage.removeKeys([
-              `${adskipStorage.KEYS.VIDEO_PREFIX}${vid}`,
-            ]);
-            await adskipStorage.addVideoToNoAdsWhitelist(vid);
-            adskipAdDetection.updateVideoStatus(
-              adskipAdDetection.VIDEO_STATUS.NO_ADS,
-              {},
-              "Apply: 清空时间段",
-            );
-          }
-          updateStatusDisplay(
-            "设置已应用: 已清空所有时间段并加入无广告白名单",
-            "info",
-          );
-          return;
-        }
-
+        let adTimestamps;
         try {
-          const adTimestamps = input.split(",").map((segment) => {
-            const [startStr, endStr] = segment.split("-");
-            if (!startStr || !endStr) {
-              throw new Error("时间段格式无效");
-            }
-
-            const start = adskipUtils.parseTimeString(startStr);
-            const end = adskipUtils.parseTimeString(endStr);
-
-            if (
-              isNaN(start) ||
-              isNaN(end) ||
-              start >= end ||
-              start < 0 ||
-              end < 0
-            ) {
-              throw new Error("时间格式无效");
-            }
-
-            return {
-              start_time: start,
-              end_time: end,
-              description: "",
-            };
-          });
-
-          adskipVideoMonitor.setupAdSkipMonitor(adTimestamps);
-
-          const vid = adskipUtils.getCurrentVideoId().id;
-          if (vid) {
-            await adskipStorage.saveAdTimestampsForVideo(vid, adTimestamps);
-            const isInWl = await adskipStorage.checkVideoInNoAdsWhitelist(vid);
-            if (isInWl) {
-              await adskipStorage.removeVideoFromWhitelist(vid);
-            }
-            adskipAdDetection.updateVideoStatus(
-              adskipAdDetection.VIDEO_STATUS.HAS_ADS,
-              { ad_timestamps: adTimestamps },
-              "Apply: 设置时间段",
-            );
-          }
-
-          updateStatusDisplay("设置已应用: " + input, "success");
+          adTimestamps = parseAdTimestampInput(input);
         } catch (e) {
           updateStatusDisplay(
             "格式错误，请使用正确的格式：开始-结束,开始-结束 (支持秒数或时:分:秒格式)",
             "error",
           );
+          return;
         }
+
+        const vid = adskipUtils.getCurrentVideoId().id;
+        if (vid) {
+          await adskipAdDetection.applyAuthoritativeAdState(
+            vid,
+            adTimestamps,
+            input ? "Apply: 设置时间段" : "Apply: 清空时间段",
+          );
+        } else if (adTimestamps.length === 0) {
+          adskipVideoMonitor.stopAdSkipMonitor();
+        } else {
+          adskipVideoMonitor.setupAdSkipMonitor(adTimestamps);
+        }
+        updateStatusDisplay(
+          input
+            ? "设置已应用: " + input
+            : "设置已应用: 已清空所有时间段并加入无广告白名单",
+          input ? "success" : "info",
+        );
       });
 
     document

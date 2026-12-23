@@ -1884,11 +1884,75 @@ async function syncExceptionBadges() {
   });
 }
 
+/**
+ * 按权威广告结果覆盖本机广告状态。
+ * 有广告：写入时间戳、移出无广告白名单、重设监控、侧栏改为已处理广告。
+ * 无广告：删除本地时间戳、写入无广告白名单、停止监控并清标记、侧栏改为没有广告。
+ * @param {string} videoId 视频ID
+ * @param {Array} adTimestamps 权威广告时间戳；空数组表示无广告
+ * @param {string} [reason] 覆盖原因，用于日志
+ * @returns {Promise<boolean>} 是否完成覆盖
+ */
+async function applyAuthoritativeAdState(
+  videoId,
+  adTimestamps,
+  reason = "覆盖本机广告状态",
+) {
+  if (!videoId) {
+    adskipUtils.logDebug("[AdSkip广告检测] 视频ID为空，无法覆盖本机广告状态");
+    return false;
+  }
+
+  const timestamps = Array.isArray(adTimestamps) ? adTimestamps : [];
+
+  if (timestamps.length === 0) {
+    if (
+      typeof adskipVideoMonitor !== "undefined" &&
+      typeof adskipVideoMonitor.stopAdSkipMonitor === "function"
+    ) {
+      adskipVideoMonitor.stopAdSkipMonitor();
+    }
+    await adskipStorage.removeKeys([
+      `${adskipStorage.KEYS.VIDEO_PREFIX}${videoId}`,
+    ]);
+    await adskipStorage.addVideoToNoAdsWhitelist(videoId);
+    updateVideoStatus(VIDEO_STATUS.NO_ADS, {}, reason);
+    adskipUtils.logDebug(
+      `[AdSkip广告检测] 已按无广告结果覆盖本机状态: ${videoId}`,
+    );
+    return true;
+  }
+
+  await adskipStorage.saveAdTimestampsForVideo(videoId, timestamps);
+  const isInNoAdsWhitelist =
+    await adskipStorage.checkVideoInNoAdsWhitelist(videoId);
+  if (isInNoAdsWhitelist) {
+    await adskipStorage.removeVideoFromWhitelist(videoId);
+  }
+  if (
+    typeof adskipVideoMonitor !== "undefined" &&
+    typeof adskipVideoMonitor.setupAdSkipMonitor === "function"
+  ) {
+    adskipVideoMonitor.setupAdSkipMonitor(timestamps);
+  }
+  updateVideoStatus(
+    VIDEO_STATUS.HAS_ADS,
+    { ad_timestamps: timestamps },
+    reason,
+  );
+  adskipUtils.logDebug(
+    `[AdSkip广告检测] 已按有广告结果覆盖本机状态: ${videoId}`,
+    timestamps,
+  );
+  return true;
+}
+
 // 导出函数到全局对象
 window.adskipAdDetection = {
   getVideoSubtitleData,
   VIDEO_STATUS,
   updateVideoStatus,
+  applyAuthoritativeAdState,
   createAdSkipButton,
   syncExceptionBadges,
   // cycleButtonStatus, // 保留测试函数

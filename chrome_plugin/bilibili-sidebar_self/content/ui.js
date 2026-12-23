@@ -290,7 +290,7 @@ async function copyTextWithToast(text, successMsg) {
 }
 
 // 双向关联后端策略真相源：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
-// 中间「立即分析」默认传 manual_upgrade（遇 v0_legacy_ad / v1_ad_only / v1_entertainment_skip 原地升级为 v1，复用 decision 缓存）
+// 中间「立即分析」默认传 manual_upgrade（遇 v0_legacy_ad / v1_ad_only / v1_no_ad_skip 原地升级为 v1，复用 decision 缓存）
 async function triggerManualVideoAnalysis(analysisMode = "manual_upgrade") {
   const subtitleData = await adskipAdDetection.getVideoSubtitleData(false);
   if (!subtitleData || !subtitleData.hasSubtitle) {
