@@ -72,7 +72,7 @@ const DOCK_STATUS_META = {
   detecting: { label: "分析中", iconKey: "btn_hourglass" },
   prepare: { label: "准备中", iconKey: "btn_hourglass" },
   "quota-exhausted": { label: "晨露已尽", iconKey: "btn_ban" },
-  "content-blocked": { label: "暂不支持分析", iconKey: "btn_ban" },
+  "content-blocked": { label: "受限未分析", iconKey: "btn_ban" },
 };
 
 function getCurrentAdRanges() {
@@ -1425,7 +1425,7 @@ function renderSubtitleInsightPanel(insightData) {
     } else if (videoStatus === 7) {
       emptyHint =
         insightData?.blocked_user_message ||
-        "该视频内容暂不支持分析，无法生成大纲与广告标记";
+        "因涉及敏感内容，受安全规范限制，无法生成手书大纲与广告标记。（未消耗晨露）";
       showAnalyzeBtn = false;
     } else if (insightData?.failure_message) {
       emptyHint = insightData.failure_message;

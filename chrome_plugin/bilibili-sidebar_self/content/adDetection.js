@@ -22,9 +22,9 @@ const VIDEO_STATUS = {
   CONTENT_BLOCKED: 7, // 内容暂不支持分析，刷新后不再自动请求
 };
 
-const AD_DETECTION_BLOCKED_DEFAULT_LABEL = "暂不支持分析";
+const AD_DETECTION_BLOCKED_DEFAULT_LABEL = "受限未分析";
 const AD_DETECTION_BLOCKED_DEFAULT_MESSAGE =
-  "该视频内容暂不支持分析，无法生成大纲与广告标记";
+  "因涉及敏感内容，受安全规范限制，无法生成手书大纲与广告标记。（未消耗晨露）";
 const BUSY_FAILURE_MESSAGE = "分析服务有点忙，请稍后再试";
 const UNKNOWN_FAILURE_MESSAGE = "分析未完成，请稍后重试";
 
