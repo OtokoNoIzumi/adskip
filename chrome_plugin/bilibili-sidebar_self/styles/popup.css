@@ -2,10 +2,15 @@
  * 未晞手书 · Popup 弹窗样式（「晨露手账」风格，外置替代原内联 <style>）
  * ========================================================================== */
 
+html {
+  scrollbar-gutter: stable;
+  color-scheme: light;
+}
+
 body {
   font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
   width: 340px;
-  padding: 14px 16px 16px;
+  padding: 12px 14px 12px;
   margin: 0;
   color: var(--indew-text-main);
   background-color: #faf5ec;
@@ -22,8 +27,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
+  margin-bottom: 9px;
+  padding-bottom: 6px;
   border-bottom: 1px dashed rgba(162, 134, 114, 0.28);
   position: relative;
 }
@@ -191,8 +196,8 @@ h1::after {
 
 /* 卡片视觉焦点：大号深梅红衬线累计节省时间 */
 .indew-popup-hero-stat {
-  margin-top: 12px;
-  padding: 12px 0 8px;
+  margin-top: 8px;
+  padding: 8px 0 6px;
   border-top: 1px dashed rgba(181, 152, 132, 0.45);
 }
 
@@ -204,7 +209,7 @@ h1::after {
 
 .indew-popup-hero-time {
   font-family: "Georgia", "Times New Roman", "Songti SC", serif;
-  font-size: 34px;
+  font-size: 28px;
   font-weight: 600;
   line-height: 1.15;
   color: #8f2d4b;
@@ -521,4 +526,333 @@ h1::after {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* ==========================================================================
+ * 2.0 晨露账号台新增组件（全量引用 tokens.css SSOT 令牌与制式 9-Slice 按钮）
+ * ========================================================================== */
+.indew-dew-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.indew-dew-cell {
+  background: var(--indew-bg-paper);
+  border: 1px solid var(--indew-border);
+  border-radius: 7px;
+  padding: 6px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+}
+
+.indew-dew-label {
+  font-size: 10px;
+  color: var(--indew-text-muted);
+  margin-bottom: 2px;
+  white-space: nowrap;
+}
+
+.indew-dew-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--indew-text-main);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.indew-dew-value.is-accent {
+  color: var(--indew-brand-ink);
+}
+
+.indew-dew-value.is-text {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.indew-dew-denom {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--indew-text-muted);
+}
+
+.indew-dew-sub {
+  font-size: 9px;
+  color: var(--indew-text-meta);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.indew-btn-full {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* 主操作按钮：复用制式 btn_export_bar.webp + SSOT 切片令牌（与 /pay .btn-primary.btn-block 同源） */
+.indew-popup-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 2px 10px;
+  border-style: solid;
+  border-width: var(--indew-btn-width-primary);
+  border-image-source: url("../assets/stationery/btn_export_bar.webp");
+  border-image-slice: var(--indew-btn-slice-primary);
+  border-image-repeat: stretch;
+  background: transparent;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-shadow: 0 1px 1px rgba(145, 42, 74, 0.35);
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.indew-popup-primary-btn:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+
+.indew-popup-primary-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.indew-account-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* 次级操作按钮：复用制式 btn_secondary_9slice.webp + SSOT 切片令牌 */
+.indew-popup-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 8px;
+  border-style: solid;
+  border-width: var(--indew-btn-width-pill-sm);
+  border-image-source: url("../assets/stationery/btn_secondary_9slice.webp");
+  border-image-slice: var(--indew-btn-slice-secondary);
+  border-image-repeat: stretch;
+  background: transparent;
+  color: var(--indew-text-heading);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: filter 0.15s ease, color 0.15s ease;
+}
+
+.indew-popup-secondary-btn:hover:not(:disabled) {
+  filter: brightness(0.98);
+  color: var(--indew-brand-ink);
+}
+
+.indew-popup-secondary-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.indew-inline-panel {
+  margin-top: 8px;
+  padding: 8px;
+  background: var(--indew-bg-paper);
+  border: 1px solid var(--indew-border-strong);
+  border-radius: 7px;
+}
+
+.indew-code-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.indew-code-mono {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--indew-warning-bg);
+  color: var(--indew-text-main);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  word-break: break-all;
+}
+
+.indew-code-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--indew-border-strong);
+  border-radius: 5px;
+  background: var(--indew-bg-paper);
+  color: var(--indew-text-main);
+  font-size: 12px;
+  outline: none;
+}
+
+.indew-code-input:focus {
+  border-color: var(--indew-brand-plum);
+}
+
+.indew-mini-btn {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--indew-border-strong);
+  border-radius: 5px;
+  background: var(--indew-bg-paper);
+  color: var(--indew-text-heading);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.indew-mini-btn.is-primary {
+  background: var(--indew-brand-plum);
+  border-color: var(--indew-brand-ink);
+  color: #ffffff;
+}
+
+.indew-mini-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.indew-panel-tip {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--indew-text-muted);
+}
+
+.indew-inline-status {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--indew-text-heading);
+  text-align: center;
+}
+
+.indew-inline-status.is-success {
+  color: var(--indew-success);
+}
+
+.indew-inline-status.is-error {
+  color: var(--indew-danger);
+}
+
+.indew-inline-status.is-loading {
+  color: var(--indew-warning);
+}
+
+.indew-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.indew-mini-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--indew-warning-bg);
+  color: var(--indew-warning);
+  border: 1px solid var(--indew-border-strong);
+}
+
+.indew-gift-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--indew-warning-bg);
+  border: 1px solid var(--indew-border-strong);
+  font-size: 11px;
+  color: var(--indew-warning);
+}
+
+.indew-gift-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.indew-gift-banner-btn {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border: 1px solid var(--indew-border-strong);
+  border-radius: 6px;
+  background: var(--indew-bg-paper);
+  color: var(--indew-warning);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.indew-gift-banner-btn:hover:not(:disabled) {
+  background: var(--indew-bg-tint);
+}
+
+.indew-popup-guide {
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--indew-bg-paper);
+  border: 1px dashed var(--indew-border-strong);
+  font-size: 11px;
+  color: var(--indew-text-heading);
+}
+
+.indew-popup-guide summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--indew-text-heading);
+}
+
+.indew-popup-guide-body {
+  margin-top: 6px;
+  line-height: 1.45;
+}
+
+.indew-popup-guide-body p {
+  margin: 4px 0;
+}
+
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--indew-brand-ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

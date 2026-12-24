@@ -3,15 +3,30 @@
  * ========================================================================== */
 
 :root {
-  /* 1. 暖纸色板与文字色阶（已生效，对齐 DESIGN_CODE.md v1.0） */
+  /* 1. 暖纸色板、文字色阶与语义色（双端同源 SSOT，对齐 DESIGN_CODE.md v2.0） */
   --indew-bg-paper: #fdfbf9;
   --indew-bg-tint: #fff7f9;
   --indew-border: #efe9e6;
+  --indew-border-strong: #d8c7ba;
   --indew-text-main: #38312e;
   --indew-text-heading: #5c4d49;
   --indew-text-meta: #7a5c63;
+  --indew-text-muted: #847067;
   --indew-brand: #fb7299;
+  --indew-brand-plum: #c95a7a;
+  --indew-brand-ink: #b63d61;
+  --indew-vermilion: #b8322a;
+  --indew-reed: #7a8a74;
+  --indew-success: #36682c;
+  --indew-success-bg: #f1f6ee;
+  --indew-warning: #8f5c1a;
+  --indew-warning-bg: #fbf3e4;
+  --indew-danger: #b23a3a;
+  --indew-danger-bg: #fff3f2;
   --indew-dock-top: 64px;
+  --indew-font-serif: "Songti SC", "Noto Serif CJK SC", "STSong", "SimSun", Georgia, serif;
+  --indew-font-sans: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  --indew-shadow-soft: 0 4px 12px rgba(75, 57, 42, 0.07);
 
   /* 2. 全局与 Dock 内部 z-index 阶梯（已接入各分区样式） */
   --indew-z-drawer: 25;

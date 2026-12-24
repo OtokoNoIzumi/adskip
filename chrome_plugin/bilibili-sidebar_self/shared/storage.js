@@ -12,8 +12,8 @@ const PRIME_BASE_URL = null; // 开发时设置为 "https://localhost:3000" 等
 // const PRIME_BASE_URL = "https://izumihostpab.life:3000"; // 生产环境
 
 // 外部配置文件常量
-const EXTERNAL_CONFIG_URL = "https://otokonoizumi.github.io/config.json";
-const EXTERNAL_CONFIG_CACHE_KEY = "bilibili_adskip_external_config_cache";
+const EXTERNAL_CONFIG_URL = "https://indew.izumitech.com/config.json";
+const EXTERNAL_CONFIG_CACHE_KEY = "indew_v2_external_config_cache";
 const EXTERNAL_CONFIG_CACHE_DURATION = 60 * 60 * 1000; // 1小时
 const EXTERNAL_CONFIG_TIMEOUT = 5000; // 5秒超时
 
@@ -3538,10 +3538,16 @@ function buildApiUrls(config) {
     // 未晞手书 2.0 商业化与三接口新端点
     authGuest: `${baseURL}/api/auth/guest`,
     authPair: `${baseURL}/api/auth/pair`,
+    authPairingCode: `${baseURL}/api/auth/pairing-code`,
+    authSessions: `${baseURL}/api/auth/sessions`,
     insightLookup: `${baseURL}/api/insight/lookup`,
     insightAnalyze: `${baseURL}/api/insight/analyze`,
     insightTranscribe: `${baseURL}/api/insight/transcribe`,
     profileSync: `${baseURL}/api/user/profile-sync`,
+    userDewStatus: `${baseURL}/api/user/dew-status`,
+    userAchievements: `${baseURL}/api/user/achievements`,
+    payPage: `${baseURL}/pay`,
+    giftPage: `${baseURL}/gift`,
   };
 }
 
@@ -3707,17 +3713,164 @@ async function markVideoAsRead(videoId) {
   }
 }
 
-const SESSION_TOKEN_STORAGE_KEY = "indew_session_token";
 const DEVICE_ID_STORAGE_KEY = "indew_device_id";
-const SESSION_UID_STORAGE_KEY = "indew_session_uid";
+const SESSIONS_BY_ORIGIN_STORAGE_KEY = "indew_sessions_by_origin";
 
 /**
- * 清除本地缓存的 2.0 会话令牌（供 401 时触发无感重建）。
+ * 将服务器地址归一化为小写 origin，避免末尾斜杠或路径差异产生重复槽位。
+ * @param {string} rawUrl
+ * @returns {string}
  */
-async function clearSessionToken() {
-  await new Promise((resolve) => {
-    chrome.storage.local.remove([SESSION_TOKEN_STORAGE_KEY], resolve);
+function normalizeServerOrigin(rawUrl) {
+  const value = String(rawUrl || "").trim();
+  if (!value) return "default";
+  try {
+    return new URL(value).origin.toLowerCase();
+  } catch (_err) {
+    return "default";
+  }
+}
+
+/**
+ * 解析当前会话归属的服务器 origin（优先使用显式覆盖地址）。
+ * @param {string} [baseUrlOverride]
+ * @returns {Promise<string>}
+ */
+async function resolveSessionOrigin(baseUrlOverride = "") {
+  const override = String(baseUrlOverride || "").trim();
+  if (override) {
+    return normalizeServerOrigin(override);
+  }
+  const effectiveBaseUrl = await getEffectiveBaseUrl();
+  return normalizeServerOrigin(effectiveBaseUrl);
+}
+
+/**
+ * 校验当前扩展运行上下文是否仍然有效（扩展热重载后旧内容脚本需提示刷新页面）。
+ */
+function assertExtensionContextValid() {
+  if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.id) {
+    throw new Error("扩展刚刚更新，请刷新当前页面后重试");
+  }
+}
+
+/**
+ * 识别当前浏览器扩展展示名。
+ * @returns {string}
+ */
+function getExtensionDeviceName() {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  return /Edg\//i.test(ua) ? "Edge 扩展" : "Chrome 扩展";
+}
+
+/**
+ * 获取或生成当前扩展的持久化设备标识。
+ * @returns {Promise<string>}
+ */
+async function getOrCreateDeviceId() {
+  assertExtensionContextValid();
+  const stored = await new Promise((resolve) => {
+    chrome.storage.local.get([DEVICE_ID_STORAGE_KEY], resolve);
   });
+  let deviceId = stored[DEVICE_ID_STORAGE_KEY];
+  if (!deviceId) {
+    deviceId = `ext_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    await new Promise((resolve) => {
+      chrome.storage.local.set({ [DEVICE_ID_STORAGE_KEY]: deviceId }, resolve);
+    });
+  }
+  return deviceId;
+}
+
+/**
+ * 只读获取当前服务器 origin 对应的 2.0 会话信息（不触发任何网络请求）。
+ * @param {{baseUrlOverride?: string}} [options]
+ * @returns {Promise<{sessionToken: string, uid: string, deviceId: string}>}
+ */
+async function getSessionInfo(options = {}) {
+  assertExtensionContextValid();
+  const origin = await resolveSessionOrigin(options?.baseUrlOverride);
+  const stored = await new Promise((resolve) => {
+    chrome.storage.local.get(
+      [SESSIONS_BY_ORIGIN_STORAGE_KEY, DEVICE_ID_STORAGE_KEY],
+      resolve,
+    );
+  });
+  const deviceId = String(stored[DEVICE_ID_STORAGE_KEY] || "");
+  const rawMap = stored[SESSIONS_BY_ORIGIN_STORAGE_KEY];
+  const entry =
+    rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)
+      ? rawMap[origin]
+      : null;
+
+  return {
+    sessionToken: String((entry && entry.sessionToken) || ""),
+    uid: String((entry && entry.uid) || ""),
+    deviceId,
+  };
+}
+
+/**
+ * 按服务器 origin 持久化写入 2.0 会话信息，避免切换服务器时互相覆盖或串用令牌。
+ * @param {{sessionToken: string, uid?: string, deviceId?: string, baseUrlOverride?: string}} info
+ */
+async function saveSessionInfo({
+  sessionToken,
+  uid = "",
+  deviceId = "",
+  baseUrlOverride = "",
+}) {
+  assertExtensionContextValid();
+  const origin = await resolveSessionOrigin(baseUrlOverride);
+  const stored = await new Promise((resolve) => {
+    chrome.storage.local.get([SESSIONS_BY_ORIGIN_STORAGE_KEY], resolve);
+  });
+  const rawMap = stored[SESSIONS_BY_ORIGIN_STORAGE_KEY];
+  const sessionsMap =
+    rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)
+      ? { ...rawMap }
+      : {};
+  sessionsMap[origin] = {
+    sessionToken: String(sessionToken || ""),
+    uid: String(uid || ""),
+    updatedAt: Date.now(),
+  };
+
+  const updates = {
+    [SESSIONS_BY_ORIGIN_STORAGE_KEY]: sessionsMap,
+  };
+  if (deviceId) {
+    updates[DEVICE_ID_STORAGE_KEY] = String(deviceId);
+  }
+  await new Promise((resolve) => {
+    chrome.storage.local.set(updates, resolve);
+  });
+}
+
+/**
+ * 清除当前服务器 origin 缓存的 2.0 会话令牌与 UID（不影响其他服务器 origin）。
+ * @param {{baseUrlOverride?: string}} [options]
+ */
+async function clearSessionToken(options = {}) {
+  assertExtensionContextValid();
+  const origin = await resolveSessionOrigin(options?.baseUrlOverride);
+  const stored = await new Promise((resolve) => {
+    chrome.storage.local.get([SESSIONS_BY_ORIGIN_STORAGE_KEY], resolve);
+  });
+  const rawMap = stored[SESSIONS_BY_ORIGIN_STORAGE_KEY];
+  const sessionsMap =
+    rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)
+      ? { ...rawMap }
+      : {};
+  if (Object.prototype.hasOwnProperty.call(sessionsMap, origin)) {
+    delete sessionsMap[origin];
+    await new Promise((resolve) => {
+      chrome.storage.local.set(
+        { [SESSIONS_BY_ORIGIN_STORAGE_KEY]: sessionsMap },
+        resolve,
+      );
+    });
+  }
 }
 
 /**
@@ -3726,33 +3879,22 @@ async function clearSessionToken() {
  * @returns {Promise<string>}
  */
 async function ensureSessionToken(options = {}) {
+  assertExtensionContextValid();
   const forceRefresh = Boolean(options && options.forceRefresh);
-  const stored = await new Promise((resolve) => {
-    chrome.storage.local.get(
-      [SESSION_TOKEN_STORAGE_KEY, DEVICE_ID_STORAGE_KEY],
-      resolve,
-    );
-  });
+  const info = await getSessionInfo();
 
-  if (!forceRefresh && stored[SESSION_TOKEN_STORAGE_KEY]) {
-    return stored[SESSION_TOKEN_STORAGE_KEY];
+  if (!forceRefresh && info.sessionToken) {
+    return info.sessionToken;
   }
 
-  let deviceId = stored[DEVICE_ID_STORAGE_KEY];
-  if (!deviceId) {
-    deviceId = `ext_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-    await new Promise((resolve) => {
-      chrome.storage.local.set({ [DEVICE_ID_STORAGE_KEY]: deviceId }, resolve);
-    });
-  }
-
+  const deviceId = await getOrCreateDeviceId();
   const apiUrls = await getApiUrls();
   const resp = await fetch(apiUrls.authGuest, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       device_id: deviceId,
-      device_name: "Chrome 扩展",
+      device_name: getExtensionDeviceName(),
     }),
   });
   if (!resp.ok) {
@@ -3764,17 +3906,196 @@ async function ensureSessionToken(options = {}) {
     throw new Error("初始化会话未返回有效 session_token");
   }
 
-  await new Promise((resolve) => {
-    chrome.storage.local.set(
-      {
-        [SESSION_TOKEN_STORAGE_KEY]: data.session_token,
-        [SESSION_UID_STORAGE_KEY]: data.uid || "",
-      },
-      resolve,
-    );
+  await saveSessionInfo({
+    sessionToken: data.session_token,
+    uid: data.uid || "",
+    deviceId,
   });
   adskipUtils.logDebug("[AdSkip存储] 已初始化 2.0 无感会话:", data.uid || "");
   return data.session_token;
+}
+
+/**
+ * 使用 5 分钟单次 pairing_code 换取并保存 2.0 会话令牌。
+ * @param {string} pairingCode
+ * @param {{baseUrlOverride?: string}} [options]
+ * @returns {Promise<{success: boolean, uid: string, session_token: string, device_id: string}>}
+ */
+async function exchangePairingCode(pairingCode, options = {}) {
+  assertExtensionContextValid();
+  const code = String(pairingCode || "").trim();
+  if (!code) {
+    throw new Error("请输入有效的绑定码");
+  }
+  const baseOverride = String(options?.baseUrlOverride || "")
+    .trim()
+    .replace(/\/+$/, "");
+  const pairUrl = baseOverride
+    ? `${baseOverride}/api/auth/pair`
+    : (await getApiUrls()).authPair;
+  const deviceId = await getOrCreateDeviceId();
+  const resp = await fetch(pairUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      pairing_code: code,
+      device_id: deviceId,
+      device_name: getExtensionDeviceName(),
+    }),
+  });
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok) {
+    throw new Error(
+      data?.detail || data?.message || "绑定码无效或已过期，请重新生成",
+    );
+  }
+  if (!data || !data.session_token) {
+    throw new Error("连接账号未返回有效会话令牌");
+  }
+  const uid = String(data.uid || "");
+  await saveSessionInfo({
+    sessionToken: data.session_token,
+    uid,
+    deviceId,
+    baseUrlOverride: baseOverride,
+  });
+  adskipUtils.logDebug("[AdSkip存储] 已通过绑定码连接账号:", uid);
+  return {
+    success: true,
+    uid,
+    session_token: data.session_token,
+    device_id: deviceId,
+  };
+}
+
+/**
+ * 已登录扩展主动签发 5 分钟单次跨设备绑定码。
+ * @returns {Promise<{pairing_code: string, expires_at: string, ttl_seconds: number}>}
+ */
+async function issuePairingCode() {
+  assertExtensionContextValid();
+  const info = await getSessionInfo();
+  const token = info.sessionToken || (await ensureSessionToken());
+  const apiUrls = await getApiUrls();
+  const resp = await fetch(apiUrls.authPairingCode, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (resp.status === 401) {
+    throw new Error("当前登录状态已失效，请重新连接已有账号");
+  }
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok) {
+    throw new Error(data?.detail || data?.message || "生成绑定码失败，请稍后重试");
+  }
+  return {
+    pairing_code: data.pairing_code,
+    expires_at: data.expires_at,
+    ttl_seconds: data.ttl_seconds || 300,
+  };
+}
+
+/**
+ * 查询当前会话用户的晨露余额与权益状态。
+ * @returns {Promise<{ok: boolean, unauthorized: boolean, error?: string, data: Object|null}>}
+ */
+async function fetchDewStatus() {
+  assertExtensionContextValid();
+  const info = await getSessionInfo();
+  if (!info.sessionToken) {
+    return { ok: false, unauthorized: true, data: null };
+  }
+  const apiUrls = await getApiUrls();
+  const resp = await fetch(apiUrls.userDewStatus, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${info.sessionToken}`,
+    },
+  });
+  if (resp.status === 401) {
+    return { ok: false, unauthorized: true, data: null };
+  }
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok) {
+    return {
+      ok: false,
+      unauthorized: false,
+      error: data?.detail || data?.message || "查询晨露状态失败",
+      data: null,
+    };
+  }
+  return { ok: true, unauthorized: false, data };
+}
+
+/**
+ * 查询当前会话用户的成就进度、省时统计与已解锁徽章。
+ * @returns {Promise<{ok: boolean, unauthorized: boolean, error?: string, data: Object|null}>}
+ */
+async function fetchUserAchievements() {
+  assertExtensionContextValid();
+  const info = await getSessionInfo();
+  if (!info.sessionToken) {
+    return { ok: false, unauthorized: true, data: null };
+  }
+  const apiUrls = await getApiUrls();
+  const resp = await fetch(apiUrls.userAchievements, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${info.sessionToken}`,
+    },
+  });
+  if (resp.status === 401) {
+    return { ok: false, unauthorized: true, data: null };
+  }
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok) {
+    return {
+      ok: false,
+      unauthorized: false,
+      error: data?.detail || data?.message || "查询成就信息失败",
+      data: null,
+    };
+  }
+  return { ok: true, unauthorized: false, data };
+}
+
+/**
+ * 构建独立收银台或老友领礼页跳转地址（可选附带一次性 bind_code 与 B 站 return_url）。
+ * @param {"pay"|"gift"} pageType
+ * @param {{withBindCode?: boolean, returnUrl?: string}} [options]
+ * @returns {Promise<string>}
+ */
+async function buildWebPageUrl(pageType, options = {}) {
+  const baseURL = (await getEffectiveBaseUrl()).replace(/\/+$/, "");
+  const url = new URL(`${baseURL}/${pageType === "gift" ? "gift" : "pay"}`);
+  if (options?.withBindCode) {
+    try {
+      const issued = await issuePairingCode();
+      if (issued?.pairing_code) {
+        url.searchParams.set("bind_code", issued.pairing_code);
+      }
+    } catch (e) {
+      adskipUtils.logDebug("[AdSkip存储] 签发跳转绑定码失败，降级无码跳转:", e?.message || e);
+    }
+  }
+  if (options?.returnUrl) {
+    try {
+      const parsed = new URL(String(options.returnUrl).trim());
+      const host = parsed.hostname.toLowerCase();
+      if (
+        parsed.protocol === "https:" &&
+        (host === "www.bilibili.com" || host === "bilibili.com")
+      ) {
+        url.searchParams.set("return_url", parsed.toString());
+      }
+    } catch (_err) {
+      // 忽略非法 returnUrl
+    }
+  }
+  return url.toString();
 }
 
 /**
@@ -3819,9 +4140,9 @@ async function syncUserProfileToServer(userInfo) {
 
 // 导出模块接口
 const CONTENT_BLOCKED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const CONTENT_BLOCKED_DEFAULT_LABEL = "暂不支持分析";
+const CONTENT_BLOCKED_DEFAULT_LABEL = "受限未分析";
 const CONTENT_BLOCKED_DEFAULT_MESSAGE =
-  "该视频内容暂不支持分析，无法生成大纲与广告标记";
+  "因涉及敏感内容，受安全规范限制，无法生成手书大纲与广告标记。（未消耗晨露）";
 
 /**
  * 把视频 ID 收成存储用的 bvid，去掉分 P 后缀。
@@ -3840,7 +4161,7 @@ function contentBlockedStorageKey(videoId) {
 }
 
 /**
- * 写入「暂不支持分析」终态。与成功分析结果缓存隔离。
+ * 写入「受限未分析」终态。与成功分析结果缓存隔离。
  * @param {string} videoId
  * @param {{code?: string, uiLabel?: string, ui_label?: string, userMessage?: string, user_message?: string, message?: string}} fields
  * @returns {Promise<boolean>}
@@ -4054,8 +4375,16 @@ window.adskipStorage = {
   removeContentBlockedState,
   getApiUrls,
   buildApiUrls,
+  getOrCreateDeviceId,
+  getSessionInfo,
+  saveSessionInfo,
   ensureSessionToken,
   clearSessionToken,
+  exchangePairingCode,
+  issuePairingCode,
+  fetchDewStatus,
+  fetchUserAchievements,
+  buildWebPageUrl,
   syncUserProfileToServer,
 
   // 新增: 服务端数据同步

@@ -2032,9 +2032,9 @@ async function ensureSubtitleTimelineUI() {
             </header>
             <div id="adskip-dock-signal-bar" class="indew-dock-signal-bar" hidden></div>
             <div class="indew-dock-body">
-                <div id="adskip-dock-tablist" class="indew-dock-tablist" role="tablist" aria-label="手书视图切换">
+                <div id="adskip-dock-tablist" class="indew-dock-tablist" role="tablist" aria-label="笔记视图切换">
                     <button id="adskip-tab-notes" class="indew-dock-tab" type="button" role="tab" data-tab="notes" aria-selected="true">
-                        ${IconManager.render("tab_notes", "sm indew-icon-inline")}<span>手书</span>
+                        ${IconManager.render("tab_notes", "sm indew-icon-inline")}<span>笔记</span>
                     </button>
                     <button id="adskip-tab-journal" class="indew-dock-tab" type="button" role="tab" data-tab="journal" aria-selected="false">
                         ${IconManager.render("tab_journal", "sm indew-icon-inline")}<span>记录</span>

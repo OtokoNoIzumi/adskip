@@ -11,7 +11,7 @@
   <body>
     <div class="header">
       <div class="header-left">
-        <img src="../icons/icon48.png" alt="Logo" class="logo" />
+        <img src="../icons/icon48.png" alt="未晞手书" class="logo" width="38" height="38" />
         <h1>未晞手书</h1>
       </div>
       <button id="go-to-options" class="settings-btn" title="打开设置页面">
@@ -19,46 +19,31 @@
       </button>
     </div>
 
-    <div class="instructions" id="usage-instructions">
-      <p style="color: #666">AI智能识别并自动跳过哔哩哔哩视频中的广告内容。</p>
-      <h2>使用说明</h2>
-      <p>
-        1.
-        <strong>功能入口：</strong
-        >在B站视频页面右上角会显示一个悬浮按钮，包含当前视频的设置和基础功能
-      </p>
-      <p>
-        2.
-        <strong>灵活设置：</strong
-        >如果AI错误识别了广告区间，您可以手动拖拽进度条跳回，或在悬浮按钮菜单里临时切换手动跳过模式
-      </p>
-      <p>
-        3.
-        <strong>识别次数：</strong
-        >处理视频时可能不会消耗AI识别次数，这是因为该视频已在数据库中有识别记录
-      </p>
-      <p>
-        4.
-        <strong>处理条件：</strong
-        >仅对总时长30秒以上的视频进行AI识别处理，短视频会被自动跳过
-      </p>
-      <p>
-        5.
-        <strong>本地缓存：</strong
-        >重复观看同一个视频不会消耗识别次数，识别结果会保存在本地浏览器中
-      </p>
+    <div id="user-stats-area" style="margin-bottom: 10px; font-size: 13px">
+      <!-- 晨露账号台主卡将动态填充在这里 -->
     </div>
 
-    <ul class="feature-list" id="feature-list">
-      <li>AI智能识别视频中的广告片段</li>
-      <li>自动记住每个视频的处理结果</li>
-      <li>支持手动设置和临时关闭功能</li>
-      <li>适用于所有B站视频页面</li>
-    </ul>
-
-    <div id="user-stats-area" style="margin-bottom: 10px; font-size: 14px">
-      <!-- 用户信息将动态填充在这里 -->
+    <div id="legacy-gift-banner" style="display: none">
+      <!-- 老用户领礼横幅（未领取创世手书人徽章时展示） -->
     </div>
+
+    <details class="indew-popup-guide" id="usage-instructions">
+      <summary>使用方式与计费说明</summary>
+      <div class="indew-popup-guide-body">
+        <p>
+          <strong>看已有笔记：</strong>广告标记全站共享，核心结论免费看；畅享权益期内完整笔记与审阅直看，期外可按篇解锁（5 晨露起）。
+        </p>
+        <p>
+          <strong>识别新广告：</strong>新视频播放满 10 秒且满 3 分钟时自动识别，消耗 1 晨露；畅享权益期内每日 50 个内免费。
+        </p>
+        <p>
+          <strong>生成新笔记：</strong>点击侧边栏「立即分析」生成视频笔记，60 分钟内消耗 5 晨露，生成后本人永久可读。
+        </p>
+        <p>
+          <strong>每日免费：</strong>每日 0 点刷新今日免费额度，优先消耗；购入的晨露永不过期。
+        </p>
+      </div>
+    </details>
 
     <div class="footer" id="footer-version">版本信息加载中...</div>
 

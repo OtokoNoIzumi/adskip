@@ -10,6 +10,7 @@
   "host_permissions": [
     "*://*.bilibili.com/*",
     "*://*.hdslb.com/*",
+    "https://indew.izumitech.com/*",
     "http://localhost:2233/*",
     "http://127.0.0.1:2233/*",
     "http://localhost:3000/*",
@@ -60,6 +61,22 @@
       "matches": ["*://search.bilibili.com/*"],
       "js": ["shared/utils.js", "shared/icons.js", "shared/storage.js", "content/searchPrecheck.js"],
       "css": ["styles/icons.css", "styles/adDetection.css"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://indew.izumitech.com/pay*",
+        "https://indew.izumitech.com/gift*",
+        "http://localhost:2233/pay*",
+        "http://localhost:2233/gift*",
+        "http://127.0.0.1:2233/pay*",
+        "http://127.0.0.1:2233/gift*"
+      ],
+      "js": [
+        "shared/utils.js",
+        "shared/storage.js",
+        "content/webBindBridge.js"
+      ],
       "run_at": "document_end"
     }
   ],
