@@ -125,6 +125,11 @@ function getTimelineInsightData() {
       blocked_ui_label: "",
       blocked_user_message: "",
       failure_message: "",
+      truncated: false,
+      timeline_total_count: 0,
+      from_cache: false,
+      duration: 0,
+      insufficient_dew: null,
     };
   }
 
@@ -139,9 +144,16 @@ function getTimelineInsightData() {
     button.dataset.status !== undefined && button.dataset.status !== ""
       ? Number(button.dataset.status)
       : null;
+  const timeline = parseDatasetList(button.dataset.timeline);
+  const rawTotal = Number(button.dataset.timelineTotalCount);
+  const timelineTotalCount = Number.isFinite(rawTotal)
+    ? Math.max(timeline.length, Math.trunc(rawTotal))
+    : timeline.length;
+  const rawDur = Number(button.dataset.insightDuration);
+  const duration = Number.isFinite(rawDur) && rawDur > 0 ? rawDur : 0;
 
   return {
-    timeline: parseDatasetList(button.dataset.timeline),
+    timeline,
     timeline_gaps: parseDatasetList(button.dataset.timelineGaps),
     visual_anchors: parseDatasetList(button.dataset.visualAnchors),
     time_context: parseDatasetObject(button.dataset.timeContext),
@@ -152,6 +164,11 @@ function getTimelineInsightData() {
     blocked_ui_label: String(button.dataset.blockedUiLabel || "").trim(),
     blocked_user_message: String(button.dataset.blockedUserMessage || "").trim(),
     failure_message: String(button.dataset.failureMessage || "").trim(),
+    truncated: button.dataset.truncated === "1",
+    timeline_total_count: timelineTotalCount,
+    from_cache: button.dataset.fromCache === "1",
+    duration,
+    insufficient_dew: parseDatasetObject(button.dataset.insufficientDew),
   };
 }
 
@@ -179,7 +196,11 @@ function buildInsightHash(insightData) {
       .map((item) => `${item.start_time}-${item.end_time}`)
       .join("|");
   const blockedKey = `${insightData?.blocked_user_message || ""}__${insightData?.failure_message || ""}`;
-  return `${videoStatus}__${mainPoint}__${recommendationReason}__${valueScore}__${staleKey}__${timelineHash}__${rangeHash(insightData?.timeline_gaps)}__${rangeHash(insightData?.visual_anchors)}__${blockedKey}`;
+  const truncatedKey = `${insightData?.truncated ? "1" : "0"}:${insightData?.timeline_total_count || 0}:${insightData?.duration || 0}`;
+  const insufficientKey = insightData?.insufficient_dew
+    ? `${insightData.insufficient_dew.dew_cost || 0}:${insightData.insufficient_dew.shortfall || 0}:${insightData.insufficient_dew.action_mode || ""}:${insightData.insufficient_dew.keep_preview ? "1" : "0"}`
+    : "";
+  return `${videoStatus}__${mainPoint}__${recommendationReason}__${valueScore}__${staleKey}__${timelineHash}__${rangeHash(insightData?.timeline_gaps)}__${rangeHash(insightData?.visual_anchors)}__${blockedKey}__${truncatedKey}__${insufficientKey}`;
 }
 
 function getAdRangeKey(adRange) {
@@ -294,9 +315,644 @@ async function copyTextWithToast(text, successMsg) {
   }
 }
 
+const LOW_DEW_REMINDER_THRESHOLD = 75;
+const DEW_EXHAUSTED_AUTO_OPEN_DATE_KEY = "indew_exhausted_auto_open_date";
+let activeDewStatusSnapshot = null;
+let dewFooterFetchInFlight = false;
+
+/**
+ * 连 1 晨露跳广都不足且侧栏收起时，按东八区每日仅自动展开提醒一次（不改写用户默认收起偏好）。
+ */
+function maybeRevealDockOnDewExhaustedOncePerDay() {
+  if (isPlayerFullscreenMode()) return;
+  const dockPanel = document.getElementById("adskip-subtitle-panel");
+  if (dockPanel && dockPanel.style.display !== "none") return;
+
+  const today = adskipUtils.getTodayInEast8();
+
+  try {
+    chrome.storage.local.get(DEW_EXHAUSTED_AUTO_OPEN_DATE_KEY, (result) => {
+      if (result?.[DEW_EXHAUSTED_AUTO_OPEN_DATE_KEY] === today) {
+        return;
+      }
+      chrome.storage.local.set({ [DEW_EXHAUSTED_AUTO_OPEN_DATE_KEY]: today });
+      if (isPlayerFullscreenMode()) return;
+      userManualCollapseState = false;
+      applyDockCollapseDOM(false);
+      switchDockTab("notes");
+      renderSubtitleTimelinePanel(false);
+    });
+  } catch (_err) {
+    // 忽略存储读取异常，耳标仍会显示「去补给」
+  }
+}
+
+/**
+ * 统一计算当前可用晨露总数（兼容后端 daily_remaining + total_balance 及 gift/paid 分项）。
+ * @param {Object|null} snapshot
+ * @returns {number|null}
+ */
+function resolveAvailableDewCount(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return null;
+  if (
+    typeof snapshot.total_available === "number" &&
+    Number.isFinite(snapshot.total_available)
+  ) {
+    return Math.max(0, Math.trunc(snapshot.total_available));
+  }
+  const daily = Math.max(0, Number(snapshot.daily_remaining) || 0);
+  const permanent =
+    snapshot.total_balance !== undefined && snapshot.total_balance !== null
+      ? Math.max(0, Number(snapshot.total_balance) || 0)
+      : Math.max(0, Number(snapshot.gift_balance) || 0) +
+        Math.max(0, Number(snapshot.paid_balance) || 0);
+  return daily + permanent;
+}
+
+/**
+ * 解析当前视频真实时长（秒），优先使用 insightData.duration，否则回退读取播放器 video.duration。
+ * @param {Object|null} insightData
+ * @returns {number}
+ */
+function resolveCurrentVideoDurationSeconds(insightData = null) {
+  const fromData = Number(insightData?.duration);
+  if (Number.isFinite(fromData) && fromData > 0) {
+    return fromData;
+  }
+  const videoEl = document.querySelector("video");
+  const fromVideo = Number(videoEl?.duration);
+  if (Number.isFinite(fromVideo) && fromVideo > 0) {
+    return fromVideo;
+  }
+  return 0;
+}
+
+/**
+ * 打开独立收银台或老友领礼页（携带一次性 bind_code 与当前 B 站页面回跳地址）。
+ * @param {"pay"|"gift"} pageType
+ */
+async function openIndewWebPage(pageType) {
+  try {
+    const targetUrl = await adskipStorage.buildWebPageUrl(pageType, {
+      withBindCode: true,
+      returnUrl: window.location.href,
+    });
+    window.open(targetUrl, "_blank", "noopener");
+  } catch (err) {
+    console.warn("[AdSkip] 跳转收银台/领礼页失败:", err);
+    showSubtitleToast("无法打开页面，请稍后再试", "warning");
+  }
+}
+
+/**
+ * 确保前置余额预检前已拿到晨露状态快照（先读本地，若空再向后端静默拉取一次）。
+ * @returns {Promise<Object|null>}
+ */
+async function ensureDewStatusSnapshotLoaded() {
+  if (activeDewStatusSnapshot && typeof activeDewStatusSnapshot === "object") {
+    return activeDewStatusSnapshot;
+  }
+  const cached = await adskipStorage.getLatestDewStatus();
+  if (cached && typeof cached === "object") {
+    activeDewStatusSnapshot = cached;
+    syncDewFooter(cached);
+    return cached;
+  }
+  try {
+    const res = await adskipStorage.fetchDewStatus();
+    if (res?.ok && res.data?.dew_status) {
+      activeDewStatusSnapshot = res.data.dew_status;
+      syncDewFooter(res.data.dew_status);
+      return res.data.dew_status;
+    }
+  } catch (_err) {
+    // 无会话或网络异常时留给后端作最终 SSOT 校验
+  }
+  return null;
+}
+
+/**
+ * 临时展开侧栏切至笔记区（不改写 savedCollapsedPreference 默认收起偏好）。
+ */
+async function revealDockTemporarilyForNotes() {
+  if (!document.getElementById("adskip-subtitle-panel")) {
+    await ensureSubtitleTimelineUI();
+  }
+  userManualCollapseState = false;
+  applyDockCollapseDOM(false);
+  switchDockTab("notes");
+}
+
+/**
+ * 同步底栏晨露三态微条（静默余额 / <75 暖色提醒 / 0 晨露柔和提示）。
+ * @param {Object|null} dewStatus
+ */
+function syncDewFooter(dewStatus = null) {
+  if (dewStatus && typeof dewStatus === "object") {
+    activeDewStatusSnapshot = dewStatus;
+  }
+  const bar = document.getElementById("adskip-dew-footer-bar");
+  const snapshot = activeDewStatusSnapshot;
+
+  if (!snapshot) {
+    if (!dewFooterFetchInFlight) {
+      dewFooterFetchInFlight = true;
+      ensureDewStatusSnapshotLoaded()
+        .catch(() => {})
+        .finally(() => {
+          dewFooterFetchInFlight = false;
+        });
+    }
+    if (bar) {
+      bar.textContent = "添置晨露";
+      bar.className = "indew-dew-footer-bar";
+      bar.title = "点击查看晨露与套餐";
+    }
+    return;
+  }
+
+  if (!bar) return;
+
+  const totalAvail = resolveAvailableDewCount(snapshot) ?? 0;
+  const hasFreeSkip = Boolean(snapshot.has_ad_skip_free);
+  bar.className = "indew-dew-footer-bar";
+
+  if (totalAvail <= 0) {
+    bar.classList.add("is-exhausted");
+    bar.textContent = "晨露已用完 · 添置晨露";
+    bar.title = "已有广告标记与核心结论预览仍免费可用，点击添置晨露";
+  } else if (totalAvail < LOW_DEW_REMINDER_THRESHOLD) {
+    bar.classList.add("is-low");
+    bar.textContent = `余量 ${totalAvail} 晨露 · 补给`;
+    bar.title = hasFreeSkip
+      ? "畅享权益生效中；点击随时添置晨露"
+      : "每日 0 点重置免费额度；点击随时添置晨露";
+  } else {
+    bar.innerHTML = hasFreeSkip
+      ? `<span>晨露 ${totalAvail}</span><span class="indew-dew-footer-badge">畅享中</span>`
+      : `<span>晨露 ${totalAvail}</span>`;
+    bar.title = hasFreeSkip
+      ? "畅享权益生效中，可直看全站已有完整笔记"
+      : "点击添置晨露或查看套餐";
+  }
+}
+
+/**
+ * 构建温和的原位余额不足引导卡（替代旧版大红弹窗）。
+ */
+function buildInsufficientDewCard(info, options = {}) {
+  const card = document.createElement("div");
+  card.className = "indew-dew-guide-card";
+  if (options.compact) {
+    card.classList.add("is-compact");
+  }
+
+  const snapshot = activeDewStatusSnapshot;
+  const totalAvail = resolveAvailableDewCount(snapshot);
+  const needCost = Number(info?.dew_cost) || 0;
+  const shortfall = Number(info?.shortfall) || 0;
+
+  const headerEl = document.createElement("div");
+  headerEl.className = "indew-dew-guide-header";
+
+  const titleEl = document.createElement("div");
+  titleEl.className = "indew-dew-guide-title";
+  titleEl.textContent = options.compact
+    ? "晨露暂不足以解锁本篇"
+    : "当前晨露不足";
+  headerEl.appendChild(titleEl);
+
+  if (options.dismissible) {
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "indew-dew-guide-close";
+    closeBtn.title = "关闭提示";
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", () => {
+      const btn = document.getElementById("adskip-button");
+      if (btn) {
+        delete btn.dataset.insufficientDew;
+      }
+      renderSubtitleTimelinePanel(false);
+    });
+    headerEl.appendChild(closeBtn);
+  }
+  card.appendChild(headerEl);
+
+  const descEl = document.createElement("div");
+  descEl.className = "indew-dew-guide-desc";
+  const parts = [];
+  if (totalAvail !== null) {
+    parts.push(`当前可用 ${totalAvail} 晨露`);
+  }
+  if (needCost > 0) {
+    parts.push(`本次需 ${needCost}`);
+  }
+  if (shortfall > 0) {
+    parts.push(`还差 ${shortfall}`);
+  }
+  descEl.textContent =
+    parts.length > 0
+      ? `${parts.join("，")}。已有广告标记与核心结论预览仍可免费查看。`
+      : String(
+          info?.message ||
+            "当前晨露余额不足。已有广告标记与核心结论预览仍可免费查看。",
+        );
+  card.appendChild(descEl);
+
+  const actions = document.createElement("div");
+  actions.className = "indew-wall-actions";
+
+  const payBtn = document.createElement("button");
+  payBtn.type = "button";
+  payBtn.className = "indew-wall-btn indew-wall-btn-primary";
+  payBtn.textContent = "添置晨露";
+  payBtn.addEventListener("click", () => {
+    openIndewWebPage("pay");
+  });
+  actions.appendChild(payBtn);
+
+  const giftBtn = document.createElement("button");
+  giftBtn.type = "button";
+  giftBtn.className = "indew-wall-btn indew-wall-btn-secondary";
+  giftBtn.textContent = "老友领礼";
+  giftBtn.addEventListener("click", () => {
+    openIndewWebPage("gift");
+  });
+  actions.appendChild(giftBtn);
+
+  if (
+    options.allowAdOnlyFallback &&
+    info?.action_mode === "full" &&
+    totalAvail !== null &&
+    totalAvail >= 1
+  ) {
+    const adOnlyBtn = document.createElement("button");
+    adOnlyBtn.type = "button";
+    adOnlyBtn.className = "indew-wall-btn indew-wall-btn-ghost";
+    adOnlyBtn.textContent = "用 1 晨露仅识别广告";
+    adOnlyBtn.addEventListener("click", () => {
+      triggerManualVideoAnalysis("auto_passive");
+    });
+    actions.appendChild(adOnlyBtn);
+  }
+
+  card.appendChild(actions);
+  return card;
+}
+
+/**
+ * 构建非畅享权益期已有笔记的温和裁剪墙与解锁引导卡。
+ */
+function buildTruncatedWallCard(insightData) {
+  const wrap = document.createElement("div");
+  wrap.className = "indew-truncated-wall";
+
+  const timelineLen = Array.isArray(insightData?.timeline)
+    ? insightData.timeline.length
+    : 0;
+  const totalCount = Math.max(
+    timelineLen,
+    Number(insightData?.timeline_total_count) || 0,
+  );
+  const remainingCount = Math.max(0, totalCount - timelineLen);
+  const videoDuration = resolveCurrentVideoDurationSeconds(insightData);
+  const unlockCost = adskipStorage.calculateEstimatedAnalyzeDew(
+    "full",
+    videoDuration,
+  );
+  const insufficient = insightData?.insufficient_dew?.keep_preview
+    ? insightData.insufficient_dew
+    : null;
+
+  const hint = document.createElement("div");
+  hint.className = "indew-truncated-wall-hint";
+  const actions = document.createElement("div");
+  actions.className = "indew-wall-actions";
+
+  if (insufficient) {
+    // 余额不足时属地原地替换为单一引导态，不再叠罗汉追加黄卡或重复按钮
+    const avail = resolveAvailableDewCount(activeDewStatusSnapshot);
+    const needCost = Number(insufficient.dew_cost) || unlockCost;
+    const shortfall =
+      Number(insufficient.shortfall) ||
+      (avail !== null ? Math.max(0, needCost - avail) : 0);
+    const prefix =
+      remainingCount > 0
+        ? `以上为免费预览，还余 ${remainingCount} 段内容 · `
+        : "以上为免费预览 · ";
+    hint.textContent =
+      avail !== null
+        ? `${prefix}解锁需 ${needCost} 晨露（当前可用 ${avail} 晨露，还差 ${shortfall} 晨露）`
+        : `${prefix}解锁需 ${needCost} 晨露，当前余额不足`;
+    wrap.appendChild(hint);
+
+    const payBtn = document.createElement("button");
+    payBtn.type = "button";
+    payBtn.className = "indew-wall-btn indew-wall-btn-primary";
+    payBtn.textContent = "添置晨露";
+    payBtn.addEventListener("click", () => {
+      openIndewWebPage("pay");
+    });
+    actions.appendChild(payBtn);
+
+    const giftBtn = document.createElement("button");
+    giftBtn.type = "button";
+    giftBtn.className = "indew-wall-btn indew-wall-btn-secondary";
+    giftBtn.textContent = "老友领礼";
+    giftBtn.addEventListener("click", () => {
+      openIndewWebPage("gift");
+    });
+    actions.appendChild(giftBtn);
+
+    wrap.appendChild(actions);
+    return wrap;
+  }
+
+  hint.textContent =
+    remainingCount > 0
+      ? `以上为免费预览，还余 ${remainingCount} 段内容尚未展开`
+      : "以上为免费预览，解锁可查看完整笔记";
+  wrap.appendChild(hint);
+
+  const unlockBtn = document.createElement("button");
+  unlockBtn.type = "button";
+  unlockBtn.className = "indew-wall-btn indew-wall-btn-primary";
+  unlockBtn.textContent = `用 ${unlockCost} 晨露永久解锁本篇`;
+  unlockBtn.addEventListener("click", async () => {
+    if (unlockBtn.disabled) return;
+    await requestActionWithAccessCheck("unlock_cached", async () => {
+      const origText = unlockBtn.textContent;
+      unlockBtn.disabled = true;
+      unlockBtn.textContent = "解锁中…";
+      try {
+        await adskipAdDetection.unlockCachedNoteForCurrentVideo();
+      } catch (err) {
+        console.warn("[AdSkip] 按篇解锁失败:", err);
+        showSubtitleToast(err?.message || "解锁失败，请稍后重试", "warning");
+      } finally {
+        if (unlockBtn.isConnected) {
+          unlockBtn.disabled = false;
+          unlockBtn.textContent = origText;
+        }
+      }
+    });
+  });
+  actions.appendChild(unlockBtn);
+
+  const payBtn = document.createElement("button");
+  payBtn.type = "button";
+  payBtn.className = "indew-wall-btn indew-wall-btn-secondary";
+  payBtn.textContent = "添置晨露 · 享畅享权益直看全站";
+  payBtn.addEventListener("click", () => {
+    openIndewWebPage("pay");
+  });
+  actions.appendChild(payBtn);
+
+  wrap.appendChild(actions);
+  return wrap;
+}
+
+const ACTION_ACCESS_RULES = {
+  analyze_full: {
+    actionMode: "full",
+    needConfirm: false,
+    unlockCached: false,
+    keepPreview: false,
+  },
+  unlock_cached: {
+    actionMode: "full",
+    needConfirm: false,
+    unlockCached: true,
+    keepPreview: true,
+  },
+  reanalyze: {
+    actionMode: "full",
+    needConfirm: true,
+    unlockCached: false,
+    keepPreview: false,
+    confirmTitle: "重新生成完整笔记与独立审阅",
+    confirmNote: "复用当前字幕",
+    confirmOkLabel: "确认",
+  },
+  transcribe: {
+    actionMode: "transcribe",
+    needConfirm: true,
+    unlockCached: false,
+    keepPreview: false,
+    confirmTitle: "无字幕语音转录并生成笔记",
+    confirmNote: "",
+    confirmOkLabel: "确认转录",
+  },
+  retranscribe: {
+    actionMode: "transcribe",
+    needConfirm: true,
+    unlockCached: false,
+    keepPreview: false,
+    confirmTitle: "重新听译并分析",
+    confirmNote: "",
+    confirmOkLabel: "确认重新听译",
+  },
+};
+
+/**
+ * 统一动作访问决策（纯函数，零 UI 副作用）：
+ * 按「余额预检 -> 二次确认 -> 放行」返回唯一信号对象，未来接 Logto 只需在此补充 need_login。
+ * @param {"analyze_full"|"unlock_cached"|"reanalyze"|"transcribe"|"retranscribe"} actionType
+ * @param {{duration?: number, confirmed?: boolean}} [context]
+ */
+function evaluateActionAccess(actionType, context = {}) {
+  const rule = ACTION_ACCESS_RULES[actionType] || ACTION_ACCESS_RULES.analyze_full;
+  const duration =
+    Number(context.duration) > 0
+      ? Number(context.duration)
+      : resolveCurrentVideoDurationSeconds(getTimelineInsightData());
+  const fullCost = adskipStorage.calculateEstimatedAnalyzeDew("full", duration);
+  const transcribeCost =
+    rule.actionMode === "transcribe"
+      ? adskipStorage.calculateEstimatedTranscribeDew(duration)
+      : 0;
+  const estimatedCost =
+    rule.actionMode === "transcribe" ? transcribeCost + fullCost : fullCost;
+  const available = resolveAvailableDewCount(activeDewStatusSnapshot);
+
+  if (available !== null && estimatedCost > 0 && available < estimatedCost) {
+    return {
+      status: "insufficient_dew",
+      actionType,
+      actionMode: rule.actionMode,
+      estimatedCost,
+      available,
+      shortfall: estimatedCost - available,
+      breakdown: { transcribeCost, fullCost },
+      unlockCached: rule.unlockCached,
+      keepPreview: rule.keepPreview,
+    };
+  }
+  if (rule.needConfirm && !context.confirmed) {
+    return {
+      status: "need_confirm",
+      actionType,
+      actionMode: rule.actionMode,
+      estimatedCost,
+      available,
+      breakdown: { transcribeCost, fullCost },
+      confirmTitle: rule.confirmTitle,
+      confirmNote: rule.confirmNote,
+      confirmOkLabel: rule.confirmOkLabel,
+    };
+  }
+  return {
+    status: "allow",
+    actionType,
+    actionMode: rule.actionMode,
+    estimatedCost,
+    available,
+    breakdown: { transcribeCost, fullCost },
+  };
+}
+
+/**
+ * 侧栏顶部统一内嵌二次确认条（零浏览器原生 confirm）。
+ */
+function showInlineActionConfirmBar(signal, onConfirm) {
+  const signalBar = document.getElementById("adskip-dock-signal-bar");
+  const dockBody = document.querySelector(".indew-dock-body");
+  if (!dockBody) return;
+
+  const existing = document.getElementById("adskip-inline-action-confirm");
+  if (existing) {
+    const prevAction = existing.dataset.actionType;
+    existing.remove();
+    if (prevAction === signal.actionType) {
+      return;
+    }
+  }
+
+  const confirmBar = document.createElement("div");
+  confirmBar.id = "adskip-inline-action-confirm";
+  confirmBar.dataset.actionType = signal.actionType;
+  confirmBar.className = "indew-inline-confirm";
+
+  const textEl = document.createElement("div");
+  textEl.className = "indew-inline-confirm-text";
+  textEl.textContent =
+    signal.actionMode === "transcribe"
+      ? `${signal.confirmTitle}，预计消耗 ${signal.estimatedCost} 晨露（听译 ${signal.breakdown.transcribeCost} + 笔记 ${signal.breakdown.fullCost}）`
+      : `${signal.confirmTitle}，预计消耗 ${signal.estimatedCost} 晨露（${signal.confirmNote}）`;
+  confirmBar.appendChild(textEl);
+
+  const btnRow = document.createElement("div");
+  btnRow.className = "indew-inline-confirm-actions";
+
+  const okBtn = document.createElement("button");
+  okBtn.type = "button";
+  okBtn.className = "indew-wall-btn indew-wall-btn-primary";
+  okBtn.textContent = `${signal.confirmOkLabel}（${signal.estimatedCost} 晨露）`;
+  okBtn.addEventListener("click", () => {
+    confirmBar.remove();
+    onConfirm();
+  });
+
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "indew-wall-btn indew-wall-btn-ghost";
+  cancelBtn.textContent = "取消";
+  cancelBtn.addEventListener("click", () => {
+    confirmBar.remove();
+  });
+
+  btnRow.appendChild(okBtn);
+  btnRow.appendChild(cancelBtn);
+  confirmBar.appendChild(btnRow);
+
+  if (signalBar && signalBar.parentNode) {
+    signalBar.parentNode.insertBefore(confirmBar, signalBar.nextSibling);
+  } else {
+    dockBody.prepend(confirmBar);
+  }
+}
+
+/**
+ * 统一动作调度与属地呈现入口：
+ * - insufficient_dew：统一移除确认条、关闭设置抽屉、保留原广告态/预览并在笔记区原位展示温和引导卡；
+ * - need_confirm：优先调用属地 renderConfirm，否则统一收起设置抽屉并在笔记区顶部弹内嵌确认条；
+ * - allow：直接放行执行 onAllow。
+ */
+async function requestActionWithAccessCheck(actionType, onAllow, options = {}) {
+  await ensureDewStatusSnapshotLoaded();
+  const signal = evaluateActionAccess(actionType, options);
+
+  if (signal.status === "insufficient_dew") {
+    document.getElementById("adskip-inline-action-confirm")?.remove();
+    if (window.adskipUIOpsPanel.isOpen()) {
+      window.adskipUIOpsPanel.closeOpsDrawer();
+    }
+    const insufficientInfo = {
+      dew_cost: signal.estimatedCost,
+      shortfall: signal.shortfall,
+      message: "晨露余额不足",
+      action_mode: signal.actionMode,
+      unlock_cached: signal.unlockCached,
+      keep_preview: signal.keepPreview,
+    };
+    const btn = document.getElementById("adskip-button");
+    if (btn) {
+      btn.dataset.insufficientDew = JSON.stringify(insufficientInfo);
+    }
+    await revealDockTemporarilyForNotes();
+    await renderSubtitleTimelinePanel(false);
+    return { allowed: false, signal };
+  }
+
+  if (signal.status === "need_confirm") {
+    const proceed = () =>
+      requestActionWithAccessCheck(actionType, onAllow, {
+        ...options,
+        confirmed: true,
+      });
+    if (typeof options.renderConfirm === "function") {
+      options.renderConfirm(signal, proceed);
+    } else {
+      if (window.adskipUIOpsPanel.isOpen()) {
+        window.adskipUIOpsPanel.closeOpsDrawer();
+      }
+      await revealDockTemporarilyForNotes();
+      showInlineActionConfirmBar(signal, proceed);
+    }
+    return { allowed: false, signal };
+  }
+
+  if (typeof onAllow === "function") {
+    await onAllow(signal);
+  }
+  return { allowed: true, signal };
+}
+
+/**
+ * 展开侧栏并弹出语音转录耗点确认条（供胶囊与外侧耳标统一调用）。
+ */
+async function requestTranscribeConfirm() {
+  await requestActionWithAccessCheck("transcribe", () =>
+    adskipAdDetection.triggerTranscribeForCurrentVideoWithToast(),
+  );
+}
+
 // 双向关联后端策略真相源：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
 // 中间「立即分析」默认传 manual_upgrade（遇 v0_legacy_ad / v1_ad_only / v1_no_ad_skip 原地升级为 v1，复用 decision 缓存）
-async function triggerManualVideoAnalysis(analysisMode = "manual_upgrade") {
+async function triggerManualVideoAnalysis(
+  analysisMode = "manual_upgrade",
+  options = {},
+) {
+  if (analysisMode !== "auto_passive" && !options.skipAccessCheck) {
+    const actionType =
+      analysisMode === "force_reanalyze" ? "reanalyze" : "analyze_full";
+    await requestActionWithAccessCheck(
+      actionType,
+      () => triggerManualVideoAnalysis(analysisMode, { skipAccessCheck: true }),
+    );
+    return;
+  }
   const subtitleData = await adskipAdDetection.getVideoSubtitleData(false);
   if (!subtitleData || !subtitleData.hasSubtitle) {
     showSubtitleToast("当前视频无原生字幕，请点击上方按钮语音转录", "warning");
@@ -799,8 +1455,7 @@ function applySmartDockCollapse(statusKey) {
     shouldCollapse =
       isStillHydrating ||
       statusKey === "undetected" ||
-      statusKey === "no-subtitle" ||
-      statusKey === "quota-exhausted";
+      statusKey === "no-subtitle";
   }
 
   applyDockCollapseDOM(shouldCollapse);
@@ -944,14 +1599,28 @@ function renderCollapsedToggleCard(insightData) {
     const transcribeBtn = document.createElement("button");
     transcribeBtn.type = "button";
     transcribeBtn.className = "indew-ear-action-btn";
-    transcribeBtn.title = "无原生字幕，点击语音转录并分析";
+    transcribeBtn.title = "无原生字幕，点击查看转录消耗并确认";
     transcribeBtn.textContent = "语音转录";
     transcribeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       transcribeBtn.blur();
-      adskipAdDetection.triggerTranscribeForCurrentVideoWithToast();
+      requestTranscribeConfirm();
     });
     alertsRow.appendChild(transcribeBtn);
+  } else if (statusKey === "quota-exhausted") {
+    const topupBtn = document.createElement("button");
+    topupBtn.type = "button";
+    topupBtn.className = "indew-ear-action-btn";
+    topupBtn.title = "晨露不足已暂停自动识别广告，点击展开侧栏补给";
+    topupBtn.textContent = "去补给";
+    topupBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      topupBtn.blur();
+      await ensureDockReadyForOps();
+      switchDockTab("notes");
+      await renderSubtitleTimelinePanel(false);
+    });
+    alertsRow.appendChild(topupBtn);
   }
 
   if (!currentExceptionState.globalEnabled) {
@@ -1085,6 +1754,12 @@ function renderDockHeaderMeta(insightData) {
       videoStatus === 2 ||
       videoStatus === 3;
     reanalyzeBtn.style.display = showReanalyzeBtn ? "inline-flex" : "none";
+    const videoDuration = resolveCurrentVideoDurationSeconds(insightData);
+    const estCost = adskipStorage.calculateEstimatedAnalyzeDew(
+      "full",
+      videoDuration,
+    );
+    reanalyzeBtn.title = `重新生成完整笔记与独立审阅（预计消耗 ${estCost} 晨露，复用当前字幕）`;
   }
 }
 
@@ -1139,6 +1814,23 @@ function renderSubtitleInsightPanel(insightData) {
     },
     { passive: true },
   );
+
+  // 余额不足原位引导卡（独立于空态，覆盖「已处理广告」「已有全文」「重跑/重听译不足」全场景；
+  // 若是裁剪墙按篇解锁不足，则交由 buildTruncatedWallCard 原地替换，避免叠双卡片）
+  const showStandaloneInsufficientCard =
+    Boolean(insightData?.insufficient_dew) &&
+    !(insightData.truncated && insightData.insufficient_dew.keep_preview);
+  if (showStandaloneInsufficientCard) {
+    const alreadyDetectedAds = videoStatus === 1 || videoStatus === 2;
+    const hasExistingContent =
+      hasTimeline || Boolean(mainPoint) || Boolean(recommendationReason);
+    bodyWrap.appendChild(
+      buildInsufficientDewCard(insightData.insufficient_dew, {
+        allowAdOnlyFallback: !alreadyDetectedAds,
+        dismissible: hasExistingContent,
+      }),
+    );
+  }
 
   const staleInfo = buildStaleBadgeInfo(insightData?.time_context);
   const needStandaloneScore = valueScore !== null && !recommendationReason;
@@ -1407,50 +2099,90 @@ function renderSubtitleInsightPanel(insightData) {
     bodyWrap.appendChild(timelineSection);
   }
 
+  // 非畅享权益期已有笔记：在已展示的核心结论与前 3 条大纲下方落位柔和裁剪墙与双入口引导
+  if (insightData?.truncated && (mainPoint || timeline.length > 0)) {
+    bodyWrap.appendChild(buildTruncatedWallCard(insightData));
+  }
+
   // 按当前视频真实状态展示空状态提示，避免无字幕或分析中出现误导按钮
   if (!hasTimeline && !mainPoint && !recommendationReason) {
     const emptySection = document.createElement("div");
     emptySection.className =
       "adskip-subtitle-insight-section adskip-insight-empty-section";
-    let emptyHint = "暂无当前视频的大纲与评价数据";
-    let showAnalyzeBtn = true;
-    if (videoStatus === 5) {
-      emptyHint =
-        "准备中，即将自动提取要点（也可点击左上角「少女准备中...」立即开始）";
-      showAnalyzeBtn = false;
-    } else if (videoStatus === 4) {
-      emptyHint = "正在提取视频结构与要点，请稍候…";
-      showAnalyzeBtn = false;
-    } else if (videoStatus === 0) {
-      emptyHint = "当前视频无原生字幕，可点击上方按钮进行语音转录";
-      showAnalyzeBtn = false;
+    if (showStandaloneInsufficientCard) {
+      // 已在面板顶部渲染原位余额不足引导卡，空态不再重复渲染
     } else if (videoStatus === 6) {
-      emptyHint = "今日分析次数已用完，点击上方按钮查看获取方式";
-      showAnalyzeBtn = false;
-    } else if (videoStatus === 7) {
-      emptyHint =
-        insightData?.blocked_user_message ||
-        "因涉及敏感内容，受安全规范限制，无法生成手书大纲与广告标记。（未消耗晨露）";
-      showAnalyzeBtn = false;
-    } else if (insightData?.failure_message) {
-      emptyHint = insightData.failure_message;
-    }
+      emptySection.appendChild(
+        buildInsufficientDewCard(insightData?.insufficient_dew, {
+          allowAdOnlyFallback: true,
+        }),
+      );
+      bodyWrap.appendChild(emptySection);
+    } else {
+      let emptyHint = "暂无当前视频的大纲与评价数据";
+      let showAnalyzeBtn = true;
+      if (videoStatus === 5) {
+        emptyHint =
+          "准备中，即将自动识别广告（如需完整笔记可稍后点击生成）";
+        showAnalyzeBtn = false;
+      } else if (videoStatus === 4) {
+        emptyHint = "正在提取视频结构与要点，请稍候…";
+        showAnalyzeBtn = false;
+      } else if (videoStatus === 0) {
+        emptyHint = "当前视频无原生字幕，可点击上方按钮进行语音转录";
+        showAnalyzeBtn = false;
+      } else if (videoStatus === 7) {
+        emptyHint =
+          insightData?.blocked_user_message ||
+          "因涉及敏感内容，受安全规范限制，无法生成手书大纲与广告标记。（未消耗晨露）";
+        showAnalyzeBtn = false;
+      } else if (insightData?.failure_message) {
+        emptyHint = insightData.failure_message;
+      }
 
-    emptySection.innerHTML = `
-      <div class="adskip-insight-empty-box">
-        <span>${emptyHint}</span>
-        ${showAnalyzeBtn ? '<button type="button" class="adskip-trigger-analyze-btn">立即分析</button>' : ""}
-      </div>
-    `;
-    const triggerBtn = emptySection.querySelector(
-      ".adskip-trigger-analyze-btn",
-    );
-    if (triggerBtn) {
-      triggerBtn.addEventListener("click", () => {
-        triggerManualVideoAnalysis("manual_upgrade");
-      });
+      const videoDuration = resolveCurrentVideoDurationSeconds(insightData);
+      const estAnalyzeCost = adskipStorage.calculateEstimatedAnalyzeDew(
+        "full",
+        videoDuration,
+      );
+
+      if (videoStatus === 0) {
+        const tCost = adskipStorage.calculateEstimatedTranscribeDew(videoDuration);
+        const totalTranscribeCost = tCost + estAnalyzeCost;
+        emptyHint = "当前视频无原生字幕，可语音转录并生成完整笔记";
+        emptySection.innerHTML = `
+          <div class="adskip-insight-empty-box">
+            <span>${emptyHint}</span>
+            <button type="button" class="adskip-trigger-analyze-btn">语音转录并生成笔记（消耗 ${totalTranscribeCost} 晨露）</button>
+          </div>
+        `;
+        const transcribeEmptyBtn = emptySection.querySelector(
+          ".adskip-trigger-analyze-btn",
+        );
+        if (transcribeEmptyBtn) {
+          transcribeEmptyBtn.addEventListener("click", () => {
+            requestTranscribeConfirm();
+          });
+        }
+        bodyWrap.appendChild(emptySection);
+      } else {
+        emptySection.innerHTML = `
+          <div class="adskip-insight-empty-box">
+            <span>${emptyHint}</span>
+            ${showAnalyzeBtn ? `<button type="button" class="adskip-trigger-analyze-btn">生成完整笔记（消耗 ${estAnalyzeCost} 晨露）</button>` : ""}
+          </div>
+        `;
+        const triggerBtn = emptySection.querySelector(
+          ".adskip-trigger-analyze-btn",
+        );
+        if (triggerBtn) {
+          triggerBtn.addEventListener("click", () => {
+            triggerManualVideoAnalysis("manual_upgrade");
+          });
+        }
+        bodyWrap.appendChild(emptySection);
+      }
     }
-    bodyWrap.appendChild(emptySection);
   }
 
   panel.appendChild(bodyWrap);
@@ -1550,6 +2282,7 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
   insightOutlineManualLock = false;
   renderDockHeaderMeta(insightData);
   renderSubtitleInsightPanel(insightData);
+  syncDewFooter();
   updateSubtitleExportButtonState();
 
   const countEl = document.getElementById("adskip-subtitle-count");
@@ -2071,6 +2804,7 @@ async function ensureSubtitleTimelineUI() {
                 <div id="adskip-ops-drawer" class="indew-ops-drawer" hidden></div>
             </div>
             <footer class="adskip-subtitle-export">
+                <button id="adskip-dew-footer-bar" class="indew-dew-footer-bar" type="button" title="点击查看晨露与套餐">添置晨露</button>
                 <div class="adskip-split-copy" id="adskip-split-copy">
                     <button id="adskip-copy-primary-btn" class="adskip-copy-primary-btn" type="button">${IconManager.render("export_md", "sm indew-icon-inline")}复制全部</button>
                     <button id="adskip-copy-menu-btn" class="adskip-copy-menu-btn" type="button" title="选择复制模式">▾</button>
@@ -2141,16 +2875,11 @@ async function ensureSubtitleTimelineUI() {
       return;
     }
     clearDockPeekTimers();
-    const button = document.getElementById("adskip-button");
-    if (button && resolveStatusKeyFromButton(button) === "quota-exhausted") {
-      toggleBtn.blur();
-      window.adskipUIOpsPanel.createQuotaExhaustedPanel();
-      return;
-    }
     userManualCollapseState = false;
     savedCollapsedPreference = false;
     applyDockCollapseDOM(false);
     toggleBtn.blur();
+    switchDockTab("notes");
     await adskipStorage.setSubtitleTimelineDefaultCollapsed(false);
     await renderSubtitleTimelinePanel(false);
     syncSubtitleTimelineCurrentLine(true);
@@ -2208,11 +2937,15 @@ async function ensureSubtitleTimelineUI() {
   );
   if (headerReanalyzeBtn && !headerReanalyzeBtn.dataset.bound) {
     headerReanalyzeBtn.dataset.bound = "1";
-    // 右上角 ↻ 按钮 → 传 force_reanalyze（跳过 v1 缓存强制重跑分析与裁判，复用字幕与 decision 缓存）
+    // 右上角 ↻ 按钮 → 展开轻量内嵌耗点确认条，确认后传 force_reanalyze
     // 双向关联后端策略真相源：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
     headerReanalyzeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      triggerManualVideoAnalysis("force_reanalyze");
+      requestActionWithAccessCheck("reanalyze", () =>
+        triggerManualVideoAnalysis("force_reanalyze", {
+          skipAccessCheck: true,
+        }),
+      );
     });
   }
 
@@ -2421,6 +3154,15 @@ async function ensureSubtitleTimelineUI() {
     }
   }
 
+  const dewFooterBar = document.getElementById("adskip-dew-footer-bar");
+  if (dewFooterBar && !dewFooterBar.dataset.bound) {
+    dewFooterBar.dataset.bound = "1";
+    dewFooterBar.addEventListener("click", () => {
+      openIndewWebPage("pay");
+    });
+  }
+  syncDewFooter();
+
   updateSubtitleExportButtonState();
 
   await renderSubtitleTimelinePanel(true);
@@ -2514,7 +3256,9 @@ function createLinkGenerator() {
 
       const isQuotaExhausted = button.classList.contains("quota-exhausted");
       if (isQuotaExhausted && !isFromManualSetup) {
-        window.adskipUIOpsPanel.createQuotaExhaustedPanel();
+        await ensureDockReadyForOps();
+        switchDockTab("notes");
+        await renderSubtitleTimelinePanel(false);
         return;
       }
 
@@ -2557,5 +3301,13 @@ window.adskipUI = {
   syncExceptionState,
   ensureDockReadyForOps,
   applyStationeryAssetVars,
+  syncDewFooter,
+  notifyDewFeedback: (msg, type = "success") =>
+    showSubtitleToast(msg, type, 2600),
+  openIndewWebPage,
+  requestTranscribeConfirm,
+  evaluateActionAccess,
+  requestActionWithAccessCheck,
+  maybeRevealDockOnDewExhaustedOncePerDay,
   refreshSubtitlePanel: (force = false) => renderSubtitleTimelinePanel(force),
 };

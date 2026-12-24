@@ -685,6 +685,14 @@ function saveVideoInsightData(videoId, insightData) {
     !Array.isArray(insightData.time_context)
       ? insightData.time_context
       : null;
+  const truncated = Boolean(insightData.truncated);
+  const rawTotalCount = Number(insightData.timeline_total_count);
+  const timelineTotalCount = Number.isFinite(rawTotalCount)
+    ? Math.max(timeline.length, Math.trunc(rawTotalCount))
+    : timeline.length;
+  const fromCache = Boolean(insightData.from_cache);
+  const rawDuration = Number(insightData.duration);
+  const duration = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 0;
 
   if (!mainPoint && !recommendationReason && timeline.length === 0) {
     return Promise.resolve(false);
@@ -699,6 +707,10 @@ function saveVideoInsightData(videoId, insightData) {
     visual_anchors: visualAnchors,
     value_score: valueScore,
     time_context: timeContext,
+    truncated: truncated,
+    timeline_total_count: timelineTotalCount,
+    from_cache: fromCache,
+    duration: duration,
     savedAt: new Date().toISOString(),
   });
 
@@ -735,6 +747,10 @@ function loadVideoInsightData(videoId) {
     visual_anchors: [],
     value_score: null,
     time_context: null,
+    truncated: false,
+    timeline_total_count: 0,
+    from_cache: false,
+    duration: 0,
   };
   if (!videoId) {
     return Promise.resolve(empty);
@@ -751,10 +767,13 @@ function loadVideoInsightData(videoId) {
       }
       try {
         const parsed = JSON.parse(raw);
+        const parsedTimeline = Array.isArray(parsed.timeline) ? parsed.timeline : [];
+        const rawTotal = Number(parsed.timeline_total_count);
+        const rawDur = Number(parsed.duration);
         resolve({
           main_point: parsed.main_point || "",
           recommendation_reason: parsed.recommendation_reason || "",
-          timeline: Array.isArray(parsed.timeline) ? parsed.timeline : [],
+          timeline: parsedTimeline,
           timeline_gaps: Array.isArray(parsed.timeline_gaps)
             ? parsed.timeline_gaps
             : [],
@@ -768,6 +787,12 @@ function loadVideoInsightData(videoId) {
             !Array.isArray(parsed.time_context)
               ? parsed.time_context
               : null,
+          truncated: Boolean(parsed.truncated),
+          timeline_total_count: Number.isFinite(rawTotal)
+            ? Math.max(parsedTimeline.length, Math.trunc(rawTotal))
+            : parsedTimeline.length,
+          from_cache: Boolean(parsed.from_cache),
+          duration: Number.isFinite(rawDur) && rawDur > 0 ? rawDur : 0,
         });
       } catch (e) {
         adskipUtils.logDebug(
@@ -3998,6 +4023,128 @@ async function issuePairingCode() {
   };
 }
 
+const LATEST_DEW_STATUS_KEY = "indew_latest_dew_status";
+let latestDewStatusCache = null;
+
+/**
+ * 与后端 apps/rights/policy.py 对齐的预计分析耗点计算（仅用于前端文案明示）。
+ * @param {"ad_only"|"full"} mode
+ * @param {number} durationSeconds
+ * @returns {number}
+ */
+function calculateEstimatedAnalyzeDew(mode, durationSeconds = 0) {
+  if (mode === "ad_only") {
+    return 1;
+  }
+  const dur = Number(durationSeconds) || 0;
+  if (dur <= 3600) return 5;
+  if (dur <= 10800) return 10;
+  if (dur <= 21600) return 15;
+  return 25;
+}
+
+/**
+ * 与后端 apps/rights/policy.py 对齐的无字幕语音转录增量耗点（每 15 分钟 +10 晨露）。
+ * @param {number} durationSeconds
+ * @returns {number}
+ */
+function calculateEstimatedTranscribeDew(durationSeconds = 0) {
+  const dur = Number(durationSeconds) || 0;
+  if (dur <= 0) return 10;
+  return Math.ceil(dur / 900) * 10;
+}
+
+/**
+ * 保存最新晨露状态快照（内存 + chrome.storage.local），供底栏微条与余额不足引导卡读取。
+ * @param {Object|null} dewStatus
+ * @returns {Promise<Object|null>}
+ */
+function saveLatestDewStatus(dewStatus) {
+  if (!dewStatus || typeof dewStatus !== "object") {
+    return Promise.resolve(latestDewStatusCache);
+  }
+  latestDewStatusCache = {
+    ...dewStatus,
+    updatedAt: Date.now(),
+  };
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.local.set(
+        { [LATEST_DEW_STATUS_KEY]: latestDewStatusCache },
+        () => resolve(latestDewStatusCache),
+      );
+    } catch (_err) {
+      resolve(latestDewStatusCache);
+    }
+  });
+}
+
+/**
+ * 读取最新晨露状态快照（优先内存，其次本地存储）。
+ * @returns {Promise<Object|null>}
+ */
+function getLatestDewStatus() {
+  if (latestDewStatusCache && typeof latestDewStatusCache === "object") {
+    return Promise.resolve(latestDewStatusCache);
+  }
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.local.get(LATEST_DEW_STATUS_KEY, (result) => {
+        const stored = result?.[LATEST_DEW_STATUS_KEY] || null;
+        if (stored && typeof stored === "object") {
+          latestDewStatusCache = stored;
+        }
+        resolve(stored);
+      });
+    } catch (_err) {
+      resolve(null);
+    }
+  });
+}
+
+/**
+ * 0 晨露纯查询公共库缓存（支持可选 Bearer 会话，未登录 B 站或游客态均可调用）。
+ * @param {string} bvid
+ * @param {number|string|null} [mid=null]
+ * @returns {Promise<{ok: boolean, data: Object|null, error?: string}>}
+ */
+async function lookupVideoInsight(bvid, mid = null) {
+  const cleanBvid = String(bvid || "").split("_")[0].trim();
+  if (!cleanBvid) {
+    return { ok: false, data: null, error: "缺少视频 BV 号" };
+  }
+  try {
+    const apiUrls = await getApiUrls();
+    const url = new URL(apiUrls.insightLookup);
+    url.searchParams.set("bvid", cleanBvid);
+    const numMid = Number(mid);
+    if (Number.isFinite(numMid) && numMid > 0) {
+      url.searchParams.set("mid", String(Math.trunc(numMid)));
+    }
+    const headers = {};
+    const info = await getSessionInfo().catch(() => null);
+    if (info?.sessionToken) {
+      headers.Authorization = `Bearer ${info.sessionToken}`;
+    }
+    const resp = await fetch(url.toString(), { method: "GET", headers });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || !data || data.success === false) {
+      return {
+        ok: false,
+        data: null,
+        error: data?.detail || data?.message || "查询笔记失败",
+      };
+    }
+    if (data.dew_status && typeof data.dew_status === "object") {
+      await saveLatestDewStatus(data.dew_status);
+    }
+    return { ok: true, data };
+  } catch (e) {
+    adskipUtils.logDebug("[AdSkip存储] lookup 查询失败:", e?.message || e);
+    return { ok: false, data: null, error: e?.message || "查询网络异常" };
+  }
+}
+
 /**
  * 查询当前会话用户的晨露余额与权益状态。
  * @returns {Promise<{ok: boolean, unauthorized: boolean, error?: string, data: Object|null}>}
@@ -4026,6 +4173,9 @@ async function fetchDewStatus() {
       error: data?.detail || data?.message || "查询晨露状态失败",
       data: null,
     };
+  }
+  if (data?.dew_status && typeof data.dew_status === "object") {
+    await saveLatestDewStatus(data.dew_status);
   }
   return { ok: true, unauthorized: false, data };
 }
@@ -4386,6 +4536,11 @@ window.adskipStorage = {
   fetchUserAchievements,
   buildWebPageUrl,
   syncUserProfileToServer,
+  calculateEstimatedAnalyzeDew,
+  calculateEstimatedTranscribeDew,
+  saveLatestDewStatus,
+  getLatestDewStatus,
+  lookupVideoInsight,
 
   // 新增: 服务端数据同步
   syncServerDataToLocal, // 新增: 服务端数据同步方法

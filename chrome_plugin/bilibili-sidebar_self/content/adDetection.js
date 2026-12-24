@@ -28,6 +28,40 @@ const AD_DETECTION_BLOCKED_DEFAULT_MESSAGE =
 const BUSY_FAILURE_MESSAGE = "分析服务有点忙，请稍后再试";
 const UNKNOWN_FAILURE_MESSAGE = "分析未完成，请稍后重试";
 
+/**
+ * 单一反馈文案策略 SSOT：严格按后端 access_source 枚举决定提示语，禁止业务分支散落硬编码。
+ * @param {string} accessSource
+ * @param {number} dewCost
+ * @param {{analysisMode?: string, hasContent?: boolean}} [options]
+ * @returns {{message: string, type: string}|null}
+ */
+function resolveAccessFeedback(accessSource, dewCost, options = {}) {
+  const cost = Number(dewCost) || 0;
+  const isPassive = options.analysisMode === "auto_passive";
+  switch (accessSource) {
+    case "unlock_paid":
+      return cost > 0
+        ? { message: `已永久解锁本篇笔记（-${cost} 晨露）`, type: "success" }
+        : { message: "已永久解锁本篇笔记", type: "success" };
+    case "live_generated":
+      return !isPassive && cost > 0
+        ? { message: `本次消耗 ${cost} 晨露`, type: "info" }
+        : null;
+    case "entitlement_cache":
+      return !isPassive && options.hasContent
+        ? { message: "同好已记 · 畅享直看", type: "success" }
+        : null;
+    case "self_unlocked":
+      return !isPassive
+        ? { message: "已加载您的笔记", type: "info" }
+        : null;
+    case "free_passthrough":
+    case "preview_cache":
+    default:
+      return null;
+  }
+}
+
 function isBusyFailureText(raw) {
   return /failed to fetch|networkerror|load failed|aborterror|timeout|timed out|502|503|429/i.test(
     String(raw || ""),
@@ -389,6 +423,47 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     delete button.dataset.failureMessage;
   }
 
+  if (data.truncated === true) {
+    button.dataset.truncated = "1";
+  } else {
+    delete button.dataset.truncated;
+  }
+
+  if (
+    data.timeline_total_count !== undefined &&
+    data.timeline_total_count !== null &&
+    Number.isFinite(Number(data.timeline_total_count))
+  ) {
+    button.dataset.timelineTotalCount = String(
+      Math.max(0, Math.trunc(Number(data.timeline_total_count))),
+    );
+  } else {
+    delete button.dataset.timelineTotalCount;
+  }
+
+  if (data.from_cache === true) {
+    button.dataset.fromCache = "1";
+  } else {
+    delete button.dataset.fromCache;
+  }
+
+  if (
+    data.duration !== undefined &&
+    data.duration !== null &&
+    Number.isFinite(Number(data.duration)) &&
+    Number(data.duration) > 0
+  ) {
+    button.dataset.insightDuration = String(Number(data.duration));
+  } else {
+    delete button.dataset.insightDuration;
+  }
+
+  if (data.insufficient_dew && typeof data.insufficient_dew === "object") {
+    button.dataset.insufficientDew = JSON.stringify(data.insufficient_dew);
+  } else {
+    delete button.dataset.insufficientDew;
+  }
+
   // 移除所有状态类
   button.classList.remove(
     "no-subtitle",
@@ -452,7 +527,7 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
 
     case VIDEO_STATUS.QUOTA_EXHAUSTED:
       button.classList.add("quota-exhausted");
-      button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}今日次数已用完`;
+      button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}晨露不足`;
       delete button.dataset.adTimestamps;
       break;
 
@@ -578,7 +653,9 @@ async function processVideoAdStatus(
           statusResult.status = VIDEO_STATUS.UNDETECTED;
           statusResult.source = "own_video_skip";
           statusResult.currentAdTimestamps = [];
-          statusResult.statusData = {};
+          statusResult.statusData = {
+            duration: Number(basicVideoInfo?.duration) || 0,
+          };
           adskipVideoMonitor.stopAdSkipMonitor();
           updateVideoStatus(
             statusResult.status,
@@ -613,11 +690,13 @@ async function processVideoAdStatus(
       statusResult.source = "storage";
       statusResult.currentAdTimestamps = storedTimestamps;
       statusResult.statusData.ad_timestamps = storedTimestamps;
+      statusResult.statusData.duration = Number(basicVideoInfo?.duration) || 0;
       const cachedInsight = await adskipStorage.loadVideoInsightData(videoId);
       if (
         cachedInsight.main_point ||
         cachedInsight.recommendation_reason ||
-        cachedInsight.timeline?.length > 0
+        cachedInsight.timeline?.length > 0 ||
+        cachedInsight.truncated
       ) {
         statusResult.statusData.main_point = cachedInsight.main_point;
         statusResult.statusData.recommendation_reason =
@@ -628,12 +707,21 @@ async function processVideoAdStatus(
         statusResult.statusData.value_score = cachedInsight.value_score ?? null;
         statusResult.statusData.time_context =
           cachedInsight.time_context || null;
+        statusResult.statusData.truncated = Boolean(cachedInsight.truncated);
+        statusResult.statusData.timeline_total_count =
+          cachedInsight.timeline_total_count || 0;
+        statusResult.statusData.from_cache = Boolean(cachedInsight.from_cache);
+        statusResult.statusData.duration =
+          cachedInsight.duration || basicVideoInfo?.duration || 0;
       }
       updateVideoStatus(
         statusResult.status,
         statusResult.statusData,
         `Source: ${statusResult.source}`,
       );
+      if (cachedInsight.truncated) {
+        refreshTruncatedCacheIfUnlocked(videoId, statusResult.status, statusResult.statusData);
+      }
       return statusResult;
     }
 
@@ -644,11 +732,13 @@ async function processVideoAdStatus(
       adskipUtils.logDebug("[AdSkip广告检测] 视频在无广告白名单中.");
       statusResult.status = VIDEO_STATUS.NO_ADS;
       statusResult.source = "whitelist";
+      statusResult.statusData.duration = Number(basicVideoInfo?.duration) || 0;
       const cachedInsight = await adskipStorage.loadVideoInsightData(videoId);
       if (
         cachedInsight.main_point ||
         cachedInsight.recommendation_reason ||
-        cachedInsight.timeline?.length > 0
+        cachedInsight.timeline?.length > 0 ||
+        cachedInsight.truncated
       ) {
         statusResult.statusData.main_point = cachedInsight.main_point;
         statusResult.statusData.recommendation_reason =
@@ -659,16 +749,25 @@ async function processVideoAdStatus(
         statusResult.statusData.value_score = cachedInsight.value_score ?? null;
         statusResult.statusData.time_context =
           cachedInsight.time_context || null;
+        statusResult.statusData.truncated = Boolean(cachedInsight.truncated);
+        statusResult.statusData.timeline_total_count =
+          cachedInsight.timeline_total_count || 0;
+        statusResult.statusData.from_cache = Boolean(cachedInsight.from_cache);
+        statusResult.statusData.duration =
+          cachedInsight.duration || basicVideoInfo?.duration || 0;
       }
       updateVideoStatus(
         statusResult.status,
         statusResult.statusData,
         `Source: ${statusResult.source}`,
       );
+      if (cachedInsight.truncated) {
+        refreshTruncatedCacheIfUnlocked(videoId, statusResult.status, statusResult.statusData);
+      }
       return statusResult;
     }
 
-    // 9. 检查是否为次数耗尽状态下请求失败的视频 (优先级 5)
+    // 9. 检查是否为内容拦截终态视频 (优先级 5)
     const blockedState = await adskipStorage.loadContentBlockedState(videoId);
     if (blockedState) {
       adskipUtils.logDebug(
@@ -688,23 +787,6 @@ async function processVideoAdStatus(
       return statusResult;
     }
 
-    const isQuotaFailedVideo =
-      await adskipStorage.checkVideoInQuotaFailedCache(videoId);
-    if (isQuotaFailedVideo) {
-      adskipUtils.logDebug(
-        `[AdSkip广告检测] 视频 ${videoId} 在次数耗尽失败缓存中，直接显示耗尽状态`,
-      );
-      statusResult.source = "quota_failed_cache";
-      statusResult.status = VIDEO_STATUS.QUOTA_EXHAUSTED;
-      statusResult.statusData = {};
-      updateVideoStatus(
-        statusResult.status,
-        statusResult.statusData,
-        `Source: ${statusResult.source}`,
-      );
-      return statusResult;
-    }
-
     // 10. 检查基于视频时长的快速过滤条件
     if (basicVideoInfo?.duration && basicVideoInfo.duration < 30) {
       adskipUtils.logDebug(
@@ -713,12 +795,20 @@ async function processVideoAdStatus(
       statusResult.status = VIDEO_STATUS.UNDETECTED;
       statusResult.source = "short_duration";
       statusResult.duration = basicVideoInfo.duration;
-      updateVideoStatus(statusResult.status, {}, "视频时长过短，请手动检测");
+      updateVideoStatus(
+        statusResult.status,
+        { duration: Number(basicVideoInfo.duration) || 0 },
+        "视频时长过短，请手动检测",
+      );
       return statusResult;
     }
 
     // 11. 尽早切入准备态并获取完整字幕数据（避免按钮长期停留在初始状态）
-    updateVideoStatus(VIDEO_STATUS.PREPARE, {}, "准备获取字幕与分析");
+    updateVideoStatus(
+      VIDEO_STATUS.PREPARE,
+      { duration: Number(basicVideoInfo?.duration) || 0 },
+      "准备获取字幕与分析",
+    );
     const subtitleData = await getVideoSubtitleData(!isInitialLoad);
 
     // 判断bvid和videoId是否一致，或者videoId和epid是否一致（允许epid作为videoId的情况，不加'ep'前缀）
@@ -770,14 +860,22 @@ async function processVideoAdStatus(
       statusResult.status = VIDEO_STATUS.NO_SUBTITLE;
       statusResult.source = "no_subtitle";
       // skipDataProcessing 保持 true
-      updateVideoStatus(statusResult.status, {}, "无字幕");
+      updateVideoStatus(
+        statusResult.status,
+        { duration: Number(statusResult.duration) || 0 },
+        "无字幕",
+      );
       return statusResult;
     }
 
     // --- 到达此处: 视频有字幕，满足时长要求，但无URL参数、无存储记录、不在白名单中 ---
     // 13. 进入准备/自动检测阶段 (优先级 6)
     adskipUtils.logDebug("[AdSkip广告检测] 进入准备状态 (PREPARE).");
-    updateVideoStatus(VIDEO_STATUS.PREPARE, {}, "进入准备状态");
+    updateVideoStatus(
+      VIDEO_STATUS.PREPARE,
+      { duration: Number(statusResult.duration) || 0 },
+      "进入准备状态",
+    );
     statusResult.status = VIDEO_STATUS.PREPARE;
     statusResult.source = "prepare";
     statusResult.skipDataProcessing = false; // 需要后续判断是否调度检测
@@ -1052,15 +1150,41 @@ async function sendDetectionRequest(subtitleData) {
   }
 
   const analysisMode = subtitleData?.analysisMode || "auto_passive";
+  const isUnlockCached = Boolean(subtitleData?.unlockCached);
   const isForceAnalyze =
     analysisMode === "force_reanalyze" ||
     analysisMode === "force_retranscribe";
 
-  // 强制重检时仅停止监控并清空内存广告状态（不写空本地存储），随后交由 updateVideoStatus 统一刷新面板
-  if (isForceAnalyze) {
-    adskipVideoMonitor.stopAdSkipMonitor();
+  // 记录发起请求前的广告识别状态，遇余额不足或异常时避免覆写已有的「没有广告 / 已处理广告」
+  const btnBeforeRequest = document.getElementById("adskip-button");
+  const prevStatusRaw = btnBeforeRequest?.dataset.status;
+  const previousStatusBeforeRequest =
+    prevStatusRaw !== undefined && prevStatusRaw !== ""
+      ? Number(prevStatusRaw)
+      : null;
+  let previousAdTimestampsBeforeRequest = [];
+  if (btnBeforeRequest?.dataset.adTimestamps) {
+    try {
+      const parsedAds = JSON.parse(btnBeforeRequest.dataset.adTimestamps);
+      if (Array.isArray(parsedAds)) {
+        previousAdTimestampsBeforeRequest = parsedAds;
+      }
+    } catch (_e) {
+      previousAdTimestampsBeforeRequest = [];
+    }
   }
-  updateVideoStatus(VIDEO_STATUS.DETECTING, {}, "发送检测请求");
+  const hadResolvedAdState =
+    previousStatusBeforeRequest === VIDEO_STATUS.HAS_ADS ||
+    previousStatusBeforeRequest === VIDEO_STATUS.NO_ADS;
+
+  // 按篇解锁已有裁剪笔记时保留现有预览 DOM，避免闪烁或丢失已展示的结论
+  if (!isUnlockCached) {
+    // 强制重检时仅停止监控并清空内存广告状态（不写空本地存储），随后交由 updateVideoStatus 统一刷新面板
+    if (isForceAnalyze) {
+      adskipVideoMonitor.stopAdSkipMonitor();
+    }
+    updateVideoStatus(VIDEO_STATUS.DETECTING, {}, "发送检测请求");
+  }
 
   try {
     // 并行获取用户信息与按需拉取封面图（仅在真正发起检测请求时才下载封面）
@@ -1141,15 +1265,16 @@ async function sendDetectionRequest(subtitleData) {
     const pageNumber =
       Number.isFinite(rawPage) && rawPage >= 1 ? Math.trunc(rawPage) : 1;
     // 严格按触发意图映射 2.0 mode：自动进页仅走 ad_only（0 晨露命中 v0/v1 缓存，未命中仅扣 1 晨露）
-    // 仅用户主动点击（manual_upgrade / force_reanalyze / force_retranscribe）才发 full
+    // 仅用户主动点击（manual_upgrade / force_reanalyze / force_retranscribe / unlockCached）才发 full
     const resolvedMode =
-      analysisMode === "auto_passive" ? "ad_only" : "full";
+      !isUnlockCached && analysisMode === "auto_passive" ? "ad_only" : "full";
     const analyzePayload = {
       bvid: cleanBvid,
       page: pageNumber,
       mode: resolvedMode,
       duration_seconds: Number(requestData.duration) || 0,
       force_reanalyze: isForceAnalyze,
+      unlock_cached: isUnlockCached,
       video_data: requestData.videoData,
     };
 
@@ -1272,20 +1397,68 @@ async function sendDetectionRequest(subtitleData) {
             result.message.includes("晨露")))
       ) {
         const today = adskipUtils.getTodayInEast8();
+        const insufficientInfo = {
+          dew_cost: Number(result.dew_cost) || 0,
+          shortfall: Number(result.shortfall) || 0,
+          message: result.message || "晨露余额不足",
+          action_mode: resolvedMode,
+          unlock_cached: isUnlockCached,
+          keep_preview: isUnlockCached,
+        };
 
-        // 更新状态为次数耗尽（不锁死后续 0 晨露缓存命中与 1-4 晨露简易跳广）
-        updateVideoStatus(
-          VIDEO_STATUS.QUOTA_EXHAUSTED,
-          { quotaDate: today },
-          `次数耗尽: ${result.message}`,
-        );
+        if (isUnlockCached) {
+          // 在裁剪预览上点解锁遭遇余额不足：保留已有预览，仅原位切为温和余额不足提示
+          const btn = document.getElementById("adskip-button");
+          if (btn) {
+            btn.dataset.insufficientDew = JSON.stringify(insufficientInfo);
+          }
+          window.adskipUI?.refreshSubtitlePanel?.(false);
+        } else if (hadResolvedAdState) {
+          // 广告已识别完毕：保留原广告状态，仅在笔记区原位展示温和余额不足引导卡
+          updateVideoStatus(
+            previousStatusBeforeRequest,
+            {
+              ad_timestamps: previousAdTimestampsBeforeRequest,
+              duration: Number(requestData.duration) || 0,
+              insufficient_dew: insufficientInfo,
+            },
+            `晨露不足(保留原广告态): ${result.message}`,
+          );
+        } else {
+          // 更新状态为晨露不足（不锁死后续 0 晨露缓存命中与 1-4 晨露简易跳广）
+          updateVideoStatus(
+            VIDEO_STATUS.QUOTA_EXHAUSTED,
+            {
+              quotaDate: today,
+              duration: Number(requestData.duration) || 0,
+              insufficient_dew: insufficientInfo,
+            },
+            `晨露不足: ${result.message}`,
+          );
+          if (resolvedMode === "ad_only") {
+            window.adskipUI?.maybeRevealDockOnDewExhaustedOncePerDay?.();
+          }
+        }
 
-        // 返回次数耗尽的结果，但不保存任何状态到白名单或广告记录
+        // 后台刷新最新 dew_status（因 INSUFFICIENT_DEW 响应体不自带 dew_status）
+        adskipStorage
+          .fetchDewStatus()
+          .then((res) => {
+            if (res?.ok && res.data?.dew_status) {
+              window.adskipUI?.syncDewFooter?.(res.data.dew_status);
+              window.adskipUI?.refreshSubtitlePanel?.(false);
+            }
+          })
+          .catch(() => {});
+
         return {
           success: false,
           hasAds: false,
           ad_timestamps: [],
-          message: result.message,
+          error_code: "INSUFFICIENT_DEW",
+          dew_cost: insufficientInfo.dew_cost,
+          shortfall: insufficientInfo.shortfall,
+          message: insufficientInfo.message,
           quotaExhausted: true,
         };
       }
@@ -1351,9 +1524,11 @@ async function sendDetectionRequest(subtitleData) {
     const valueScore =
       typeof judgment.value_score === "number"
         ? judgment.value_score
-        : typeof payload.value_score === "number"
-          ? payload.value_score
-          : null;
+        : typeof judgment.recommend_score === "number"
+          ? judgment.recommend_score
+          : typeof payload.value_score === "number"
+            ? payload.value_score
+            : null;
     const recommendationReason =
       typeof judgment.recommendation_reason === "string"
         ? judgment.recommendation_reason.trim()
@@ -1362,6 +1537,22 @@ async function sendDetectionRequest(subtitleData) {
           : "";
     const mainPoint =
       typeof payload.main_point === "string" ? payload.main_point.trim() : "";
+    const isTruncated = Boolean(
+      result.truncated ?? payload.truncated ?? judgment.truncated,
+    );
+    const rawTotalCount = Number(payload.timeline_total_count);
+    const timelineTotalCount = Number.isFinite(rawTotalCount)
+      ? Math.max(timeline.length, Math.trunc(rawTotalCount))
+      : timeline.length;
+    const fromCache = Boolean(result.from_cache);
+    const dewCost = Number(result.dew_cost) || 0;
+    const insightDuration =
+      Number(payload.duration || requestData.duration) || 0;
+
+    if (result.dew_status && typeof result.dew_status === "object") {
+      await adskipStorage.saveLatestDewStatus(result.dew_status);
+      window.adskipUI?.syncDewFooter?.(result.dew_status);
+    }
 
     const newStatus =
       adTimestamps.length > 0 ? VIDEO_STATUS.HAS_ADS : VIDEO_STATUS.NO_ADS;
@@ -1377,9 +1568,30 @@ async function sendDetectionRequest(subtitleData) {
         value_score: valueScore,
         recommendation_reason: recommendationReason,
         main_point: mainPoint,
+        truncated: isTruncated,
+        timeline_total_count: timelineTotalCount,
+        from_cache: fromCache,
+        duration: insightDuration,
       },
       "检测成功",
     );
+
+    const accessSource =
+      result.access_source ||
+      (isUnlockCached
+        ? "unlock_paid"
+        : fromCache
+          ? isTruncated
+            ? "preview_cache"
+            : "free_passthrough"
+          : "live_generated");
+    const feedback = resolveAccessFeedback(accessSource, dewCost, {
+      analysisMode,
+      hasContent: Boolean(mainPoint || timeline.length > 0),
+    });
+    if (feedback) {
+      window.adskipUI?.notifyDewFeedback?.(feedback.message, feedback.type);
+    }
 
     // 同步扣减缓存
     if (result.usage_deducted) {
@@ -1408,6 +1620,10 @@ async function sendDetectionRequest(subtitleData) {
       visual_anchors: visualAnchors,
       time_context: timeContext,
       value_score: valueScore,
+      truncated: isTruncated,
+      timeline_total_count: timelineTotalCount,
+      from_cache: fromCache,
+      duration: insightDuration,
     });
 
     // 无论检测到广告与否，都增加处理视频计数
@@ -1443,12 +1659,26 @@ async function sendDetectionRequest(subtitleData) {
       ? BUSY_FAILURE_MESSAGE
       : toUserFacingFailureMessage(error && error.message, UNKNOWN_FAILURE_MESSAGE);
     const currentVideoCheck = adskipUtils.getCurrentVideoId().id;
-    if (currentVideoCheck === videoId) {
-      updateVideoStatus(
-        VIDEO_STATUS.UNDETECTED,
-        { failure_message: failureMessage },
-        "检测请求异常",
-      );
+    if (currentVideoCheck === videoId && !isUnlockCached) {
+      if (hadResolvedAdState) {
+        updateVideoStatus(
+          previousStatusBeforeRequest,
+          {
+            ad_timestamps: previousAdTimestampsBeforeRequest,
+            duration: Number(requestData.duration) || 0,
+            failure_message: failureMessage,
+          },
+          "检测请求异常(保留原广告态)",
+        );
+      } else {
+        updateVideoStatus(
+          VIDEO_STATUS.UNDETECTED,
+          { failure_message: failureMessage },
+          "检测请求异常",
+        );
+      }
+    } else if (currentVideoCheck === videoId && isUnlockCached) {
+      window.adskipUI?.notifyDewFeedback?.(failureMessage, "error");
     }
     throw new Error(failureMessage);
   }
@@ -1511,15 +1741,7 @@ async function forceTranscribeForCurrentVideo(options = {}) {
   let transcribeSucceeded = false;
 
   try {
-    const quota = await adskipStorage.getQuotaEntitlement(
-      "audio_subtitle",
-      true,
-    );
-    if (!quota.allowed) {
-      return { success: false, message: quota.message || "今日听译次数已用完" };
-    }
-
-    // 额度通过后立即切换全局状态，使外侧耳标与手书面板同步显示处理中
+    // 切换全局状态，使外侧耳标与手书面板同步显示处理中（由后端实时校验晨露余额）
     updateVideoStatus(
       VIDEO_STATUS.DETECTING,
       { phase_label: "听译中" },
@@ -1614,7 +1836,45 @@ async function forceTranscribeForCurrentVideo(options = {}) {
     }
 
     if (!transcribeResult.success) {
+      if (transcribeResult.error_code === "INSUFFICIENT_DEW") {
+        const insufficientInfo = {
+          dew_cost: Number(transcribeResult.dew_cost) || 0,
+          shortfall: Number(transcribeResult.shortfall) || 0,
+          message: transcribeResult.message || "晨露余额不足",
+          action_mode: "transcribe",
+          unlock_cached: false,
+          keep_preview: false,
+        };
+        updateVideoStatus(
+          VIDEO_STATUS.QUOTA_EXHAUSTED,
+          { insufficient_dew: insufficientInfo },
+          `转录晨露不足: ${insufficientInfo.message}`,
+        );
+        adskipStorage
+          .fetchDewStatus()
+          .then((res) => {
+            if (res?.ok && res.data?.dew_status) {
+              window.adskipUI?.syncDewFooter?.(res.data.dew_status);
+              window.adskipUI?.refreshSubtitlePanel?.(false);
+            }
+          })
+          .catch(() => {});
+        return {
+          success: false,
+          suppressToast: true,
+          quotaExhausted: true,
+          message: insufficientInfo.message,
+        };
+      }
       throw new Error(transcribeResult.message || "转录过程发生错误");
+    }
+
+    if (
+      transcribeResult.dew_status &&
+      typeof transcribeResult.dew_status === "object"
+    ) {
+      await adskipStorage.saveLatestDewStatus(transcribeResult.dew_status);
+      window.adskipUI?.syncDewFooter?.(transcribeResult.dew_status);
     }
 
     // 同步听译配额扣减
@@ -1742,10 +2002,9 @@ async function triggerManualDetectionForCurrentVideo() {
     adskipUtils.logDebug(
       "[AdSkip广告检测] - 字幕数据获取成功，发送检测请求...",
     );
-    // 从 PREPARE 点击立即开始时保留 auto_passive；从 UNDETECTED 主动点击维持 manual_upgrade
-    subtitleData.analysisMode = isFromPrepare
-      ? "auto_passive"
-      : "manual_upgrade";
+    // 胶囊「点击检测广告」与刷新页面保持一致，统一走 auto_passive（ad_only），
+    // 优先 0 晨露命中已有缓存，未命中最多 1 晨露去广；完整手书仅由笔记区按钮或 ↻ 显式触发。
+    subtitleData.analysisMode = "auto_passive";
     await sendDetectionRequest(subtitleData);
   } catch (error) {
     // sendDetectionRequest 内部已经处理了错误和状态恢复
@@ -1819,7 +2078,7 @@ function setupManualDetectionTrigger(button) {
     ) {
       await triggerManualDetectionForCurrentVideo();
     } else if (currentStatus === VIDEO_STATUS.NO_SUBTITLE) {
-      await triggerTranscribeForCurrentVideoWithToast();
+      await window.adskipUI.requestTranscribeConfirm();
     } else {
       adskipUtils.logDebug(
         `[AdSkip广告检测] - 当前状态 (${currentStatus}) 非可触发检测态，不执行特殊操作`,
@@ -1947,6 +2206,138 @@ async function applyAuthoritativeAdState(
   return true;
 }
 
+/**
+ * 进页命中本地裁剪缓存后，后台静默执行一次 0 晨露 lookup：
+ * 若用户刚在收银台添置晨露获得畅享权益或已在别处解锁该篇，自动原地升级为完整笔记。
+ */
+async function refreshTruncatedCacheIfUnlocked(
+  videoId,
+  currentStatus,
+  currentStatusData,
+) {
+  try {
+    const cleanBvid = String(videoId || "").split("_")[0].trim();
+    if (!cleanBvid) {
+      return;
+    }
+    const lookupRes = await adskipStorage.lookupVideoInsight(cleanBvid);
+    if (!lookupRes?.ok || !lookupRes.data) {
+      return;
+    }
+    const resData = lookupRes.data;
+    if (resData.dew_status && typeof resData.dew_status === "object") {
+      window.adskipUI?.syncDewFooter?.(resData.dew_status);
+    }
+    if (!resData.hit || !resData.data || resData.truncated) {
+      return;
+    }
+    const currentVideoCheck = adskipUtils.getCurrentVideoId().id;
+    if (currentVideoCheck !== videoId) {
+      return;
+    }
+    const payload = resData.data;
+    const judgment =
+      payload.judgment && typeof payload.judgment === "object"
+        ? payload.judgment
+        : {};
+    const timeline = Array.isArray(payload.timeline) ? payload.timeline : [];
+    const timelineGaps = Array.isArray(payload.timeline_gaps)
+      ? payload.timeline_gaps
+      : [];
+    const visualAnchors = Array.isArray(payload.visual_anchors)
+      ? payload.visual_anchors
+      : [];
+    const rawTimeContext = payload.time_context || payload.time_relevance;
+    const timeContext =
+      rawTimeContext &&
+      typeof rawTimeContext === "object" &&
+      !Array.isArray(rawTimeContext)
+        ? rawTimeContext
+        : null;
+    const valueScore =
+      typeof judgment.value_score === "number"
+        ? judgment.value_score
+        : typeof judgment.recommend_score === "number"
+          ? judgment.recommend_score
+          : typeof payload.value_score === "number"
+            ? payload.value_score
+            : null;
+    const recommendationReason =
+      typeof judgment.recommendation_reason === "string"
+        ? judgment.recommendation_reason.trim()
+        : typeof payload.recommendation_reason === "string"
+          ? payload.recommendation_reason.trim()
+          : "";
+    const mainPoint =
+      typeof payload.main_point === "string" ? payload.main_point.trim() : "";
+    if (!mainPoint && !recommendationReason && timeline.length === 0) {
+      return;
+    }
+    const insightDuration =
+      Number(payload.duration || currentStatusData?.duration) || 0;
+
+    const mergedStatusData = {
+      ...currentStatusData,
+      main_point: mainPoint,
+      recommendation_reason: recommendationReason,
+      timeline,
+      timeline_gaps: timelineGaps,
+      visual_anchors: visualAnchors,
+      time_context: timeContext,
+      value_score: valueScore,
+      truncated: false,
+      timeline_total_count: timeline.length,
+      from_cache: true,
+      duration: insightDuration,
+    };
+
+    updateVideoStatus(currentStatus, mergedStatusData, "权益生效，已自动展开完整笔记");
+    await adskipStorage.saveVideoInsightData(videoId, mergedStatusData);
+    const refreshFeedback = resolveAccessFeedback(
+      resData.access_source || "free_passthrough",
+      0,
+      { analysisMode: "manual_upgrade", hasContent: true },
+    );
+    if (refreshFeedback) {
+      window.adskipUI?.notifyDewFeedback?.(
+        refreshFeedback.message,
+        refreshFeedback.type,
+      );
+    }
+  } catch (err) {
+    adskipUtils.logDebug("[AdSkip广告检测] 静默刷新裁剪态失败:", err?.message || err);
+  }
+}
+
+/**
+ * 显式消耗晨露永久解锁当前视频的已有完整笔记（无需依赖字幕）。
+ * @returns {Promise<Object>}
+ */
+async function unlockCachedNoteForCurrentVideo() {
+  const videoId = adskipUtils.getCurrentVideoId().id;
+  if (!videoId) {
+    throw new Error("未识别到当前视频");
+  }
+  let subtitleData = await getVideoSubtitleData(false).catch(() => null);
+  if (!subtitleData || !subtitleData.bvid) {
+    const basicInfo = await adskipSubtitleService
+      .getVideoData(false)
+      .catch(() => null);
+    const cleanBvid = String(basicInfo?.bvid || videoId).split("_")[0].trim();
+    subtitleData = {
+      bvid: cleanBvid,
+      duration: Number(basicInfo?.duration || 0),
+      title: basicInfo?.title || "",
+      owner: basicInfo?.owner || { name: "", mid: "" },
+      mid: basicInfo?.owner?.mid || "",
+      hasSubtitle: false,
+    };
+  }
+  subtitleData.analysisMode = "manual_upgrade";
+  subtitleData.unlockCached = true;
+  return await sendDetectionRequest(subtitleData);
+}
+
 // 导出函数到全局对象
 window.adskipAdDetection = {
   getVideoSubtitleData,
@@ -1959,6 +2350,7 @@ window.adskipAdDetection = {
   // updateButtonStatusBasedOnSubtitle, // 保留辅助函数
   processVideoAdStatus, // 核心状态处理函数
   sendDetectionRequest, // API请求函数
+  unlockCachedNoteForCurrentVideo,
   signRequest, // 签名函数
   setupManualDetectionTrigger, // 手动触发设置函数
   triggerManualDetectionForCurrentVideo,

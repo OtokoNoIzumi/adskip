@@ -227,7 +227,14 @@
     const subtitleDataForEstimate = await adskipAdDetection
       .getVideoSubtitleData(false)
       .catch(() => null);
-    const videoDurationSeconds = Number(subtitleDataForEstimate?.duration || 0);
+    const rawVideoDuration = Number(subtitleDataForEstimate?.duration || 0);
+    const domVideoDuration = Number(document.querySelector("video")?.duration);
+    const videoDurationSeconds =
+      Number.isFinite(rawVideoDuration) && rawVideoDuration > 0
+        ? rawVideoDuration
+        : Number.isFinite(domVideoDuration) && domVideoDuration > 0
+          ? domVideoDuration
+          : 0;
     const estimatedMinutes =
       videoDurationSeconds > 0
         ? Math.max(
@@ -235,10 +242,15 @@
             Math.ceil(videoDurationSeconds / 60 / TRANSCRIBE_ESTIMATE_FACTOR),
           )
         : 0;
+    const estTranscribeCost =
+      adskipStorage.calculateEstimatedTranscribeDew(videoDurationSeconds);
+    const estFullCost =
+      adskipStorage.calculateEstimatedAnalyzeDew("full", videoDurationSeconds);
+    const estTotalCost = estTranscribeCost + estFullCost;
     const estimateText =
       estimatedMinutes > 0
-        ? `重新分析预计耗时约 ${estimatedMinutes} 分钟`
-        : "预计耗时计算中";
+        ? `预计耗时约 ${estimatedMinutes} 分钟 · 消耗 ${estTotalCost} 晨露（听译 ${estTranscribeCost} + 笔记 ${estFullCost}）`
+        : "预计耗时与晨露消耗计算中";
 
     const globalSkipEnabled = await adskipStorage.getEnabled();
 
@@ -370,6 +382,7 @@
         <button id="adskip-reanalyze" class="adskip-btn adskip-btn-secondary">${IconManager.render("refresh", "sm indew-icon-inline")}重新听译分析</button>
         <button id="adskip-reset" class="adskip-btn adskip-btn-danger">${IconManager.render("trash", "sm indew-icon-inline")}清除本片缓存</button>
       </div>
+      <div id="adskip-reanalyze-confirm" class="indew-inline-confirm" hidden></div>
       <div id="adskip-transcribe-estimate" class="adskip-transcribe-estimate">${estimateText}</div>
       <div id="adskip-status" class="adskip-status"></div>
       <div id="adskip-result" class="adskip-result"></div>
@@ -687,24 +700,62 @@
         }
       });
 
-    // 抽屉「重新听译分析」按钮 → 传 force_retranscribe（三步全重跑，含重新调用 gemini-decision-2）
+    // 抽屉「重新听译分析」按钮 → 统一走 requestActionWithAccessCheck（余额不足自动关抽屉回笔记）
     // 双向关联后端策略真相源：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
     document
       .getElementById("adskip-reanalyze")
-      .addEventListener("click", async function () {
-        try {
-          const result = await adskipAdDetection.reanalyzeCurrentVideo();
-          if (result && result.suppressToast) {
-            return;
-          }
-          updateStatusDisplay(
-            result.message || "已触发重新分析",
-            result.success ? "success" : "warning",
-          );
-        } catch (e) {
-          console.warn("[AdSkip运维] 重新分析失败:", e);
-          updateStatusDisplay("分析未完成，请稍后重试", "error");
+      .addEventListener("click", function () {
+        const confirmBox = document.getElementById("adskip-reanalyze-confirm");
+        if (!confirmBox) return;
+        if (!confirmBox.hidden) {
+          confirmBox.hidden = true;
+          confirmBox.innerHTML = "";
+          return;
         }
+        window.adskipUI.requestActionWithAccessCheck(
+          "retranscribe",
+          async () => {
+            try {
+              const result = await adskipAdDetection.reanalyzeCurrentVideo();
+              if (result && result.suppressToast) {
+                return;
+              }
+              updateStatusDisplay(
+                result.message || "已触发重新分析",
+                result.success ? "success" : "warning",
+              );
+            } catch (e) {
+              console.warn("[AdSkip运维] 重新分析失败:", e);
+              updateStatusDisplay("分析未完成，请稍后重试", "error");
+            }
+          },
+          {
+            duration: videoDurationSeconds,
+            renderConfirm: (signal, proceed) => {
+              confirmBox.innerHTML = `
+                <div class="indew-inline-confirm-text">${signal.confirmTitle}预计消耗 ${signal.estimatedCost} 晨露（听译 ${signal.breakdown.transcribeCost} + 笔记 ${signal.breakdown.fullCost}）</div>
+                <div class="indew-inline-confirm-actions">
+                  <button type="button" id="adskip-reanalyze-confirm-ok" class="indew-wall-btn indew-wall-btn-primary">${signal.confirmOkLabel}</button>
+                  <button type="button" id="adskip-reanalyze-confirm-cancel" class="indew-wall-btn indew-wall-btn-ghost">取消</button>
+                </div>
+              `;
+              confirmBox.hidden = false;
+              document
+                .getElementById("adskip-reanalyze-confirm-cancel")
+                ?.addEventListener("click", () => {
+                  confirmBox.hidden = true;
+                  confirmBox.innerHTML = "";
+                });
+              document
+                .getElementById("adskip-reanalyze-confirm-ok")
+                ?.addEventListener("click", async () => {
+                  confirmBox.hidden = true;
+                  confirmBox.innerHTML = "";
+                  await proceed();
+                });
+            },
+          },
+        );
       });
 
     document
@@ -774,204 +825,14 @@
   }
 
   /**
-   * 创建次数耗尽状态的引导面板
+   * 兼容保留入口：已废弃旧版大红浮动弹窗，改为展开侧栏并展示原位温和余额不足引导卡。
    */
-  function createQuotaExhaustedPanel() {
-    const panel = document.createElement("div");
-    panel.id = "adskip-panel";
-    panel.className = "adskip-panel quota-exhausted-panel";
-
-    panel.innerHTML = `
-        <div class="adskip-panel-header">
-            <h3 class="adskip-title">${IconManager.render("quota_jar", "md indew-icon-inline")}AI识别次数已用完</h3>
-        </div>
-
-        <div class="quota-exhausted-content">
-            <div class="quota-message">
-                <p><strong>${IconManager.render("up_watch", "sm indew-icon-inline")}</strong>AI识别广告次数已达到每日限制</p>
-                <p><strong>${IconManager.render("stale_news", "sm indew-icon-inline")}</strong>请明天再试，次数会在每日0点重置</p>
-            </div>
-
-            <div class="quota-tips">
-                <h4>${IconManager.render("info", "sm indew-icon-inline")}使用建议：</h4>
-                <ol>
-                    <li><strong>查看次数使用情况：</strong>在浏览器插件管理页面，点击"B站 切片广告之友"图标，可以查看次数的构成和消耗情况</li>
-                    <li><strong>碰碰运气：</strong>如果您查看的新视频在服务器已有识别记录，可以不消耗次数直接加载广告跳过信息</li>
-                    <li><strong>提升B站等级：</strong>更高B站等级和年度大会员都会增加每日可用次数</li>
-                    <li><strong>手动设置：</strong>您仍可以手动设置广告时间段来跳过广告</li>
-                </ol>
-            </div>
-
-            <div class="quota-actions">
-                <button id="open-extension-popup" class="adskip-btn quota-btn">${IconManager.render("quota_jar", "sm indew-icon-inline")}查看次数详情</button>
-                <button id="manual-setup" class="adskip-btn quota-btn">${IconManager.render("settings", "sm indew-icon-inline")}手动设置广告</button>
-            </div>
-            
-            <!-- 内嵌激活码兑换与补充组建 -->
-            <div style="margin-top: 15px;">
-                <button id="exhausted-activation-toggle" style="width: 100%; padding: 8px; background: #fff; border: 1px dashed #fe8585; border-radius: 6px; cursor: pointer; color: #ff6b6b; font-size: 13px; font-weight: bold; transition: 0.2s;">
-                    ${IconManager.render("vip_crown", "sm indew-icon-inline")}获取额度 / 兑换激活码 ▼
-                </button>
-                <div id="exhausted-activation-panel" style="display: none; padding: 12px; background: #fff; border: 1px solid #ffeaea; border-radius: 6px; margin-top: 6px;">
-                    <div style="display: flex; gap: 8px;">
-                        <input type="text" id="exhausted-activation-input" placeholder="输入16位兑换码" style="flex: 1; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; outline: none;">
-                        <button id="exhausted-activation-btn" style="padding: 8px 16px; background-color: #ff6b6b; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">核销</button>
-                    </div>
-                    <div id="exhausted-activation-msg" style="margin-top: 8px; font-size: 12px; height: 16px; text-align: center;"></div>
-                </div>
-            </div>
-        </div>
-    `;
-
-    setTimeout(() => {
-      const toggleBtn = document.getElementById("exhausted-activation-toggle");
-      const panelEl = document.getElementById("exhausted-activation-panel");
-      const inputEl = document.getElementById("exhausted-activation-input");
-      const btnEl = document.getElementById("exhausted-activation-btn");
-      const msgEl = document.getElementById("exhausted-activation-msg");
-
-      if (toggleBtn && panelEl) {
-        toggleBtn.onclick = () => {
-          const isHidden = panelEl.style.display === "none";
-          panelEl.style.display = isHidden ? "block" : "none";
-          toggleBtn.innerHTML = isHidden
-            ? `${IconManager.render("vip_crown", "sm indew-icon-inline")}隐藏面板 ▲`
-            : `${IconManager.render("vip_crown", "sm indew-icon-inline")}获取额度 / 兑换激活码 ▼`;
-        };
-      }
-      if (btnEl && inputEl) {
-        btnEl.onclick = async () => {
-          const code = inputEl.value.trim();
-          if (!code)
-            return (
-              (msgEl.textContent = "请输入兑换码"),
-              (msgEl.style.color = "#dc3545")
-            );
-          btnEl.textContent = "验证中..";
-          btnEl.disabled = true;
-          msgEl.textContent = "正在与服务端通信..";
-          msgEl.style.color = "#666";
-
-          try {
-            const res = await window.adskipStorage.redeemActivationCode(code);
-            btnEl.disabled = false;
-            btnEl.textContent = "核销";
-            if (res.success) {
-              msgEl.textContent = "核销成功！请重新触发按钮进行验证。";
-              msgEl.style.color = "#28a745";
-              inputEl.value = "";
-              setTimeout(() => {
-                document.getElementById("adskip-panel")?.remove();
-              }, 2000);
-            } else {
-              msgEl.textContent = res.message || "核销失败，请重试";
-              msgEl.style.color = "#dc3545";
-            }
-          } catch (e) {
-            btnEl.disabled = false;
-            btnEl.textContent = "核销";
-            msgEl.textContent = "网络异常，请重试";
-            msgEl.style.color = "#dc3545";
-          }
-        };
-      }
-    }, 50);
-
-    const style = document.createElement("style");
-    style.textContent = `
-        .quota-exhausted-panel {
-            background: linear-gradient(135deg, #fff5f5 0%, #ffeaea 100%);
-            border: 2px solid #ff6b6b;
-            box-shadow: 0 4px 20px rgba(255, 107, 107, 0.15);
-        }
-
-        .quota-exhausted-content {
-            padding: 10px 0;
-        }
-
-        .quota-message {
-            background: rgba(255, 107, 107, 0.1);
-            border-left: 4px solid #ff6b6b;
-            padding: 12px;
-            margin: 10px 0;
-            border-radius: 4px;
-        }
-
-        .quota-message p {
-            margin: 5px 0;
-            color: #d63031;
-            font-size: 14px;
-        }
-
-        .quota-tips {
-            margin: 15px 0;
-        }
-
-        .quota-tips h4 {
-            color: #e17055;
-            margin: 8px 0;
-            font-size: 14px;
-        }
-
-        .quota-tips ol {
-            padding-left: 18px;
-            color: #2d3436;
-        }
-
-        .quota-tips li {
-            margin: 8px 0;
-            line-height: 1.4;
-            font-size: 13px;
-        }
-
-        .quota-actions {
-            display: flex;
-            gap: 10px;
-            margin-top: 15px;
-        }
-
-        .quota-btn {
-            flex: 1;
-            background: linear-gradient(135deg, #ff6b6b 0%, #ff5252 100%);
-            border: none;
-            color: white;
-            padding: 10px 15px;
-            border-radius: 6px;
-            font-size: 13px;
-            cursor: pointer;
-            transition: all 0.3s ease;
-        }
-
-        .quota-btn:hover {
-            background: linear-gradient(135deg, #ff5252 0%, #ff3d3d 100%);
-            transform: translateY(-1px);
-            box-shadow: 0 3px 10px rgba(255, 107, 107, 0.3);
-        }
-
-        .quota-btn:active {
-            transform: translateY(0);
-        }
-    `;
-
-    if (!document.getElementById("quota-exhausted-styles")) {
-      style.id = "quota-exhausted-styles";
-      document.head.appendChild(style);
+  async function createQuotaExhaustedPanel() {
+    document.getElementById("adskip-panel")?.remove();
+    if (window.adskipUI?.ensureDockReadyForOps) {
+      await window.adskipUI.ensureDockReadyForOps();
     }
-
-    panel.addEventListener("click", function (e) {
-      if (e.target.id === "open-extension-popup") {
-        if (chrome.runtime && chrome.runtime.openOptionsPage) {
-          chrome.runtime.openOptionsPage();
-        } else {
-          alert('请在浏览器右上角扩展图标中找到"B站 切片广告之友"并点击查看');
-        }
-      } else if (e.target.id === "manual-setup") {
-        panel.remove();
-        openOpsDrawer();
-      }
-    });
-
-    document.body.appendChild(panel);
+    window.adskipUI?.refreshSubtitlePanel?.(false);
   }
 
   // 同步本地存储变更至运维设置控件与状态角标
