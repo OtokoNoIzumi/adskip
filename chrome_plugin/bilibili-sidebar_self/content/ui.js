@@ -51,6 +51,8 @@ let userManualCollapseState = null;
 let savedCollapsedPreference = false;
 let smartCollapseVideoId = "";
 let isDockPeeking = false;
+let suppressPeekUntilLeave = false;
+let suppressPeekUntilTs = 0;
 let dockPeekOpenTimerId = null;
 let dockPeekCloseTimerId = null;
 let isSplitResizing = false;
@@ -73,6 +75,7 @@ const DOCK_STATUS_META = {
   prepare: { label: "准备中", iconKey: "btn_hourglass" },
   "quota-exhausted": { label: "晨露已尽", iconKey: "btn_ban" },
   "content-blocked": { label: "受限未分析", iconKey: "btn_ban" },
+  "account-restricted": { label: "账号受限", iconKey: "btn_ban" },
 };
 
 function getCurrentAdRanges() {
@@ -318,7 +321,98 @@ async function copyTextWithToast(text, successMsg) {
 const LOW_DEW_REMINDER_THRESHOLD = 75;
 const DEW_EXHAUSTED_AUTO_OPEN_DATE_KEY = "indew_exhausted_auto_open_date";
 let activeDewStatusSnapshot = null;
+let activeSessionStatus = "active";
 let dewFooterFetchInFlight = false;
+let sessionStatusListenerBound = false;
+
+function syncDewFooterForSessionStatus(status = "active") {
+  const bar = document.getElementById("adskip-dew-footer-bar");
+  if (!bar) return false;
+  if (status === "restricted") {
+    bar.className = "indew-dew-footer-bar is-exhausted";
+    bar.textContent = "账号受限 · 暂不可用";
+    bar.title = "当前账号已被限制使用，请打开插件弹窗查看详情";
+    return true;
+  }
+  if (status === "expired") {
+    bar.className = "indew-dew-footer-bar is-low";
+    bar.textContent = "连接已失效 · 点击重连";
+    bar.title = "当前设备连接已失效，请打开插件弹窗重新连接";
+    return true;
+  }
+  if (status === "manual_logout") {
+    bar.className = "indew-dew-footer-bar";
+    bar.textContent = "已退出 · 点击登录";
+    bar.title = "已退出当前账号，请打开插件弹窗重新登录";
+    return true;
+  }
+  return false;
+}
+
+function applySessionStatusToDock(status = "active") {
+  activeSessionStatus = String(status || "active");
+  if (activeSessionStatus !== "active") {
+    activeDewStatusSnapshot = null;
+  }
+
+  const button = document.getElementById("adskip-button");
+  const curStatus = button ? Number(button.dataset.status) : NaN;
+  const updateFn = window.adskipAdDetection?.updateVideoStatus;
+  if (typeof updateFn === "function" && button) {
+    if (
+      activeSessionStatus === "restricted" &&
+      (curStatus === 3 || curStatus === 5 || curStatus === 6 || Number.isNaN(curStatus))
+    ) {
+      updateFn(8, {}, "同步账号受限态");
+    } else if (
+      activeSessionStatus !== "restricted" &&
+      (curStatus === 8 || curStatus === 5)
+    ) {
+      updateFn(3, {}, "同步会话状态");
+    }
+  }
+
+  syncDewFooter();
+  lastCollapsedCardSignature = "";
+  syncToggleStatusDot();
+  renderSubtitleTimelinePanel(false);
+}
+
+function bindSessionStatusStorageSyncOnce() {
+  if (sessionStatusListenerBound) return;
+  if (
+    typeof chrome === "undefined" ||
+    !chrome.storage ||
+    !chrome.storage.onChanged
+  ) {
+    return;
+  }
+  sessionStatusListenerBound = true;
+  const statusKey =
+    (window.adskipStorage && window.adskipStorage.SESSION_STATUS_BY_ORIGIN_KEY) ||
+    "indew_session_status_by_origin";
+  const dewKey =
+    (window.adskipStorage && window.adskipStorage.LATEST_DEW_STATUS_KEY) ||
+    "indew_latest_dew_status";
+
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== "local") return;
+    if (changes[statusKey]) {
+      adskipStorage
+        .getSessionStatus()
+        .then((sess) => {
+          applySessionStatusToDock(sess?.status || "active");
+        })
+        .catch(() => {});
+    }
+    if (changes[dewKey]) {
+      const nextVal = changes[dewKey].newValue;
+      activeDewStatusSnapshot =
+        nextVal && typeof nextVal === "object" ? nextVal : null;
+      syncDewFooter();
+    }
+  });
+}
 
 /**
  * 连 1 晨露跳广都不足且侧栏收起时，按东八区每日仅自动展开提醒一次（不改写用户默认收起偏好）。
@@ -409,6 +503,18 @@ async function openIndewWebPage(pageType) {
  * @returns {Promise<Object|null>}
  */
 async function ensureDewStatusSnapshotLoaded() {
+  bindSessionStatusStorageSyncOnce();
+  try {
+    const sess = await adskipStorage.getSessionStatus();
+    activeSessionStatus = sess?.status || "active";
+    if (activeSessionStatus !== "active") {
+      activeDewStatusSnapshot = null;
+      syncDewFooterForSessionStatus(activeSessionStatus);
+      return null;
+    }
+  } catch (_err) {
+    // 忽略状态读取异常，继续读取快照
+  }
   if (activeDewStatusSnapshot && typeof activeDewStatusSnapshot === "object") {
     return activeDewStatusSnapshot;
   }
@@ -420,7 +526,20 @@ async function ensureDewStatusSnapshotLoaded() {
   }
   try {
     const res = await adskipStorage.fetchDewStatus();
+    if (res?.restricted) {
+      activeSessionStatus = "restricted";
+      activeDewStatusSnapshot = null;
+      syncDewFooterForSessionStatus("restricted");
+      return null;
+    }
+    if (res?.unauthorized) {
+      activeSessionStatus = "expired";
+      activeDewStatusSnapshot = null;
+      syncDewFooterForSessionStatus("expired");
+      return null;
+    }
     if (res?.ok && res.data?.dew_status) {
+      activeSessionStatus = "active";
       activeDewStatusSnapshot = res.data.dew_status;
       syncDewFooter(res.data.dew_status);
       return res.data.dew_status;
@@ -448,8 +567,14 @@ async function revealDockTemporarilyForNotes() {
  * @param {Object|null} dewStatus
  */
 function syncDewFooter(dewStatus = null) {
+  bindSessionStatusStorageSyncOnce();
   if (dewStatus && typeof dewStatus === "object") {
+    activeSessionStatus = "active";
     activeDewStatusSnapshot = dewStatus;
+  }
+  if (activeSessionStatus !== "active") {
+    syncDewFooterForSessionStatus(activeSessionStatus);
+    return;
   }
   const bar = document.getElementById("adskip-dew-footer-bar");
   const snapshot = activeDewStatusSnapshot;
@@ -1156,11 +1281,13 @@ function resolveStatusKeyFromButton(button) {
     "5": "prepare",
     "6": "quota-exhausted",
     "7": "content-blocked",
+    "8": "account-restricted",
   };
   if (code !== undefined && statusMap[code]) {
     return statusMap[code];
   }
   const classes = [
+    "account-restricted",
     "quota-exhausted",
     "content-blocked",
     "detecting",
@@ -1235,7 +1362,7 @@ function buildCollapsedCardSignature(insightData) {
       : "";
   const staleInfo = buildStaleBadgeInfo(insightData?.time_context);
   const staleSig = staleInfo ? `${staleInfo.label}:${staleInfo.title}` : "";
-  return `${statusKey}|${statusLabel}|${valueScore}|${staleSig}|${currentExceptionState.globalEnabled ? 1 : 0}|${currentExceptionState.whitelistEnabled ? 1 : 0}|${currentExceptionState.upName || ""}`;
+  return `${activeSessionStatus}|${statusKey}|${statusLabel}|${valueScore}|${staleSig}|${currentExceptionState.globalEnabled ? 1 : 0}|${currentExceptionState.whitelistEnabled ? 1 : 0}|${currentExceptionState.upName || ""}`;
 }
 
 function buildExceptionStateKey(state) {
@@ -1557,7 +1684,16 @@ function renderCollapsedToggleCard(insightData) {
   const button = document.getElementById("adskip-button");
   const statusKey = resolveStatusKeyFromButton(button);
   const statusMeta = DOCK_STATUS_META[statusKey] || DOCK_STATUS_META.undetected;
-  const statusLabel = resolveDockStatusLabel(statusKey, button);
+  const isUnconnectedSession =
+    (activeSessionStatus === "expired" ||
+      activeSessionStatus === "manual_logout") &&
+    (statusKey === "undetected" || statusKey === "prepare");
+  const statusLabel = isUnconnectedSession
+    ? activeSessionStatus === "expired"
+      ? "连接已失效"
+      : "已退出"
+    : resolveDockStatusLabel(statusKey, button);
+  const displayIconKey = isUnconnectedSession ? "btn_ban" : statusMeta.iconKey;
 
   toggleBtn.innerHTML = "";
 
@@ -1566,7 +1702,7 @@ function renderCollapsedToggleCard(insightData) {
 
   const iconBadge = document.createElement("span");
   iconBadge.className = `indew-ear-status-icon status-${statusKey}`;
-  iconBadge.innerHTML = IconManager.render(statusMeta.iconKey, "xs");
+  iconBadge.innerHTML = IconManager.render(displayIconKey, "xs");
   mainRow.appendChild(iconBadge);
 
   const labelSpan = document.createElement("span");
@@ -1604,7 +1740,28 @@ function renderCollapsedToggleCard(insightData) {
   const alertsRow = document.createElement("div");
   alertsRow.className = "indew-ear-alerts";
 
-  if (statusKey === "undetected") {
+  if (isUnconnectedSession) {
+    const loginBtn = document.createElement("button");
+    loginBtn.type = "button";
+    loginBtn.className = "indew-ear-action-btn";
+    loginBtn.title = "点击前往登录页重新连接账号";
+    loginBtn.textContent = "去登录";
+    loginBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      loginBtn.blur();
+      try {
+        const targetUrl = await adskipStorage.buildWebPageUrl("login", {
+          withBindCode: false,
+          returnUrl: window.location.href,
+        });
+        window.open(targetUrl, "_blank", "noopener");
+      } catch (_err) {
+        await ensureDockReadyForOps();
+        showSubtitleToast("请打开插件弹窗重新登录或连接账号", "warning");
+      }
+    });
+    alertsRow.appendChild(loginBtn);
+  } else if (statusKey === "undetected") {
     const detectBtn = document.createElement("button");
     detectBtn.type = "button";
     detectBtn.className = "indew-ear-action-btn";
@@ -2142,7 +2299,19 @@ function renderSubtitleInsightPanel(insightData) {
     } else {
       let emptyHint = "暂无当前视频的大纲与评价数据";
       let showAnalyzeBtn = true;
-      if (videoStatus === 5) {
+      if (activeSessionStatus === "restricted") {
+        emptyHint =
+          "当前账号已被限制使用，暂无法自动识别广告或生成新笔记（请打开插件弹窗查看详情）";
+        showAnalyzeBtn = false;
+      } else if (activeSessionStatus === "expired") {
+        emptyHint =
+          "当前设备连接已失效，请打开插件弹窗重新登录或连接账号";
+        showAnalyzeBtn = false;
+      } else if (activeSessionStatus === "manual_logout") {
+        emptyHint =
+          "已退出当前账号，请打开插件弹窗重新登录后继续使用";
+        showAnalyzeBtn = false;
+      } else if (videoStatus === 5) {
         emptyHint =
           "准备中，即将自动识别广告（如需完整笔记可稍后点击生成）";
         showAnalyzeBtn = false;
@@ -2896,6 +3065,8 @@ async function ensureSubtitleTimelineUI() {
       return;
     }
     clearDockPeekTimers();
+    suppressPeekUntilLeave = false;
+    suppressPeekUntilTs = 0;
     userManualCollapseState = false;
     savedCollapsedPreference = false;
     applyDockCollapseDOM(false);
@@ -2913,6 +3084,7 @@ async function ensureSubtitleTimelineUI() {
         clearTimeout(dockPeekCloseTimerId);
         dockPeekCloseTimerId = null;
       }
+      if (suppressPeekUntilLeave || Date.now() < suppressPeekUntilTs) return;
       if (isPlayerFullscreenMode() || panel.style.display !== "none") return;
       if (dockPeekOpenTimerId) clearTimeout(dockPeekOpenTimerId);
       dockPeekOpenTimerId = setTimeout(() => {
@@ -2925,6 +3097,8 @@ async function ensureSubtitleTimelineUI() {
         clearTimeout(dockPeekOpenTimerId);
         dockPeekOpenTimerId = null;
       }
+      suppressPeekUntilLeave = false;
+      suppressPeekUntilTs = 0;
     });
   }
 
@@ -2946,6 +3120,10 @@ async function ensureSubtitleTimelineUI() {
   if (collapseBtn && !collapseBtn.dataset.bound) {
     collapseBtn.dataset.bound = "1";
     collapseBtn.addEventListener("click", async () => {
+      clearDockPeekTimers();
+      isDockPeeking = false;
+      suppressPeekUntilLeave = true;
+      suppressPeekUntilTs = Date.now() + 800;
       userManualCollapseState = true;
       savedCollapsedPreference = true;
       applyDockCollapseDOM(true);

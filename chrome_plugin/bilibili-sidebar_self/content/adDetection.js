@@ -20,6 +20,7 @@ const VIDEO_STATUS = {
   PREPARE: 5, // 准备状态，等待自动检测或用户操作
   QUOTA_EXHAUSTED: 6, // 次数耗尽状态，需要等待次日重置
   CONTENT_BLOCKED: 7, // 内容暂不支持分析，刷新后不再自动请求
+  ACCOUNT_RESTRICTED: 8, // 账号被封禁限制使用，不再自动检测
 };
 
 const AD_DETECTION_BLOCKED_DEFAULT_LABEL = "受限未分析";
@@ -474,6 +475,7 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     "prepare",
     "quota-exhausted",
     "content-blocked",
+    "account-restricted",
   );
   button.removeAttribute("aria-disabled");
 
@@ -534,6 +536,14 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     case VIDEO_STATUS.CONTENT_BLOCKED:
       button.classList.add("content-blocked");
       button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}${button.dataset.blockedUiLabel || AD_DETECTION_BLOCKED_DEFAULT_LABEL}`;
+      button.setAttribute("aria-disabled", "true");
+      delete button.dataset.adTimestamps;
+      break;
+
+    case VIDEO_STATUS.ACCOUNT_RESTRICTED:
+      button.classList.add("account-restricted");
+      button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}账号受限`;
+      button.title = "当前账号已被限制使用，请打开插件弹窗查看详情";
       button.setAttribute("aria-disabled", "true");
       delete button.dataset.adTimestamps;
       break;
@@ -869,6 +879,36 @@ async function processVideoAdStatus(
     }
 
     // --- 到达此处: 视频有字幕，满足时长要求，但无URL参数、无存储记录、不在白名单中 ---
+    // 12.5 账号处于受限 / 失效 / 主动退出态时，绝不进入 PREPARE 或启动自动检测定时器
+    const currentSessStatus = await adskipStorage
+      .getSessionStatus()
+      .catch(() => null);
+    if (currentSessStatus?.status === "restricted") {
+      updateVideoStatus(
+        VIDEO_STATUS.ACCOUNT_RESTRICTED,
+        { duration: Number(statusResult.duration) || 0 },
+        "账号受限，跳过自动检测",
+      );
+      statusResult.status = VIDEO_STATUS.ACCOUNT_RESTRICTED;
+      statusResult.source = "account_restricted";
+      statusResult.skipDataProcessing = true;
+      return statusResult;
+    }
+    if (
+      currentSessStatus?.status === "expired" ||
+      currentSessStatus?.status === "manual_logout"
+    ) {
+      updateVideoStatus(
+        VIDEO_STATUS.UNDETECTED,
+        { duration: Number(statusResult.duration) || 0 },
+        "会话未连接，跳过自动检测",
+      );
+      statusResult.status = VIDEO_STATUS.UNDETECTED;
+      statusResult.source = currentSessStatus.status;
+      statusResult.skipDataProcessing = true;
+      return statusResult;
+    }
+
     // 13. 进入准备/自动检测阶段 (优先级 6)
     adskipUtils.logDebug("[AdSkip广告检测] 进入准备状态 (PREPARE).");
     updateVideoStatus(
@@ -1306,7 +1346,18 @@ async function sendDetectionRequest(subtitleData) {
           body: JSON.stringify(analyzePayload),
         });
 
+        if (response.status === 403) {
+          const errData = await response.json().catch(() => null);
+          const restrictedMsg =
+            errData?.detail || "该账号已被限制使用，如有误判请联系作者核实";
+          await adskipStorage.setSessionStatus("restricted", restrictedMsg);
+          const restrictedErr = new Error(restrictedMsg);
+          restrictedErr.code = "ACCOUNT_RESTRICTED";
+          throw restrictedErr;
+        }
+
         if (response.status === 401) {
+          await adskipStorage.setSessionStatus("expired");
           throw new Error("会话令牌已失效，请重新绑定设备后重试");
         }
 
@@ -1655,6 +1706,25 @@ async function sendDetectionRequest(subtitleData) {
     return result; // 返回原始成功结果
   } catch (error) {
     adskipUtils.logDebug("[AdSkip广告检测] - 检测请求失败:", error);
+    if (error && error.code === "ACCOUNT_RESTRICTED") {
+      const restrictedMsg =
+        error.message || "该账号已被限制使用，如有误判请联系作者核实";
+      if (adskipUtils.getCurrentVideoId().id === videoId) {
+        updateVideoStatus(
+          VIDEO_STATUS.ACCOUNT_RESTRICTED,
+          { duration: Number(requestData.duration) || 0 },
+          "账号受限",
+        );
+      }
+      return {
+        success: false,
+        hasAds: false,
+        ad_timestamps: [],
+        error_code: "ACCOUNT_RESTRICTED",
+        message: restrictedMsg,
+        suppressToast: true,
+      };
+    }
     const failureMessage = isBusyFailureText(error && error.message)
       ? BUSY_FAILURE_MESSAGE
       : toUserFacingFailureMessage(error && error.message, UNKNOWN_FAILURE_MESSAGE);
@@ -1950,6 +2020,29 @@ async function forceTranscribeForCurrentVideo(options = {}) {
  * 手动触发当前视频的广告与要点检测（供胶囊按钮与外侧耳标共用）
  */
 async function triggerManualDetectionForCurrentVideo() {
+  const sessStatus = await adskipStorage.getSessionStatus().catch(() => null);
+  if (sessStatus?.status === "restricted") {
+    window.adskipUI?.showSubtitleToast?.(
+      "当前账号已被限制使用，请打开插件弹窗查看详情",
+      "warning",
+    );
+    return;
+  }
+  if (sessStatus?.status === "expired") {
+    window.adskipUI?.showSubtitleToast?.(
+      "当前设备连接已失效，请打开插件弹窗重新登录或连接账号",
+      "warning",
+    );
+    return;
+  }
+  if (sessStatus?.status === "manual_logout") {
+    window.adskipUI?.showSubtitleToast?.(
+      "已退出当前账号，请打开插件弹窗重新登录后继续使用",
+      "warning",
+    );
+    return;
+  }
+
   const button = document.getElementById("adskip-button");
   const currentStatus = parseInt(
     button?.dataset.status || VIDEO_STATUS.UNDETECTED,
@@ -2071,6 +2164,14 @@ function setupManualDetectionTrigger(button) {
       ),
       `(${currentStatus})`,
     );
+
+    if (currentStatus === VIDEO_STATUS.ACCOUNT_RESTRICTED) {
+      window.adskipUI?.showSubtitleToast?.(
+        "当前账号已被限制使用，请打开插件弹窗查看详情",
+        "warning",
+      );
+      return;
+    }
 
     if (
       currentStatus === VIDEO_STATUS.UNDETECTED ||

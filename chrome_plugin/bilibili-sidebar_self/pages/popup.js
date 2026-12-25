@@ -372,6 +372,84 @@ document.addEventListener("DOMContentLoaded", function () {
   // endregion
 
   // region 账号台渲染
+  function renderRestrictedCard(message = "", uid = "") {
+    if (!userStatsArea) return;
+    const cleanUid = String(uid || "").trim();
+    const uidLabel = cleanUid
+      ? isBiliUid(cleanUid)
+        ? `UID ${cleanUid}`
+        : cleanUid
+      : "";
+    const accountLineHtml = uidLabel
+      ? `<p class="indew-panel-tip" style="margin: 4px 0 2px; font-weight: 600;">当前账号：${escapeHtml(uidLabel)}</p>`
+      : "";
+    const descText =
+      String(message || "").trim() ||
+      "该账号已被限制使用，云端笔记与同步服务暂不可用。如有误判请联系作者核实，或切换其他通行证账号。";
+    userStatsArea.innerHTML = `
+      <div class="indew-popup-card-head">
+        <div class="indew-popup-user-row">
+          <span>当前账号已被限制使用</span>
+        </div>
+      </div>
+      ${accountLineHtml}
+      <p class="indew-panel-tip" style="margin: 6px 0 10px;">
+        ${escapeHtml(descText)}
+      </p>
+      <button type="button" class="indew-popup-primary-btn indew-btn-full" data-role="contact-author-restricted" style="margin-bottom: 6px;">
+        联系作者核实
+      </button>
+      <button type="button" class="indew-popup-secondary-btn indew-btn-full" data-role="switch-account-restricted">
+        切换其他通行证账号
+      </button>
+      <div class="indew-inline-status" data-role="account-inline-status" style="display: none;"></div>
+    `;
+
+    const contactBtn = userStatsArea.querySelector(
+      '[data-role="contact-author-restricted"]',
+    );
+    if (contactBtn) {
+      contactBtn.addEventListener("click", function () {
+        chrome.tabs.create({ url: "https://space.bilibili.com/82205" });
+      });
+    }
+
+    const switchBtn = userStatsArea.querySelector(
+      '[data-role="switch-account-restricted"]',
+    );
+    if (switchBtn) {
+      switchBtn.addEventListener("click", async function () {
+        switchBtn.disabled = true;
+        try {
+          await adskipStorage.clearSessionToken({ markManualLogout: true });
+          const activeUrl = await getActiveTabUrl();
+          const returnUrl = extractBiliReturnUrl(activeUrl);
+          const targetUrl = await adskipStorage.buildWebPageUrl("login", {
+            withBindCode: false,
+            returnUrl,
+          });
+          chrome.tabs.create({ url: targetUrl });
+          renderUnauthorizedCard({ isManualLogout: true });
+        } catch (err) {
+          const statusEl = userStatsArea.querySelector(
+            '[data-role="account-inline-status"]',
+          );
+          if (statusEl) {
+            statusEl.style.display = "block";
+            statusEl.className = "indew-inline-status is-error";
+            statusEl.textContent = toFriendlyErrorMessage(
+              err,
+              "暂时无法打开登录页，请稍后再试",
+            );
+          }
+        } finally {
+          switchBtn.disabled = false;
+        }
+      });
+    }
+    if (legacyGiftBanner) legacyGiftBanner.style.display = "none";
+  }
+
   function renderUnauthorizedCard(options = {}) {
     if (!userStatsArea) return;
     const isManualLogout = Boolean(options.isManualLogout);
@@ -815,6 +893,11 @@ document.addEventListener("DOMContentLoaded", function () {
     try {
       const sessionInfo = await adskipStorage.getSessionInfo();
       if (!sessionInfo.sessionToken) {
+        const sessStatus = await adskipStorage.getSessionStatus();
+        if (sessStatus.status === "restricted") {
+          renderRestrictedCard(sessStatus.message, sessionInfo.uid || "");
+          return;
+        }
         const isManualLogout = await adskipStorage.isManualLogoutActive();
         if (isManualLogout) {
           // 用户主动退出后重开 Popup 严禁自动新建游客号刷免费额度
@@ -835,6 +918,14 @@ document.addEventListener("DOMContentLoaded", function () {
         adskipStorage.fetchDewStatus(),
         adskipStorage.fetchUserAchievements(),
       ]);
+
+      if (dewRes.restricted || achRes.restricted) {
+        renderRestrictedCard(
+          dewRes.error || achRes.error,
+          sessionInfo.uid || "",
+        );
+        return;
+      }
 
       if (dewRes.unauthorized || achRes.unauthorized) {
         renderUnauthorizedCard();

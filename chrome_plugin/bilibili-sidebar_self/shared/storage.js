@@ -3741,6 +3741,7 @@ async function markVideoAsRead(videoId) {
 const DEVICE_ID_STORAGE_KEY = "indew_device_id";
 const SESSIONS_BY_ORIGIN_STORAGE_KEY = "indew_sessions_by_origin";
 const MANUAL_LOGOUT_BY_ORIGIN_KEY = "indew_manual_logout_by_origin";
+const SESSION_STATUS_BY_ORIGIN_KEY = "indew_session_status_by_origin";
 
 /**
  * 将服务器地址归一化为小写 origin，避免末尾斜杠或路径差异产生重复槽位。
@@ -3936,6 +3937,80 @@ async function saveSessionInfo({
   await new Promise((resolve) => {
     chrome.storage.local.set(updates, resolve);
   });
+  await setSessionStatus("active", "", { baseUrlOverride });
+}
+
+/**
+ * 清空最新晨露状态快照（内存 + chrome.storage.local），防止退出/失效/受限后侧栏残留旧余量。
+ * @returns {Promise<void>}
+ */
+function clearLatestDewStatus() {
+  latestDewStatusCache = null;
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.local.remove([LATEST_DEW_STATUS_KEY], () => resolve());
+    } catch (_err) {
+      resolve();
+    }
+  });
+}
+
+/**
+ * 读取当前服务器 origin 的会话状态（active / manual_logout / expired / restricted）。
+ * @param {{baseUrlOverride?: string}} [options]
+ * @returns {Promise<{status: string, message: string, updatedAt: number}>}
+ */
+async function getSessionStatus(options = {}) {
+  assertExtensionContextValid();
+  const origin = await resolveSessionOrigin(options?.baseUrlOverride);
+  const stored = await new Promise((resolve) => {
+    chrome.storage.local.get([SESSION_STATUS_BY_ORIGIN_KEY], resolve);
+  });
+  const rawMap = stored[SESSION_STATUS_BY_ORIGIN_KEY];
+  const entry =
+    rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)
+      ? rawMap[origin]
+      : null;
+  if (!entry || typeof entry !== "object") {
+    return { status: "active", message: "", updatedAt: 0 };
+  }
+  return {
+    status: String(entry.status || "active"),
+    message: String(entry.message || ""),
+    updatedAt: Number(entry.updatedAt || 0),
+  };
+}
+
+/**
+ * 写入当前服务器 origin 的会话状态；非 active 时同步清空晨露快照，供同屏侧栏即时联动。
+ * @param {"active"|"manual_logout"|"expired"|"restricted"} status
+ * @param {string} [message=""]
+ * @param {{baseUrlOverride?: string}} [options]
+ */
+async function setSessionStatus(status, message = "", options = {}) {
+  assertExtensionContextValid();
+  const cleanStatus = String(status || "active");
+  const cleanMessage = String(message || "");
+  const origin = await resolveSessionOrigin(options?.baseUrlOverride);
+  const stored = await new Promise((resolve) => {
+    chrome.storage.local.get([SESSION_STATUS_BY_ORIGIN_KEY], resolve);
+  });
+  const rawMap = stored[SESSION_STATUS_BY_ORIGIN_KEY];
+  const nextMap =
+    rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)
+      ? { ...rawMap }
+      : {};
+  nextMap[origin] = {
+    status: cleanStatus,
+    message: cleanMessage,
+    updatedAt: Date.now(),
+  };
+  await new Promise((resolve) => {
+    chrome.storage.local.set({ [SESSION_STATUS_BY_ORIGIN_KEY]: nextMap }, resolve);
+  });
+  if (cleanStatus !== "active") {
+    await clearLatestDewStatus();
+  }
 }
 
 /**
@@ -3962,8 +4037,10 @@ async function clearSessionToken(options = {}) {
       );
     });
   }
+  await clearLatestDewStatus();
   if (options?.markManualLogout) {
     await setManualLogoutFlag(true, options);
+    await setSessionStatus("manual_logout", "", options);
   }
 }
 
@@ -3984,10 +4061,20 @@ async function ensureSessionToken(options = {}) {
     return info.sessionToken;
   }
 
-  if (!allowExitManualLogout && (await isManualLogoutActive())) {
-    const err = new Error("已退出当前账号，请先重新登录或返回游客模式");
-    err.code = "MANUAL_LOGOUT_ACTIVE";
-    throw err;
+  if (!allowExitManualLogout) {
+    const sessStatus = await getSessionStatus();
+    if (sessStatus.status === "restricted") {
+      const err = new Error(
+        sessStatus.message || "该账号已被限制使用，如有误判请联系作者核实",
+      );
+      err.code = "ACCOUNT_RESTRICTED";
+      throw err;
+    }
+    if (await isManualLogoutActive()) {
+      const err = new Error("已退出当前账号，请先重新登录或返回游客模式");
+      err.code = "MANUAL_LOGOUT_ACTIVE";
+      throw err;
+    }
   }
 
   const deviceId = await getOrCreateDeviceId();
@@ -4268,22 +4355,38 @@ async function fetchDewStatus() {
       Authorization: `Bearer ${info.sessionToken}`,
     },
   });
+  if (resp.status === 403) {
+    const errData = await resp.json().catch(() => null);
+    const restrictedMsg =
+      errData?.detail || "该账号已被限制使用，如有误判请联系作者核实";
+    await setSessionStatus("restricted", restrictedMsg);
+    return {
+      ok: false,
+      unauthorized: false,
+      restricted: true,
+      error: restrictedMsg,
+      data: null,
+    };
+  }
   if (resp.status === 401) {
-    return { ok: false, unauthorized: true, data: null };
+    await setSessionStatus("expired");
+    return { ok: false, unauthorized: true, restricted: false, data: null };
   }
   const data = await resp.json().catch(() => null);
   if (!resp.ok) {
     return {
       ok: false,
       unauthorized: false,
+      restricted: false,
       error: data?.detail || data?.message || "查询晨露状态失败",
       data: null,
     };
   }
+  await setSessionStatus("active");
   if (data?.dew_status && typeof data.dew_status === "object") {
     await saveLatestDewStatus(data.dew_status);
   }
-  return { ok: true, unauthorized: false, data };
+  return { ok: true, unauthorized: false, restricted: false, data };
 }
 
 /**
@@ -4303,19 +4406,34 @@ async function fetchUserAchievements() {
       Authorization: `Bearer ${info.sessionToken}`,
     },
   });
+  if (resp.status === 403) {
+    const errData = await resp.json().catch(() => null);
+    const restrictedMsg =
+      errData?.detail || "该账号已被限制使用，如有误判请联系作者核实";
+    await setSessionStatus("restricted", restrictedMsg);
+    return {
+      ok: false,
+      unauthorized: false,
+      restricted: true,
+      error: restrictedMsg,
+      data: null,
+    };
+  }
   if (resp.status === 401) {
-    return { ok: false, unauthorized: true, data: null };
+    await setSessionStatus("expired");
+    return { ok: false, unauthorized: true, restricted: false, data: null };
   }
   const data = await resp.json().catch(() => null);
   if (!resp.ok) {
     return {
       ok: false,
       unauthorized: false,
+      restricted: false,
       error: data?.detail || data?.message || "查询成就信息失败",
       data: null,
     };
   }
-  return { ok: true, unauthorized: false, data };
+  return { ok: true, unauthorized: false, restricted: false, data };
 }
 
 /**
@@ -4662,6 +4780,11 @@ window.adskipStorage = {
   calculateEstimatedTranscribeDew,
   saveLatestDewStatus,
   getLatestDewStatus,
+  clearLatestDewStatus,
+  getSessionStatus,
+  setSessionStatus,
+  SESSION_STATUS_BY_ORIGIN_KEY,
+  LATEST_DEW_STATUS_KEY,
   lookupVideoInsight,
 
   // 新增: 服务端数据同步
