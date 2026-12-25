@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>未晞手书 · InDew 跨端设计系统活体预览台（v2.1）</title>
+    <!-- 零构建、零 CDN：直接引用仓内 SSOT 真源（含路线 A 纯 CSS .indew-btn） -->
+    <link rel="stylesheet" href="../chrome_plugin/bilibili-sidebar_self/styles/tokens.css" />
+    <link rel="stylesheet" href="../chrome_plugin/bilibili-sidebar_self/styles/icons.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: var(--indew-font-sans);
+        color: var(--indew-text-main);
+        background-color: #f4eee6;
+        transition: background-color 0.2s ease, color 0.2s ease;
+      }
+
+      body.show-guide {
+        --indew-btn-guide: linear-gradient(rgba(7, 152, 214, 0.88), rgba(7, 152, 214, 0.88));
+      }
+
+      body.slow-mo {
+        --indew-btn-dur: 500ms;
+      }
+
+      /* 4 种全局底板切换 */
+      body[data-surface="paper"] {
+        --indew-surface-bg: var(--indew-bg-paper);
+        background-color: var(--indew-bg-paper);
+        background-image: url("../chrome_plugin/bilibili-sidebar_self/assets/stationery/paper_tile.webp");
+        background-repeat: repeat;
+        background-size: 256px 256px;
+        color: var(--indew-text-main);
+      }
+
+      body[data-surface="white"] {
+        --indew-surface-bg: #ffffff;
+        background-color: #ffffff;
+        background-image: none;
+        color: var(--indew-text-main);
+      }
+
+      body[data-surface="dark"] {
+        --indew-surface-bg: #18191c;
+        background-color: #18191c;
+        background-image: none;
+        color: #ebe6e3;
+      }
+
+      body[data-surface="checker"] {
+        --indew-surface-bg: #e8e8e8;
+        background-color: #e8e8e8;
+        background-image:
+          linear-gradient(45deg, #d0d0d0 25%, transparent 25%),
+          linear-gradient(-45deg, #d0d0d0 25%, transparent 25%),
+          linear-gradient(45deg, transparent 75%, #d0d0d0 75%),
+          linear-gradient(-45deg, transparent 75%, #d0d0d0 75%);
+        background-size: 20px 20px;
+        background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+        color: #222;
+      }
+
+      .pv-toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 900;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 14px;
+        padding: 10px 20px;
+        background: rgba(253, 251, 249, 0.94);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--indew-border-strong);
+        color: var(--indew-text-main);
+      }
+
+      body[data-surface="dark"] .pv-toolbar {
+        background: rgba(24, 25, 28, 0.92);
+        border-bottom-color: #34363c;
+        color: #ebe6e3;
+      }
+
+      .pv-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 14.5px;
+      }
+
+      .pv-brand img {
+        width: 26px;
+        height: 26px;
+        border-radius: 6px;
+      }
+
+      .pv-nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+
+      .pv-nav a {
+        font-size: 12px;
+        text-decoration: none;
+        padding: 4px 8px;
+        border-radius: 6px;
+        color: inherit;
+        border: 1px solid transparent;
+      }
+
+      .pv-nav a:hover {
+        border-color: var(--indew-brand-plum);
+        color: var(--indew-brand-ink);
+      }
+
+      .pv-toolbar-right {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .pv-chip-btn {
+        font-size: 11.5px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--indew-border-strong);
+        background: var(--indew-bg-paper);
+        color: var(--indew-text-heading);
+        cursor: pointer;
+      }
+
+      .pv-chip-btn.is-active,
+      .pv-chip-btn[aria-pressed="true"] {
+        background: var(--indew-brand-plum);
+        border-color: var(--indew-brand-ink);
+        color: #ffffff;
+      }
+
+      .pv-main {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 20px 20px 64px;
+      }
+
+      .pv-section {
+        margin-bottom: 32px;
+        padding: 18px 20px;
+        border-radius: 12px;
+        border: 1px dashed rgba(140, 118, 102, 0.38);
+      }
+
+      body[data-surface="dark"] .pv-section {
+        border-color: rgba(255, 255, 255, 0.16);
+      }
+
+      .pv-section h2 {
+        margin: 0 0 6px;
+        font-family: var(--indew-font-serif);
+        font-size: 19px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .pv-desc {
+        margin: 0 0 16px;
+        font-size: 13px;
+        opacity: 0.78;
+      }
+
+      /* 1. 色板 */
+      .pv-swatch-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+        gap: 10px;
+      }
+
+      .pv-swatch {
+        border-radius: 8px;
+        border: 1px solid rgba(120, 100, 88, 0.25);
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.55);
+        color: #38312e;
+      }
+
+      body[data-surface="dark"] .pv-swatch {
+        background: rgba(255, 255, 255, 0.06);
+        color: #ebe6e3;
+      }
+
+      .pv-swatch-color {
+        height: 40px;
+        border-bottom: 1px solid rgba(120, 100, 88, 0.15);
+      }
+
+      .pv-swatch-meta {
+        padding: 6px 9px;
+        font-size: 11px;
+        line-height: 1.45;
+      }
+
+      .pv-swatch-name {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-weight: 700;
+        word-break: break-all;
+      }
+
+      .pv-ok-tag {
+        display: inline-block;
+        margin-top: 2px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 10px;
+        background: var(--indew-success-bg);
+        color: var(--indew-success);
+        border: 1px solid var(--indew-success-border);
+      }
+
+      .pv-typo-box {
+        margin-top: 16px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 12px;
+      }
+
+      .pv-typo-card {
+        padding: 12px 14px;
+        border-radius: 8px;
+        border: 1px solid rgba(120, 100, 88, 0.25);
+      }
+
+      /* 2. 路线 A 按钮 matrix */
+      .pv-matrix-wrap {
+        overflow-x: auto;
+      }
+
+      .pv-matrix {
+        width: 100%;
+        min-width: 960px;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+
+      .pv-matrix th,
+      .pv-matrix td {
+        padding: 12px 8px;
+        border: 1px dashed rgba(140, 118, 102, 0.32);
+        text-align: center;
+        vertical-align: middle;
+      }
+
+      .pv-matrix th:first-child,
+      .pv-matrix td:first-child {
+        text-align: left;
+        font-weight: 600;
+        width: 160px;
+      }
+
+      .pv-extra-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px 24px;
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px dashed rgba(140, 118, 102, 0.35);
+      }
+
+      /* 3. 9-Slice 拉伸压力测试 */
+      .pv-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 20px;
+        padding: 12px 14px;
+        margin-bottom: 16px;
+        border-radius: 8px;
+        background: rgba(253, 251, 249, 0.72);
+        border: 1px solid var(--indew-border-strong);
+        color: var(--indew-text-main);
+        font-size: 12px;
+      }
+
+      body[data-surface="dark"] .pv-controls {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: #3c3e45;
+        color: #ebe6e3;
+      }
+
+      .pv-slice-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+        align-items: flex-start;
+      }
+
+      .pv-slice-item {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-width: 100%;
+      }
+
+      .pv-slice-meta {
+        font-size: 11px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        opacity: 0.85;
+      }
+
+      .pv-slice-demo {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--indew-text-heading);
+        border-style: solid;
+        background: transparent;
+        box-sizing: border-box;
+      }
+
+      /* 4. 图标与插画墙 */
+      .pv-icon-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+        gap: 10px;
+      }
+
+      .pv-icon-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(120, 100, 88, 0.25);
+      }
+
+      .pv-icon-card.is-new {
+        border-color: var(--indew-brand-plum);
+      }
+
+      .pv-new-badge {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 9px;
+        font-weight: 700;
+        background: var(--indew-brand-plum);
+        color: #fff;
+      }
+
+      .pv-icon-sizes {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+        min-height: 36px;
+      }
+
+      .pv-icon-dark-host {
+        padding: 3px;
+        border-radius: 999px;
+        background: var(--indew-brand);
+        color: #fff;
+        display: inline-flex;
+      }
+
+      body[data-surface="dark"] .pv-icon-card img {
+        filter: drop-shadow(0 0 1px rgba(255, 250, 245, 0.45));
+      }
+
+      .pv-icon-key {
+        font-size: 11px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-weight: 600;
+      }
+
+      .pv-illus-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        gap: 12px;
+      }
+
+      .pv-illus-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 8px;
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(120, 100, 88, 0.25);
+      }
+
+      .pv-illus-card img {
+        max-height: 112px;
+        max-width: 100%;
+        object-fit: contain;
+      }
+
+      /* 5. 胶囊、Toast 与组合预览 */
+      .sp-pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .sp-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        border: 1px solid transparent;
+      }
+
+      .sp-pill.is-ok { background: var(--indew-success-bg); color: var(--indew-success); border-color: var(--indew-success-border); }
+      .sp-pill.is-warn { background: var(--indew-warning-bg); color: var(--indew-warning); border-color: var(--indew-warning-border); }
+      .sp-pill.is-danger { background: var(--indew-danger-bg); color: var(--indew-danger); border-color: var(--indew-danger-border); }
+      .sp-pill.is-info { background: var(--indew-info-bg); color: var(--indew-info); border-color: var(--indew-info-border); }
+      .sp-pill.is-calib-draft { background: transparent; color: var(--indew-text-muted); border: 1px dashed var(--indew-border-strong); }
+      .sp-pill.is-calib-draft img { opacity: 0.45; filter: grayscale(0.7); }
+      .sp-pill.is-calib-done { background: var(--indew-bg-tint); color: var(--indew-brand-ink); border: 1px solid var(--indew-brand-plum); }
+
+      .sp-toast-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 12px;
+      }
+
+      .sp-toast {
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        box-shadow: var(--indew-shadow-soft);
+      }
+      .sp-toast.is-ok { background: var(--indew-success-bg); color: var(--indew-success); border: 1px solid var(--indew-success-border); }
+      .sp-toast.is-warn { background: var(--indew-warning-bg); color: var(--indew-warning); border: 1px solid var(--indew-warning-border); }
+      .sp-toast.is-err { background: var(--indew-danger-bg); color: var(--indew-danger); border: 1px solid var(--indew-danger-border); }
+      .sp-toast.is-info { background: var(--indew-info-bg); color: var(--indew-info); border: 1px solid var(--indew-info-border); }
+
+      .sp-preview-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 14px;
+        margin-top: 16px;
+      }
+
+      .sp-session-card {
+        padding: 14px;
+        border-radius: 10px;
+        border: 1px solid var(--indew-border-strong);
+        background: var(--indew-bg-paper);
+        color: var(--indew-text-main);
+        text-align: center;
+      }
+
+      .sp-session-card img {
+        height: 74px;
+        object-fit: contain;
+        margin-bottom: 6px;
+      }
+
+      /* 修复 badge_showcase_tray 底部安全区：增加内边距确保文字不压底边缝线 */
+      .sp-tray-demo {
+        display: flex;
+        align-items: center;
+        justify-content: space-around;
+        gap: 10px;
+        min-height: 92px;
+        border-style: solid;
+        border-width: 12px 16px 14px 16px;
+        border-image-source: url("../chrome_plugin/bilibili-sidebar_self/assets/stationery/badge_showcase_tray.webp");
+        border-image-slice: var(--indew-slice-badge-tray);
+        border-image-repeat: stretch;
+        padding: 8px 6px 14px;
+      }
+
+      .sp-badge-slot {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--indew-text-heading);
+      }
+
+      .sp-badge-slot img {
+        height: 32px;
+        width: 32px;
+        margin-bottom: 0;
+      }
+
+      .sp-badge-slot.is-locked img {
+        opacity: 0.3;
+        filter: grayscale(1);
+      }
+    </style>
+  </head>
+  <body data-surface="paper">
+    <header class="pv-toolbar">
+      <div class="pv-brand">
+        <img src="../chrome_plugin/bilibili-sidebar_self/icons/icon48.png" alt="未晞手书" />
+        <span>未晞手书 · 设计系统活体预览台 v2.1</span>
+      </div>
+      <nav class="pv-nav">
+        <a href="#sec-buttons">1. 纯 CSS 按钮定稿</a>
+        <a href="#sec-tokens">2. 色板与字阶</a>
+        <a href="#sec-9slice">3. 纸件 9-Slice</a>
+        <a href="#sec-icons">4. 图标实寸墙</a>
+        <a href="#sec-illus">5. 插画与印章</a>
+        <a href="#sec-compose">6. 胶囊与实景</a>
+      </nav>
+      <div class="pv-toolbar-right">
+        <button type="button" class="pv-chip-btn" id="btn-guide" aria-pressed="false">居中辅助线</button>
+        <button type="button" class="pv-chip-btn" id="btn-slow" aria-pressed="false">慢动作 0.5s</button>
+        <button type="button" class="pv-chip-btn is-active" data-surface="paper">和纸底</button>
+        <button type="button" class="pv-chip-btn" data-surface="white">纯白底</button>
+        <button type="button" class="pv-chip-btn" data-surface="dark">深色底</button>
+        <button type="button" class="pv-chip-btn" data-surface="checker">棋盘格</button>
+      </div>
+    </header>
+
+    <main class="pv-main">
+      <!-- 1. 路线 A 纯 CSS 和纸按钮定稿（直接消费 tokens.css 真源） -->
+      <section class="pv-section" id="sec-buttons">
+        <h2>1. 路线 A｜纯 CSS 和纸按钮定稿（直接消费 <code>tokens.css</code>）</h2>
+        <p class="pv-desc">融合 <code>css (2).html</code> 调优色温/整数纸厚/<code>sm</code> 车线 + <code>css (4).html</code> 刚性上浮物理（零 <code>filter</code> 脱节）。可打开顶栏「慢动作 0.5s」与「居中辅助线」验收。</p>
+        <div class="pv-matrix-wrap">
+          <table class="pv-matrix">
+            <thead>
+              <tr>
+                <th>语义（6 种）</th>
+                <th>Default</th>
+                <th>Hover（刚性上浮）</th>
+                <th>Active（压平）</th>
+                <th>Focus-Visible</th>
+                <th>Disabled</th>
+                <th>Loading（高可读）</th>
+              </tr>
+            </thead>
+            <tbody id="btn-matrix-body"></tbody>
+          </table>
+        </div>
+
+        <div class="pv-extra-row">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:12px;opacity:.78;">3 档尺寸（整数像素）：</span>
+            <button type="button" class="indew-btn indew-btn--sm indew-btn--primary"><span class="indew-btn__label">sm 28px</span></button>
+            <button type="button" class="indew-btn indew-btn--md indew-btn--primary"><span class="indew-btn__label">md 36px</span></button>
+            <button type="button" class="indew-btn indew-btn--lg indew-btn--primary"><span class="indew-btn__label">lg 44px</span></button>
+            <button type="button" class="indew-btn indew-btn--md indew-btn--secondary indew-btn--icon" aria-label="设置">⚙</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-size:12px;opacity:.78;">火漆特型：</span>
+            <button type="button" class="indew-btn indew-btn--lg indew-btn--primary indew-btn--has-seal">
+              <span class="indew-btn__label">分享给朋友</span>
+              <span class="indew-seal" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4C11 4 7 9 8 15l-4 5 1 1 5-5c7 0 10-5 10-12Z"/></svg>
+              </span>
+            </button>
+          </div>
+          <div style="flex:1;min-width:260px;max-width:340px;">
+            <div style="font-size:11px;opacity:.72;margin-bottom:4px;">38px 输入框 + md 36px 按钮（含 2px 纸厚 = 0px 底线对齐）</div>
+            <div class="indew-field-row">
+              <input class="indew-input" type="text" placeholder="粘贴 5 分钟绑定码" />
+              <button type="button" class="indew-btn indew-btn--md indew-btn--primary"><span class="indew-btn__label">确认连接</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Foundation Tokens -->
+      <section class="pv-section" id="sec-tokens">
+        <h2>2. Foundation Tokens 实色板（插件与 Web 已拉齐）</h2>
+        <p class="pv-desc">实时通过 <code>getComputedStyle()</code> 读取 <code>tokens.css</code>；已同步至 <code>Project_BILI_Tools/web/indew-web.css</code>。</p>
+        <div class="pv-swatch-grid" id="swatch-grid"></div>
+        <div class="pv-typo-box">
+          <div class="pv-typo-card">
+            <div style="font-size:11px;opacity:.7;margin-bottom:4px;">衬线刊物数字（<code>--indew-font-serif</code> + <code>tabular-nums</code>）</div>
+            <div style="font-family:var(--indew-font-serif);font-variant-numeric:tabular-nums;color:var(--indew-brand-ink);line-height:1.2;">
+              <span style="font-size:30px;font-weight:700;">22</span>
+              <span style="font-size:13px;color:var(--indew-text-meta);font-family:var(--indew-font-sans);"> 小时 </span>
+              <span style="font-size:30px;font-weight:700;">08</span>
+              <span style="font-size:13px;color:var(--indew-text-meta);font-family:var(--indew-font-sans);"> 分钟</span>
+            </div>
+          </div>
+          <div class="pv-typo-card">
+            <div style="font-size:11px;opacity:.7;margin-bottom:6px;">暖纸骨架屏 Skeleton（<code>.indew-skeleton</code>）与输入框三态</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <span class="indew-skeleton" style="height:12px;width:62%;"></span>
+              <span class="indew-skeleton" style="height:12px;width:88%;"></span>
+              <div style="display:flex;gap:8px;margin-top:4px;">
+                <input class="indew-input is-error" style="height:30px;font-size:12px;" value="无效绑定码" readonly />
+                <input class="indew-input" style="height:30px;font-size:12px;" value="已禁用" disabled />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 纸件 9-Slice 拉伸压力测试（按钮已迁纯 CSS，此处仅留非按钮纸件） -->
+      <section class="pv-section" id="sec-9slice">
+        <h2>3. 纸件 9-Slice 实时拉伸压力测试区（12 件在用容器）</h2>
+        <p class="pv-desc">按钮已迁至路线 A 纯 CSS；此处仅保留撕边纸卡、折角便签、木刻胶囊、徽章托盘等真手绘纸件。</p>
+        <div class="pv-controls">
+          <label>宽度 <strong id="lbl-w">280</strong>px <input id="rng-w" type="range" min="120" max="520" value="280" /></label>
+          <label>高度 <strong id="lbl-h">76</strong>px <input id="rng-h" type="range" min="32" max="200" value="76" /></label>
+          <div>
+            预设：
+            <button type="button" class="pv-chip-btn" data-preset="160,36">胶囊 160×36</button>
+            <button type="button" class="pv-chip-btn" data-preset="300,92">托盘 300×92</button>
+            <button type="button" class="pv-chip-btn" data-preset="340,120">卡片 340×120</button>
+            <button type="button" class="pv-chip-btn" data-preset="480,88">通栏 480×88</button>
+          </div>
+        </div>
+        <div class="pv-slice-grid" id="slice-grid"></div>
+      </section>
+
+      <!-- 4. 图标实寸墙 -->
+      <section class="pv-section" id="sec-icons">
+        <h2>4. 图标实寸对照墙（读取 <code>IconManager.listKeys()</code> 真源）</h2>
+        <p class="pv-desc">并排显示 <code>16px / 20px / 32px</code> 实寸。</p>
+        <div class="pv-icon-grid" id="icon-grid"></div>
+      </section>
+
+      <!-- 5. 微插画与装饰印章 -->
+      <section class="pv-section" id="sec-illus">
+        <h2>5. 状态微插画、装饰印章与孤儿资产检视</h2>
+        <p class="pv-desc">全部 <code>assets/stationery/</code> 非 9-Slice 图像资产。切到深色底或棋盘格即可检验边缘。</p>
+        <div class="pv-illus-grid" id="illus-grid"></div>
+      </section>
+
+      <!-- 6. 胶囊、暖纸 Toast 与实景组合（含修好安全区的徽章托盘） -->
+      <section class="pv-section" id="sec-compose">
+        <h2>6. 语义胶囊、暖纸 Toast 与新素材实景组合预览</h2>
+        <div class="sp-pill-row">
+          <span class="sp-pill is-ok"><img src="../chrome_plugin/bilibili-sidebar_self/icons/ui/matte_cheers_cup.webp" width="14" />干杯 · 同好已记</span>
+          <span class="sp-pill is-warn"><img src="../chrome_plugin/bilibili-sidebar_self/icons/ui/matte_signal_hype.webp" width="14" />夸张度偏高</span>
+          <span class="sp-pill is-danger"><img src="../chrome_plugin/bilibili-sidebar_self/icons/ui/matte_signal_mismatch.webp" width="14" />搬运错位</span>
+          <span class="sp-pill is-info"><img src="../chrome_plugin/bilibili-sidebar_self/icons/ui/matte_dew_drop.webp" width="14" />余量 60 晨露</span>
+          <span class="sp-pill is-calib-draft"><img src="../chrome_plugin/bilibili-sidebar_self/icons/ui/matte_calib_stamp.webp" width="14" />预期未签核（虚线）</span>
+          <span class="sp-pill is-calib-done"><img src="../chrome_plugin/bilibili-sidebar_self/icons/ui/matte_calib_stamp.webp" width="14" />本人已签核（实心）</span>
+        </div>
+        <div class="sp-toast-row">
+          <span class="sp-toast is-ok">暖纸 Toast · 成功</span>
+          <span class="sp-toast is-info">暖纸 Toast · 信息</span>
+          <span class="sp-toast is-warn">暖纸 Toast · 提醒</span>
+          <span class="sp-toast is-err">暖纸 Toast · 错误</span>
+        </div>
+
+        <div class="sp-preview-cards">
+          <div class="sp-session-card">
+            <div style="font-size:12px;font-weight:700;margin-bottom:8px;">Popup 徽章陈列托盘（已修正底部安全区）</div>
+            <div class="sp-tray-demo">
+              <div class="sp-badge-slot">
+                <img src="../chrome_plugin/bilibili-sidebar_self/icons/ui/matte_badge_founder.webp" alt="创世手书人" />
+                <span>创世手书人</span>
+              </div>
+              <div class="sp-badge-slot">
+                <img src="../chrome_plugin/bilibili-sidebar_self/icons/ui/matte_badge_regular.webp" alt="手书常客" />
+                <span>手书常客</span>
+              </div>
+              <div class="sp-badge-slot is-locked">
+                <img src="../chrome_plugin/bilibili-sidebar_self/icons/ui/matte_badge_ad_hunter.webp" alt="避坑达人" />
+                <span>避坑达人</span>
+              </div>
+            </div>
+          </div>
+          <div class="sp-session-card">
+            <img src="../chrome_plugin/bilibili-sidebar_self/assets/stationery/illus_session_disconnected.webp" alt="断连" />
+            <div style="font-size:13px;font-weight:700;">当前设备连接已失效</div>
+            <div style="font-size:11px;color:var(--indew-text-muted);margin:3px 0 10px;">原有晨露与权益已安全保存在云端</div>
+            <button type="button" class="indew-btn indew-btn--sm indew-btn--primary"><span class="indew-btn__label">重新登录</span></button>
+          </div>
+          <div class="sp-session-card">
+            <img src="../chrome_plugin/bilibili-sidebar_self/assets/stationery/illus_account_restricted.webp" alt="受限" />
+            <div style="font-size:13px;font-weight:700;">当前账号已被限制使用</div>
+            <div style="font-size:11px;color:var(--indew-text-muted);margin:3px 0 10px;">如有误判请联系作者核实</div>
+            <button type="button" class="indew-btn indew-btn--sm indew-btn--secondary"><span class="indew-btn__label">联系作者</span></button>
+          </div>
+          <div class="sp-session-card">
+            <img src="../chrome_plugin/bilibili-sidebar_self/assets/stationery/illus_dew_empty.webp" alt="缺露" />
+            <div style="font-size:13px;font-weight:700;">晨露余量不足</div>
+            <div style="font-size:11px;color:var(--indew-text-muted);margin:3px 0 10px;">随时可添置，已有笔记照常免费预览</div>
+            <button type="button" class="indew-btn indew-btn--sm indew-btn--soft"><span class="indew-btn__label">添置晨露</span></button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script src="../chrome_plugin/bilibili-sidebar_self/shared/icons.js"></script>
+    <script>
+      (function () {
+        const ASSET_ROOT = "../chrome_plugin/bilibili-sidebar_self/";
+
+        // 顶部底板 & 辅助线 & 慢动作开关
+        document.querySelectorAll(".pv-toolbar-right [data-surface]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            document.body.dataset.surface = btn.dataset.surface;
+            document.querySelectorAll(".pv-toolbar-right [data-surface]").forEach((b) => {
+              b.classList.toggle("is-active", b === btn);
+            });
+          });
+        });
+        const guideBtn = document.getElementById("btn-guide");
+        guideBtn.addEventListener("click", () => {
+          const on = document.body.classList.toggle("show-guide");
+          guideBtn.setAttribute("aria-pressed", String(on));
+        });
+        const slowBtn = document.getElementById("btn-slow");
+        slowBtn.addEventListener("click", () => {
+          const on = document.body.classList.toggle("slow-mo");
+          slowBtn.setAttribute("aria-pressed", String(on));
+        });
+
+        // 1. 生成 6 语义 × 6 态真实按钮矩阵
+        const semantics = [
+          { cls: "indew-btn--primary", name: "Primary 樱花粉", label: "晨露补给", busy: "处理中" },
+          { cls: "indew-btn--soft", name: "Soft 奶盖粉", label: "解锁本篇", busy: "解锁中" },
+          { cls: "indew-btn--secondary", name: "Secondary 暖麦纸", label: "生成绑定码", busy: "生成中" },
+          { cls: "indew-btn--danger", name: "Danger 珊瑚红", label: "确认吊销", busy: "吊销中" },
+          { cls: "indew-btn--danger-soft", name: "Danger-Soft 浅胭脂", label: "清除缓存", busy: "清理中" },
+          { cls: "indew-btn--ghost", name: "Ghost 透明", label: "退出当前", busy: "退出中" },
+        ];
+        const matrixBody = document.getElementById("btn-matrix-body");
+        semantics.forEach((s) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML =
+            "<td>" + s.name + "</td>" +
+            '<td><button type="button" class="indew-btn indew-btn--md ' + s.cls + '"><span class="indew-btn__label">' + s.label + "</span></button></td>" +
+            '<td><button type="button" class="indew-btn indew-btn--md ' + s.cls + ' is-hover"><span class="indew-btn__label">' + s.label + "</span></button></td>" +
+            '<td><button type="button" class="indew-btn indew-btn--md ' + s.cls + ' is-active"><span class="indew-btn__label">' + s.label + "</span></button></td>" +
+            '<td><button type="button" class="indew-btn indew-btn--md ' + s.cls + ' is-focus"><span class="indew-btn__label">' + s.label + "</span></button></td>" +
+            '<td><button type="button" class="indew-btn indew-btn--md ' + s.cls + '" disabled><span class="indew-btn__label">' + s.label + "</span></button></td>" +
+            '<td><button type="button" class="indew-btn indew-btn--md ' + s.cls + '" aria-busy="true"><span class="indew-btn__spin"></span><span class="indew-btn__label">' + s.busy + "</span></button></td>";
+          matrixBody.appendChild(tr);
+        });
+
+        // 2. Foundation Tokens 色板
+        const cs = getComputedStyle(document.documentElement);
+        const tokenDefs = [
+          { name: "--indew-bg-paper", note: "双端已拉齐" },
+          { name: "--indew-bg-outer" },
+          { name: "--indew-bg-tint" },
+          { name: "--indew-border", note: "双端已拉齐" },
+          { name: "--indew-border-strong" },
+          { name: "--indew-text-main" },
+          { name: "--indew-text-heading" },
+          { name: "--indew-text-meta" },
+          { name: "--indew-text-muted" },
+          { name: "--indew-brand" },
+          { name: "--indew-brand-plum" },
+          { name: "--indew-brand-ink" },
+          { name: "--indew-vermilion" },
+          { name: "--indew-reed" },
+          { name: "--indew-success" },
+          { name: "--indew-success-bg" },
+          { name: "--indew-warning" },
+          { name: "--indew-warning-bg" },
+          { name: "--indew-danger" },
+          { name: "--indew-danger-bg" },
+          { name: "--indew-info", note: "NEW" },
+          { name: "--indew-info-bg", note: "NEW" },
+        ];
+        const swatchGrid = document.getElementById("swatch-grid");
+        tokenDefs.forEach((t) => {
+          const val = cs.getPropertyValue(t.name).trim();
+          const el = document.createElement("div");
+          el.className = "pv-swatch";
+          el.innerHTML =
+            '<div class="pv-swatch-color" style="background:' + val + '"></div>' +
+            '<div class="pv-swatch-meta">' +
+              '<div class="pv-swatch-name">' + t.name + '</div>' +
+              '<div>' + val + '</div>' +
+              (t.note ? '<span class="pv-ok-tag">' + t.note + '</span>' : '') +
+            '</div>';
+          swatchGrid.appendChild(el);
+        });
+
+        // 3. 9-Slice 拉伸测试（仅非按钮纸件，12 件）
+        const sliceDefs = [
+          { file: "wood_capsule_9slice.webp", size: "360×130", slice: "24 76 24 76 fill", bw: "6px 16px", text: "木刻胶囊 wood_capsule" },
+          { file: "badge_showcase_tray.webp", size: "480×266", slice: "36 42 36 42 fill", bw: "12px 16px 14px 16px", text: "NEW 徽章托盘" },
+          { file: "card_torn_paper.webp", size: "512×153", slice: "18 20 20 18 fill", bw: "14px 16px", text: "撕边卡 card_torn_paper" },
+          { file: "card_timeline_note.webp", size: "512×207", slice: "18 20 20 18 fill", bw: "14px 16px", text: "时间轴便签卡" },
+          { file: "popup_member_card.webp", size: "480×326", slice: "32 34 32 34 fill", bw: "16px 18px", text: "会员封面卡" },
+          { file: "popup_tip_tape.webp", size: "480×190", slice: "38 42 36 42 fill", bw: "10px 14px", text: "胶带提示条" },
+          { file: "options_card_9slice.webp", size: "480×483", slice: "66 66 66 66 fill", bw: "18px", text: "设置/套餐卡" },
+          { file: "options_note_yellow.webp", size: "420×417", slice: "66 66 66 66 fill", bw: "18px", text: "暖黄便利贴" },
+          { file: "dock_stale_flag.webp", size: "320×118", slice: "16 48 16 24 fill", bw: "6px 16px 6px 10px", text: "冷饭旗标" },
+          { file: "dock_ad_note_tag.webp", size: "260×148", slice: "24 32 24 32 fill", bw: "6px 10px", text: "广告贴" },
+          { file: "tab_active.webp", size: "320×52", slice: "14 18 2 18 fill", bw: "8px 12px 2px 12px", text: "Tab 激活" },
+          { file: "tab_inactive.webp", size: "320×51", slice: "14 18 2 18 fill", bw: "8px 12px 2px 12px", text: "Tab 未激活" },
+        ];
+        const sliceGrid = document.getElementById("slice-grid");
+        const sliceDemos = [];
+        sliceDefs.forEach((d) => {
+          const wrap = document.createElement("div");
+          wrap.className = "pv-slice-item";
+          const demo = document.createElement("div");
+          demo.className = "pv-slice-demo";
+          demo.textContent = d.text;
+          demo.style.borderWidth = d.bw;
+          demo.style.borderImageSource = 'url("' + ASSET_ROOT + "assets/stationery/" + d.file + '")';
+          demo.style.borderImageSlice = d.slice;
+          demo.style.borderImageRepeat = "stretch";
+          const meta = document.createElement("div");
+          meta.className = "pv-slice-meta";
+          meta.textContent = d.file + " · " + d.size + " · slice(" + d.slice + ")";
+          wrap.appendChild(demo);
+          wrap.appendChild(meta);
+          sliceGrid.appendChild(wrap);
+          sliceDemos.push(demo);
+        });
+
+        const rngW = document.getElementById("rng-w");
+        const rngH = document.getElementById("rng-h");
+        const lblW = document.getElementById("lbl-w");
+        const lblH = document.getElementById("lbl-h");
+        function applySliceSize() {
+          lblW.textContent = rngW.value;
+          lblH.textContent = rngH.value;
+          sliceDemos.forEach((el) => {
+            el.style.width = rngW.value + "px";
+            el.style.height = rngH.value + "px";
+          });
+        }
+        rngW.addEventListener("input", applySliceSize);
+        rngH.addEventListener("input", applySliceSize);
+        document.querySelectorAll("[data-preset]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const parts = btn.dataset.preset.split(",");
+            rngW.value = parts[0];
+            rngH.value = parts[1];
+            applySliceSize();
+          });
+        });
+        applySliceSize();
+
+        // 4. 图标实寸对照墙
+        const newIconKeys = new Set([
+          "badge_founder", "badge_regular", "badge_ad_hunter",
+          "account_device", "dew_drop", "cheers_cup",
+          "signal_hype", "signal_mismatch", "calib_stamp",
+        ]);
+        const whiteBtnKeys = new Set(["btn_skip", "btn_check", "btn_hourglass", "btn_question", "btn_ban"]);
+        const iconGrid = document.getElementById("icon-grid");
+        if (window.IconManager) {
+          window.IconManager.listKeys().forEach((key) => {
+            const card = document.createElement("div");
+            card.className = "pv-icon-card" + (newIconKeys.has(key) ? " is-new" : "");
+            if (newIconKeys.has(key)) {
+              const badge = document.createElement("span");
+              badge.className = "pv-new-badge";
+              badge.textContent = "NEW";
+              card.appendChild(badge);
+            }
+            const sizesDiv = document.createElement("div");
+            sizesDiv.className = "pv-icon-sizes";
+            const src = window.IconManager.getSrc(key);
+            [16, 20, 32].forEach((sz) => {
+              if (src) {
+                const img = document.createElement("img");
+                img.src = ASSET_ROOT + src;
+                img.width = sz;
+                img.height = sz;
+                img.alt = key;
+                sizesDiv.appendChild(img);
+              } else {
+                const html = window.IconManager.render(key, "", "width:" + sz + "px;height:" + sz + "px;");
+                const holder = document.createElement("span");
+                if (whiteBtnKeys.has(key)) holder.className = "pv-icon-dark-host";
+                holder.innerHTML = html;
+                sizesDiv.appendChild(holder);
+              }
+            });
+            const meta = document.createElement("div");
+            meta.className = "pv-icon-key";
+            meta.textContent = key;
+            card.appendChild(sizesDiv);
+            card.appendChild(meta);
+            iconGrid.appendChild(card);
+          });
+        }
+
+        // 5. 状态微插画与装饰印章墙
+        const illusDefs = [
+          { file: "illus_session_disconnected.webp", label: "断连/已退出微插画", isNew: true },
+          { file: "illus_account_restricted.webp", label: "账号受限微插画", isNew: true },
+          { file: "illus_dew_empty.webp", label: "晨露不足微插画", isNew: true },
+          { file: "illus_analyzing.webp", label: "分析准备中微插画" },
+          { file: "illus_journal_empty.webp", label: "记录空态微插画" },
+          { file: "deco_seal_indew.webp", label: "红泥篆刻方印" },
+          { file: "deco_wax_envelope.webp", label: "火漆信封印章" },
+          { file: "deco_wax_sakura.webp", label: "樱花火漆（Orphan）" },
+          { file: "deco_paperclip.webp", label: "黄铜回形针" },
+          { file: "deco_ribbon.webp", label: "丝带书签" },
+          { file: "stamp_ad_vermilion.webp", label: "朱砂 AD 邮票" },
+          { file: "dock_ad_stamp.webp", label: "旧广告章（待核）" },
+          { file: "dock_score_ribbon.webp", label: "评分缎带" },
+          { file: "popup_stamp_frame.webp", label: "邮票相框（Orphan）" },
+          { file: "popup_qr_frame.webp", label: "二维码相纸框（Web）" },
+          { file: "watermark_reed_dew.webp", label: "苇叶晨露压纹" },
+          { file: "switch_on.webp", label: "按扣开关 ON" },
+          { file: "switch_off.webp", label: "按扣开关 OFF" },
+          { file: "slider_track.webp", label: "木尺滑块轨道" },
+          { file: "slider_thumb.webp", label: "木尺滑块游标" },
+          { file: "brush_highlight_sakura.webp", label: "樱花水彩高亮" },
+          { file: "highlight_current_row.webp", label: "当前字幕行底衬" },
+          { file: "paper_tile.webp", label: "和纸无缝平铺底" },
+          { file: "spine_edge.webp", label: "装订书脊微影" },
+        ];
+        const illusGrid = document.getElementById("illus-grid");
+        illusDefs.forEach((item) => {
+          const card = document.createElement("div");
+          card.className = "pv-illus-card" + (item.isNew ? " is-new" : "");
+          if (item.isNew) {
+            const badge = document.createElement("span");
+            badge.className = "pv-new-badge";
+            badge.textContent = "NEW";
+            card.appendChild(badge);
+          }
+          const img = document.createElement("img");
+          img.src = ASSET_ROOT + "assets/stationery/" + item.file;
+          img.alt = item.label;
+          const title = document.createElement("div");
+          title.style.fontSize = "12px";
+          title.style.fontWeight = "600";
+          title.textContent = item.label;
+          const fname = document.createElement("div");
+          fname.className = "pv-icon-key";
+          fname.style.opacity = "0.75";
+          fname.textContent = item.file;
+          card.appendChild(img);
+          card.appendChild(title);
+          card.appendChild(fname);
+          illusGrid.appendChild(card);
+        });
+      })();
+    </script>
+  </body>
+</html>
