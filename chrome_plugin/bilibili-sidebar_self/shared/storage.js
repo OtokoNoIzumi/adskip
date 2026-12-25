@@ -3740,6 +3740,7 @@ async function markVideoAsRead(videoId) {
 
 const DEVICE_ID_STORAGE_KEY = "indew_device_id";
 const SESSIONS_BY_ORIGIN_STORAGE_KEY = "indew_sessions_by_origin";
+const MANUAL_LOGOUT_BY_ORIGIN_KEY = "indew_manual_logout_by_origin";
 
 /**
  * 将服务器地址归一化为小写 origin，避免末尾斜杠或路径差异产生重复槽位。
@@ -3799,7 +3800,17 @@ async function getOrCreateDeviceId() {
   });
   let deviceId = stored[DEVICE_ID_STORAGE_KEY];
   if (!deviceId) {
-    deviceId = `ext_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    let rand = "";
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+      const buf = new Uint8Array(16);
+      crypto.getRandomValues(buf);
+      rand = Array.from(buf)
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    } else {
+      rand = `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
+    }
+    deviceId = `ext_${rand}`;
     await new Promise((resolve) => {
       chrome.storage.local.set({ [DEVICE_ID_STORAGE_KEY]: deviceId }, resolve);
     });
@@ -3839,6 +3850,50 @@ async function getSessionInfo(options = {}) {
  * 按服务器 origin 持久化写入 2.0 会话信息，避免切换服务器时互相覆盖或串用令牌。
  * @param {{sessionToken: string, uid?: string, deviceId?: string, baseUrlOverride?: string}} info
  */
+/**
+ * 读取当前服务器 origin 是否处于用户主动退出状态（防止重开 Popup 自动新建游客号）。
+ * @param {{baseUrlOverride?: string}} [options]
+ * @returns {Promise<boolean>}
+ */
+async function isManualLogoutActive(options = {}) {
+  assertExtensionContextValid();
+  const origin = await resolveSessionOrigin(options?.baseUrlOverride);
+  const stored = await new Promise((resolve) => {
+    chrome.storage.local.get([MANUAL_LOGOUT_BY_ORIGIN_KEY], resolve);
+  });
+  const rawMap = stored[MANUAL_LOGOUT_BY_ORIGIN_KEY];
+  if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap)) {
+    return false;
+  }
+  return Boolean(rawMap[origin]);
+}
+
+/**
+ * 写入或清除当前服务器 origin 的主动退出标记。
+ * @param {boolean} loggedOut
+ * @param {{baseUrlOverride?: string}} [options]
+ */
+async function setManualLogoutFlag(loggedOut, options = {}) {
+  assertExtensionContextValid();
+  const origin = await resolveSessionOrigin(options?.baseUrlOverride);
+  const stored = await new Promise((resolve) => {
+    chrome.storage.local.get([MANUAL_LOGOUT_BY_ORIGIN_KEY], resolve);
+  });
+  const rawMap = stored[MANUAL_LOGOUT_BY_ORIGIN_KEY];
+  const nextMap =
+    rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)
+      ? { ...rawMap }
+      : {};
+  if (loggedOut) {
+    nextMap[origin] = true;
+  } else {
+    delete nextMap[origin];
+  }
+  await new Promise((resolve) => {
+    chrome.storage.local.set({ [MANUAL_LOGOUT_BY_ORIGIN_KEY]: nextMap }, resolve);
+  });
+}
+
 async function saveSessionInfo({
   sessionToken,
   uid = "",
@@ -3848,7 +3903,10 @@ async function saveSessionInfo({
   assertExtensionContextValid();
   const origin = await resolveSessionOrigin(baseUrlOverride);
   const stored = await new Promise((resolve) => {
-    chrome.storage.local.get([SESSIONS_BY_ORIGIN_STORAGE_KEY], resolve);
+    chrome.storage.local.get(
+      [SESSIONS_BY_ORIGIN_STORAGE_KEY, MANUAL_LOGOUT_BY_ORIGIN_KEY],
+      resolve,
+    );
   });
   const rawMap = stored[SESSIONS_BY_ORIGIN_STORAGE_KEY];
   const sessionsMap =
@@ -3861,8 +3919,16 @@ async function saveSessionInfo({
     updatedAt: Date.now(),
   };
 
+  const rawLogoutMap = stored[MANUAL_LOGOUT_BY_ORIGIN_KEY];
+  const nextLogoutMap =
+    rawLogoutMap && typeof rawLogoutMap === "object" && !Array.isArray(rawLogoutMap)
+      ? { ...rawLogoutMap }
+      : {};
+  delete nextLogoutMap[origin];
+
   const updates = {
     [SESSIONS_BY_ORIGIN_STORAGE_KEY]: sessionsMap,
+    [MANUAL_LOGOUT_BY_ORIGIN_KEY]: nextLogoutMap,
   };
   if (deviceId) {
     updates[DEVICE_ID_STORAGE_KEY] = String(deviceId);
@@ -3874,7 +3940,7 @@ async function saveSessionInfo({
 
 /**
  * 清除当前服务器 origin 缓存的 2.0 会话令牌与 UID（不影响其他服务器 origin）。
- * @param {{baseUrlOverride?: string}} [options]
+ * @param {{baseUrlOverride?: string, markManualLogout?: boolean}} [options]
  */
 async function clearSessionToken(options = {}) {
   assertExtensionContextValid();
@@ -3896,20 +3962,32 @@ async function clearSessionToken(options = {}) {
       );
     });
   }
+  if (options?.markManualLogout) {
+    await setManualLogoutFlag(true, options);
+  }
 }
 
 /**
  * 获取或无感创建当前扩展的 2.0 独立会话令牌（Bearer session_token）。
- * @param {{forceRefresh?: boolean}} [options]
+ * 处于主动退出态时（除非显式传入 allowExitManualLogout: true），严格禁止任何调用方
+ * （包括侧边栏自动分析/转录与 Popup 启动）静默新建游客会话。
+ * @param {{forceRefresh?: boolean, allowExitManualLogout?: boolean}} [options]
  * @returns {Promise<string>}
  */
 async function ensureSessionToken(options = {}) {
   assertExtensionContextValid();
   const forceRefresh = Boolean(options && options.forceRefresh);
+  const allowExitManualLogout = Boolean(options && options.allowExitManualLogout);
   const info = await getSessionInfo();
 
   if (!forceRefresh && info.sessionToken) {
     return info.sessionToken;
+  }
+
+  if (!allowExitManualLogout && (await isManualLogoutActive())) {
+    const err = new Error("已退出当前账号，请先重新登录或返回游客模式");
+    err.code = "MANUAL_LOGOUT_ACTIVE";
+    throw err;
   }
 
   const deviceId = await getOrCreateDeviceId();
@@ -3938,6 +4016,34 @@ async function ensureSessionToken(options = {}) {
   });
   adskipUtils.logDebug("[AdSkip存储] 已初始化 2.0 无感会话:", data.uid || "");
   return data.session_token;
+}
+
+/**
+ * 主动退出当前扩展设备会话：尝试吊销服务端令牌，清空本地会话并写入主动退出标记。
+ * @param {{baseUrlOverride?: string}} [options]
+ */
+async function logoutCurrentSession(options = {}) {
+  assertExtensionContextValid();
+  const info = await getSessionInfo(options);
+  if (info && info.sessionToken && info.deviceId) {
+    const baseOverride = String(options?.baseUrlOverride || "")
+      .trim()
+      .replace(/\/+$/, "");
+    const baseUrl =
+      baseOverride || (await getEffectiveBaseUrl()).replace(/\/+$/, "");
+    await fetch(`${baseUrl}/api/auth/sessions/revoke`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${info.sessionToken}`,
+      },
+      body: JSON.stringify({
+        device_id: info.deviceId,
+        revoke_all: false,
+      }),
+    }).catch(() => {});
+  }
+  await clearSessionToken({ ...options, markManualLogout: true });
 }
 
 /**
@@ -4220,15 +4326,24 @@ async function fetchUserAchievements() {
  */
 async function buildWebPageUrl(pageType, options = {}) {
   const baseURL = (await getEffectiveBaseUrl()).replace(/\/+$/, "");
-  const url = new URL(`${baseURL}/${pageType === "gift" ? "gift" : "pay"}`);
+  const pagePath =
+    pageType === "gift"
+      ? "gift"
+      : pageType === "login"
+        ? "auth/login"
+        : "pay";
+  const url = new URL(`${baseURL}/${pagePath}`);
   if (options?.withBindCode) {
-    try {
-      const issued = await issuePairingCode();
-      if (issued?.pairing_code) {
-        url.searchParams.set("bind_code", issued.pairing_code);
+    const manualLoggedOut = await isManualLogoutActive();
+    if (!manualLoggedOut) {
+      try {
+        const issued = await issuePairingCode();
+        if (issued?.pairing_code) {
+          url.searchParams.set("bind_code", issued.pairing_code);
+        }
+      } catch (e) {
+        adskipUtils.logDebug("[AdSkip存储] 签发跳转绑定码失败，降级无码跳转:", e?.message || e);
       }
-    } catch (e) {
-      adskipUtils.logDebug("[AdSkip存储] 签发跳转绑定码失败，降级无码跳转:", e?.message || e);
     }
   }
   if (options?.returnUrl) {
@@ -4266,6 +4381,10 @@ async function syncUserProfileToServer(userInfo) {
     const username = String(userInfo.username || "").trim();
     if (username) {
       body.bili_username = username;
+    }
+    const rawBiliUid = String(userInfo.uid || "").trim();
+    if (/^\d+$/.test(rawBiliUid) && Number(rawBiliUid) > 0) {
+      body.claimed_bili_uid = rawBiliUid;
     }
     try {
       const manifestVersion = chrome.runtime.getManifest()?.version;
@@ -4530,6 +4649,9 @@ window.adskipStorage = {
   saveSessionInfo,
   ensureSessionToken,
   clearSessionToken,
+  logoutCurrentSession,
+  isManualLogoutActive,
+  setManualLogoutFlag,
   exchangePairingCode,
   issuePairingCode,
   fetchDewStatus,

@@ -67,10 +67,13 @@
       "matches": [
         "https://indew.izumitech.com/pay*",
         "https://indew.izumitech.com/gift*",
+        "https://indew.izumitech.com/auth/*",
         "http://localhost:2233/pay*",
         "http://localhost:2233/gift*",
+        "http://localhost:2233/auth/*",
         "http://127.0.0.1:2233/pay*",
-        "http://127.0.0.1:2233/gift*"
+        "http://127.0.0.1:2233/gift*",
+        "http://127.0.0.1:2233/auth/*"
       ],
       "js": [
         "shared/utils.js",

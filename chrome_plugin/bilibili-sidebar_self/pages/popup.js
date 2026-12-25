@@ -372,20 +372,33 @@ document.addEventListener("DOMContentLoaded", function () {
   // endregion
 
   // region 账号台渲染
-  function renderUnauthorizedCard() {
+  function renderUnauthorizedCard(options = {}) {
     if (!userStatsArea) return;
+    const isManualLogout = Boolean(options.isManualLogout);
+    const titleText = isManualLogout ? "已退出当前账号" : "当前设备连接已失效";
+    const descText = isManualLogout
+      ? "原有晨露与权益已安全保存在云端。你可以重新登录通行证（如需换用其他账号，可在网页退出通行证后重新登录），或粘贴绑定码连接已有账号。"
+      : "该设备可能已在网页端退出登录。为避免误建空账号，请重新登录通行证、连接已有账号，或以新游客身份开始。";
+
     userStatsArea.innerHTML = `
       <div class="indew-popup-card-head">
         <div class="indew-popup-user-row">
-          <span>当前设备连接已失效</span>
+          <span>${escapeHtml(titleText)}</span>
         </div>
       </div>
       <p class="indew-panel-tip" style="margin: 6px 0 10px;">
-        该设备可能已在网页端退出登录。为避免误建空账号，请重新连接已有账号或确认以新游客身份开始。
+        ${escapeHtml(descText)}
       </p>
+      <button type="button" class="indew-popup-primary-btn indew-btn-full" data-role="login-after-logout" style="margin-bottom: 6px;">
+        登录通行证
+      </button>
       <div class="indew-account-actions">
-        <button type="button" class="indew-popup-primary-btn" data-role="open-pair-panel">连接已有账号</button>
-        <button type="button" class="indew-popup-secondary-btn" data-role="restart-guest">以新游客身份重新开始</button>
+        <button type="button" class="indew-popup-secondary-btn${isManualLogout ? " indew-btn-full" : ""}" data-role="open-pair-panel">连接已有账号</button>
+        ${
+          isManualLogout
+            ? ""
+            : '<button type="button" class="indew-popup-secondary-btn" data-role="restart-guest">返回游客模式</button>'
+        }
       </div>
       <div class="indew-inline-panel" data-role="pair-code-panel" style="display: none;">
         <div class="indew-code-row">
@@ -397,12 +410,47 @@ document.addEventListener("DOMContentLoaded", function () {
     `;
     bindPairingControls(userStatsArea, { openPairPanelByDefault: false });
 
+    const loginAfterBtn = userStatsArea.querySelector(
+      '[data-role="login-after-logout"]',
+    );
+    if (loginAfterBtn) {
+      loginAfterBtn.addEventListener("click", async function () {
+        loginAfterBtn.disabled = true;
+        try {
+          const activeUrl = await getActiveTabUrl();
+          const returnUrl = extractBiliReturnUrl(activeUrl);
+          const targetUrl = await adskipStorage.buildWebPageUrl("login", {
+            withBindCode: false,
+            returnUrl,
+          });
+          chrome.tabs.create({ url: targetUrl });
+        } catch (err) {
+          const statusEl = userStatsArea.querySelector(
+            '[data-role="account-inline-status"]',
+          );
+          if (statusEl) {
+            statusEl.style.display = "block";
+            statusEl.className = "indew-inline-status is-error";
+            statusEl.textContent = toFriendlyErrorMessage(
+              err,
+              "暂时无法打开登录页，请稍后再试",
+            );
+          }
+        } finally {
+          loginAfterBtn.disabled = false;
+        }
+      });
+    }
+
     const restartBtn = userStatsArea.querySelector('[data-role="restart-guest"]');
     if (restartBtn) {
       restartBtn.addEventListener("click", async function () {
         restartBtn.disabled = true;
         try {
-          await adskipStorage.ensureSessionToken({ forceRefresh: true });
+          await adskipStorage.ensureSessionToken({
+            forceRefresh: true,
+            allowExitManualLogout: true,
+          });
           await loadAccountDashboard();
         } catch (err) {
           const statusEl = userStatsArea.querySelector(
@@ -431,11 +479,46 @@ document.addEventListener("DOMContentLoaded", function () {
     if (uid && !biliUidFlag && typeof adskipUtils !== "undefined" && adskipUtils.logDebug) {
       adskipUtils.logDebug("[未晞手书] 当前会话账号:", uid);
     }
+    const hasLogto = Boolean(dewStatus.has_login_identity);
+    const logtoName =
+      (dewStatus.login_identity &&
+        String(dewStatus.login_identity.display_name || "").trim()) ||
+      "";
+    const loginIncentive =
+      dewStatus.login_incentive && typeof dewStatus.login_incentive === "object"
+        ? dewStatus.login_incentive
+        : null;
+    const incentiveHeadline =
+      loginIncentive && loginIncentive.headline
+        ? String(loginIncentive.headline).trim()
+        : "";
+    const welcomeBonus =
+      dewStatus.welcome_bonus && typeof dewStatus.welcome_bonus === "object"
+        ? dewStatus.welcome_bonus
+        : null;
+    const incentiveHtml = incentiveHeadline
+      ? `<p class="indew-panel-tip" style="margin: 6px 2px 0; text-align: center;">${escapeHtml(incentiveHeadline)}</p>`
+      : "";
+
+    const rawLogtoAvatar =
+      (dewStatus.login_identity &&
+        String(dewStatus.login_identity.avatar_url || "").trim()) ||
+      "";
+    const safeAvatarUrl = /^https:\/\//i.test(rawLogtoAvatar)
+      ? rawLogtoAvatar
+      : "";
+    const avatarHtml = safeAvatarUrl
+      ? `<img class="indew-popup-avatar" src="${escapeHtml(safeAvatarUrl)}" alt="" referrerpolicy="no-referrer" />`
+      : "";
     const displayName =
-      dewStatus.bili_username || (biliUidFlag ? `UID ${uid}` : "未晞用户");
+      dewStatus.bili_username ||
+      logtoName ||
+      (biliUidFlag ? `UID ${uid}` : hasLogto ? "已登录用户" : "未晞用户");
     const uidHtml = biliUidFlag
       ? `<span class="indew-popup-update-time">UID ${escapeHtml(uid)}</span>`
-      : "";
+      : hasLogto
+        ? '<span class="indew-popup-update-time">已登录 · 已有笔记直看</span>'
+        : "";
     const totalBalance = Number(dewStatus.total_balance || 0);
     const dailyRemaining = Number(dewStatus.daily_remaining || 0);
     const dailyLimit = Number(dewStatus.daily_limit || 0);
@@ -468,6 +551,7 @@ document.addEventListener("DOMContentLoaded", function () {
     userStatsArea.innerHTML = `
       <div class="indew-popup-card-head">
         <div class="indew-popup-user-row">
+          ${avatarHtml}
           <span title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
           ${hasFounderBadge ? '<span class="indew-tier-badge tier-ultra">创世老友</span>' : ""}
         </div>
@@ -495,6 +579,12 @@ document.addEventListener("DOMContentLoaded", function () {
       <button type="button" class="indew-popup-primary-btn indew-btn-full" data-role="open-pay-page">
         晨露补给
       </button>
+      ${
+        hasLogto
+          ? ""
+          : `<button type="button" class="indew-popup-secondary-btn indew-btn-full" data-role="open-logto-login" style="margin-top: 6px;">登录 / 同步账号（直看已有笔记）</button>`
+      }
+      ${incentiveHtml}
 
       <div class="indew-popup-hero-stat">
         <div class="indew-popup-hero-label">累计为你省下广告时间</div>
@@ -516,7 +606,28 @@ document.addEventListener("DOMContentLoaded", function () {
         <p class="indew-panel-tip">输入另一台设备或网页端生成的 5 分钟绑定码。</p>
       </div>
       <div class="indew-inline-status" data-role="account-inline-status" style="display: none;"></div>
+      ${
+        hasLogto
+          ? `<div style="margin-top: 8px; text-align: center;">
+              <button type="button" class="indew-mini-btn" data-role="logout-account">退出当前账号</button>
+            </div>
+            <div class="indew-inline-panel" data-role="logout-confirm-panel" style="display: none;">
+              <p class="indew-panel-tip" style="margin-bottom: 6px;">确认退出当前扩展设备？原有晨露与权益保存在云端，不会丢失。</p>
+              <div class="indew-code-row" style="justify-content: flex-end; gap: 6px;">
+                <button type="button" class="indew-mini-btn" data-role="cancel-logout">取消</button>
+                <button type="button" class="indew-mini-btn is-primary" data-role="confirm-logout">确认退出</button>
+              </div>
+            </div>`
+          : ""
+      }
     `;
+
+    const avatarImg = userStatsArea.querySelector(".indew-popup-avatar");
+    if (avatarImg) {
+      avatarImg.addEventListener("error", function () {
+        avatarImg.remove();
+      });
+    }
 
     const payBtn = userStatsArea.querySelector('[data-role="open-pay-page"]');
     if (payBtn) {
@@ -544,6 +655,81 @@ document.addEventListener("DOMContentLoaded", function () {
           }
         } finally {
           payBtn.disabled = false;
+        }
+      });
+    }
+
+    const loginBtn = userStatsArea.querySelector('[data-role="open-logto-login"]');
+    if (loginBtn) {
+      loginBtn.addEventListener("click", async function () {
+        loginBtn.disabled = true;
+        try {
+          const activeUrl = await getActiveTabUrl();
+          const returnUrl = extractBiliReturnUrl(activeUrl);
+          const targetUrl = await adskipStorage.buildWebPageUrl("login", {
+            withBindCode: true,
+            returnUrl,
+          });
+          chrome.tabs.create({ url: targetUrl });
+        } catch (err) {
+          const statusEl = userStatsArea.querySelector(
+            '[data-role="account-inline-status"]',
+          );
+          if (statusEl) {
+            statusEl.style.display = "block";
+            statusEl.className = "indew-inline-status is-error";
+            statusEl.textContent = toFriendlyErrorMessage(
+              err,
+              "暂时无法打开登录页，请稍后再试",
+            );
+          }
+        } finally {
+          loginBtn.disabled = false;
+        }
+      });
+    }
+
+    const logoutBtn = userStatsArea.querySelector('[data-role="logout-account"]');
+    const logoutPanel = userStatsArea.querySelector(
+      '[data-role="logout-confirm-panel"]',
+    );
+    const cancelLogoutBtn = userStatsArea.querySelector(
+      '[data-role="cancel-logout"]',
+    );
+    const confirmLogoutBtn = userStatsArea.querySelector(
+      '[data-role="confirm-logout"]',
+    );
+    if (logoutBtn && logoutPanel) {
+      logoutBtn.addEventListener("click", function () {
+        const willOpen =
+          logoutPanel.style.display === "none" || !logoutPanel.style.display;
+        logoutPanel.style.display = willOpen ? "block" : "none";
+      });
+    }
+    if (cancelLogoutBtn && logoutPanel) {
+      cancelLogoutBtn.addEventListener("click", function () {
+        logoutPanel.style.display = "none";
+      });
+    }
+    if (confirmLogoutBtn) {
+      confirmLogoutBtn.addEventListener("click", async function () {
+        confirmLogoutBtn.disabled = true;
+        try {
+          await adskipStorage.logoutCurrentSession();
+          renderUnauthorizedCard({ isManualLogout: true });
+        } catch (err) {
+          confirmLogoutBtn.disabled = false;
+          const statusEl = userStatsArea.querySelector(
+            '[data-role="account-inline-status"]',
+          );
+          if (statusEl) {
+            statusEl.style.display = "block";
+            statusEl.className = "indew-inline-status is-error";
+            statusEl.textContent = toFriendlyErrorMessage(
+              err,
+              "退出失败，请稍后重试",
+            );
+          }
         }
       });
     }
@@ -581,6 +767,7 @@ document.addEventListener("DOMContentLoaded", function () {
           const activeUrl = await getActiveTabUrl();
           const returnUrl = extractBiliReturnUrl(activeUrl);
           const targetUrl = await adskipStorage.buildWebPageUrl("gift", {
+            withBindCode: true,
             returnUrl,
           });
           chrome.tabs.create({ url: targetUrl });
@@ -628,6 +815,12 @@ document.addEventListener("DOMContentLoaded", function () {
     try {
       const sessionInfo = await adskipStorage.getSessionInfo();
       if (!sessionInfo.sessionToken) {
+        const isManualLogout = await adskipStorage.isManualLogoutActive();
+        if (isManualLogout) {
+          // 用户主动退出后重开 Popup 严禁自动新建游客号刷免费额度
+          renderUnauthorizedCard({ isManualLogout: true });
+          return;
+        }
         await adskipStorage.ensureSessionToken();
       }
 

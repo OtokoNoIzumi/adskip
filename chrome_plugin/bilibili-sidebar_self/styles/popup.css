@@ -161,6 +161,15 @@ h1::after {
   color: #3d312a;
 }
 
+.indew-popup-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--indew-border-subtle, rgba(92, 77, 73, 0.18));
+}
+
 .indew-popup-update-time {
   font-size: 11px;
   color: #6e5c53;

@@ -669,15 +669,36 @@ function buildTruncatedWallCard(insightData) {
     return wrap;
   }
 
-  hint.textContent =
+  const hasLoginIdentity = Boolean(activeDewStatusSnapshot?.has_login_identity);
+  const incentiveShortTip = String(
+    activeDewStatusSnapshot?.login_incentive?.short_tip || "",
+  ).trim();
+  const baseHint =
     remainingCount > 0
       ? `以上为免费预览，还余 ${remainingCount} 段内容尚未展开`
       : "以上为免费预览，解锁可查看完整笔记";
+  hint.textContent =
+    !hasLoginIdentity && incentiveShortTip
+      ? `${baseHint} · ${incentiveShortTip}`
+      : baseHint;
   wrap.appendChild(hint);
+
+  if (!hasLoginIdentity) {
+    const loginWallBtn = document.createElement("button");
+    loginWallBtn.type = "button";
+    loginWallBtn.className = "indew-wall-btn indew-wall-btn-primary";
+    loginWallBtn.textContent = "登录免费看全文";
+    loginWallBtn.addEventListener("click", () => {
+      openIndewWebPage("login");
+    });
+    actions.appendChild(loginWallBtn);
+  }
 
   const unlockBtn = document.createElement("button");
   unlockBtn.type = "button";
-  unlockBtn.className = "indew-wall-btn indew-wall-btn-primary";
+  unlockBtn.className = hasLoginIdentity
+    ? "indew-wall-btn indew-wall-btn-primary"
+    : "indew-wall-btn indew-wall-btn-secondary";
   unlockBtn.textContent = `用 ${unlockCost} 晨露永久解锁本篇`;
   unlockBtn.addEventListener("click", async () => {
     if (unlockBtn.disabled) return;
