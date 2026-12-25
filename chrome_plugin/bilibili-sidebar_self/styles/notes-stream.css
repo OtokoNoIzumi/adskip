@@ -41,19 +41,39 @@
 }
 
 .adskip-trigger-analyze-btn {
-  border: 1px solid #f3bfd0;
-  background: #fffafc;
-  color: #fb7299;
-  border-radius: 6px;
-  padding: 4px 12px;
-  font-size: 11px;
+  position: relative;
+  isolation: isolate;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background-color: #faebee;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
+  color: #8e304d;
+  padding: 0 14px;
+  font-size: 12px;
   cursor: pointer;
   font-weight: 600;
-  transition: background 0.15s ease;
+  box-shadow:
+    inset 0 0 0 1px #e5b6c2,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.78),
+    0 1.5px 0 #d7a0af,
+    0 3px 6px rgba(105, 76, 62, 0.1);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
 }
 
 .adskip-trigger-analyze-btn:hover {
-  background: #fff0f5;
+  background-color: #fdf2f4;
+  transform: translateY(-1px);
+}
+
+.adskip-trigger-analyze-btn:active {
+  background-color: #f3dbe0;
+  transform: translateY(1px);
+  box-shadow: inset 0 0 0 1px #e5b6c2, 0 0 0 #d7a0af;
 }
 
 .adskip-badge-score {
@@ -698,10 +718,12 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+  height: 30px;
+  box-sizing: border-box;
   max-width: 150px;
-  padding: 6px 8px;
+  padding: 0 8px;
   border: 1px solid var(--indew-border-strong);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--indew-bg-paper);
   color: var(--indew-text-heading);
   font-size: 11px;
@@ -769,52 +791,111 @@
 }
 
 .indew-wall-btn {
+  --btn-d: 2px;
+  position: relative;
+  isolation: isolate;
   width: 100%;
-  padding: 7px 10px;
-  border-radius: 6px;
-  font-size: 12px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  font-family: var(--indew-font-sans);
+  font-size: 12.5px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1;
   cursor: pointer;
-  border: 1px solid transparent;
-  transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
+}
+
+.indew-wall-btn::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed transparent;
+  border-radius: 7px;
+  pointer-events: none;
 }
 
 .indew-wall-btn:disabled {
-  opacity: 0.6;
+  opacity: 0.48;
   cursor: not-allowed;
+  transform: none;
 }
 
 .indew-wall-btn-primary {
-  background: var(--indew-brand);
-  border-color: var(--indew-brand-plum);
-  color: var(--indew-bg-paper);
+  background-color: #e4688b;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(132, 32, 62, 0.32);
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -3px 4px rgba(155, 38, 72, 0.22),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
+}
+
+.indew-wall-btn-primary::after {
+  border-color: rgba(255, 250, 252, 0.58);
 }
 
 .indew-wall-btn-primary:hover:not(:disabled) {
-  background: var(--indew-brand-plum);
+  background-color: #ed7697;
+  transform: translateY(-2px);
+}
+
+.indew-wall-btn-primary:active:not(:disabled) {
+  background-color: #d45a7d;
+  transform: translateY(var(--btn-d));
+  box-shadow: inset 0 0 0 1px #ca5274, 0 0 0 #b44263;
 }
 
 .indew-wall-btn-secondary {
-  background: var(--indew-bg-paper);
-  border-color: var(--indew-border-strong);
-  color: var(--indew-brand-ink);
+  background-color: #faebee;
+  color: #8e304d;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 0 0 1px #e5b6c2,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.78),
+    inset 0 -3px 4px rgba(190, 95, 120, 0.14),
+    0 var(--btn-d) 0 #d7a0af,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.12);
+}
+
+.indew-wall-btn-secondary::after {
+  border-color: #d392a4;
 }
 
 .indew-wall-btn-secondary:hover:not(:disabled) {
-  background: var(--indew-bg-tint);
-  border-color: var(--indew-brand-plum);
+  background-color: #fdf2f4;
+  transform: translateY(-2px);
+}
+
+.indew-wall-btn-secondary:active:not(:disabled) {
+  background-color: #f3dbe0;
+  transform: translateY(var(--btn-d));
+  box-shadow: inset 0 0 0 1px #e5b6c2, 0 0 0 #d7a0af;
 }
 
 .indew-wall-btn-ghost {
-  background: transparent;
-  border-color: var(--indew-border-strong);
-  color: var(--indew-text-muted);
+  background-color: transparent;
+  background-image: none;
+  color: var(--indew-text-heading);
+  box-shadow: inset 0 0 0 1px transparent;
 }
 
 .indew-wall-btn-ghost:hover:not(:disabled) {
-  background: var(--indew-bg-paper);
+  background-color: rgba(132, 112, 103, 0.1);
   color: var(--indew-text-main);
+  box-shadow: inset 0 0 0 1px rgba(132, 112, 103, 0.34);
+}
+
+.indew-wall-btn-ghost:hover:not(:disabled)::after {
+  border-color: rgba(168, 144, 126, 0.52);
 }
 
 .indew-dew-guide-card {

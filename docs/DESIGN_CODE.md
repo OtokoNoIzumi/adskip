@@ -1,7 +1,8 @@
-# 「未晞手书 · InDew」UI & 图标 Design Code (v2.0)
+# 「未晞手书 · InDew」UI & 图标 Design Code (v2.1)
 
 > **适用范围**：`Project_adskip` 浏览器插件（B 站网页端主侧栏、悬浮操作面板、Popup 弹窗、Options 设置页）及 `Project_BILI_Tools/web` 独立网页（`/pay`、`/gift`）。  
-> **Token 代码真源（SSOT）**：[tokens.css](file:///c:/Users/A/Project_adskip/chrome_plugin/bilibili-sidebar_self/styles/tokens.css)（插件端）与 `Project_BILI_Tools/web/indew-web.css`（网页端同源镜像）。
+> **Token 代码真源（SSOT）**：[tokens.css](file:///c:/Users/A/Project_adskip/chrome_plugin/bilibili-sidebar_self/styles/tokens.css)（插件端）与 `Project_BILI_Tools/web/indew-web.css`（网页端同源镜像，已完成色板/字体/间距/圆角/动效拉齐）。
+> **活体预览台**：[design_system_preview.html](file:///c:/Users/A/Project_adskip/docs/design_system_preview.html) ｜ **跨端资产审计**：[ASSET_INVENTORY.md](file:///c:/Users/A/Project_adskip/docs/ASSET_INVENTORY.md)
 
 > **工作流铁律（严禁违背）**  
 > 任何前端样式开发或迭代，**只允许两种操作**：  
@@ -81,6 +82,11 @@
 | `--indew-slice-torn-paper` | `18 20 20 18 fill` | `card_torn_paper.webp` |
 | `--indew-slice-member-card` | `32 34 32 34 fill` | `popup_member_card.webp` |
 | `--indew-slice-tip-tape` | `38 42 36 42 fill` | `popup_tip_tape.webp` |
+| `--indew-slice-tab` | `14 18 2 18 fill` | `tab_active.webp` / `tab_inactive.webp` |
+| `--indew-slice-stale-flag` | `16 48 16 24 fill` | `dock_stale_flag.webp` |
+| `--indew-slice-ad-note-tag` | `24 32 24 32 fill` | `dock_ad_note_tag.webp` |
+| `--indew-slice-qr-frame` | `72 68 92 68 fill` | `popup_qr_frame.webp`（Web `/pay` 用） |
+| `--indew-slice-badge-tray` | `36 42 36 42 fill` | `badge_showcase_tray.webp`（容器须补偿 `padding-bottom` 安全区） |
 
 ### 2.5 「晨露手账」4 层贴图资产槽位 Token（26 个）
 
@@ -117,10 +123,22 @@
 
 ---
 
-## 3. 制式按钮三层级引用范式
-- **主操作按钮**（同一独立视口最多 1 个）：直接复用 `btn_export_bar.webp` + `var(--indew-btn-width-primary)` + `var(--indew-btn-slice-primary)`（短按钮用 `round`，通栏宽按钮用 `stretch`，`background: transparent; color: #ffffff;`）。
-- **次级操作按钮**：直接复用 `btn_secondary_9slice.webp` + `var(--indew-btn-width-pill)` / `var(--indew-btn-width-pill-sm)` + `var(--indew-btn-slice-secondary)` + `color: var(--indew-text-heading)`。
-- **危险操作按钮**：直接复用 `btn_danger_9slice.webp` + `var(--indew-btn-width-pill)` / `var(--indew-btn-width-pill-sm)` + `var(--indew-btn-slice-danger)`；扁平警示行按钮则使用 `var(--indew-danger-bg)` + `var(--indew-danger)`。
+## 3. 纯 CSS 和纸按钮规范（路线 A 定稿 · v2.1 SSOT）
+> 自 v2.1 起，**所有按钮全面弃用 9-Slice 贴图**（旧 `btn_export_bar` / `btn_secondary_9slice` / `btn_danger_9slice` 仅作过渡兼容），统一引用 `styles/tokens.css` 内置的 `.indew-btn` 组件类；**撕边纸卡、折角便签、木刻胶囊、徽章托盘、火漆印章与微插画继续保留 WebP 贴图**。
+
+- **6 种语义层级**：
+  - `.indew-btn--primary`：樱花粉白（`#e4688b`，单视口唯一主 CTA）；
+  - `.indew-btn--soft`：暖哑光奶盖粉（`#faebee`，次主引导与非付款确认）；
+  - `.indew-btn--secondary`：暖麦纸（`#f7f1e3`，常规次操作）；
+  - `.indew-btn--danger`：实心珊瑚砖红（`#cc5c56`，独立确认弹窗高危动作）；
+  - `.indew-btn--danger-soft`：浅胭脂（`#faece9`，页内轻警示）；
+  - `.indew-btn--ghost`：透明辅助钮（悬停浮现虚线，自动适配深色底）。
+- **3 档统一尺寸**（严格整数像素）：`--sm`（`28px` / `r:8px` / `d:1px`，保留 `inset:3px` 虚线）、`--md`（`36px` / `r:11px` / `d:2px`，与 `38px` `.indew-input` 在 `.indew-field-row` 下 0px 底线精准对齐）、`--lg`（`44px` / `r:13px` / `d:3px`）；另支持 `--icon`、`--block` 及火漆特型 `--has-seal`。
+- **物理与状态铁律**：
+  - **刚性上浮悬停**：严禁在按钮上使用 `filter`（防止多层合成脱节）；悬停时纸厚 `0 var(--btn-d) 0 var(--btn-edge)` 保持 100% 恒定，整块上浮 `translateY(-2px)` 并仅拉开地面投影；
+  - **按压贴地**：下压 `translateY(var(--btn-d))`，纸厚压平至 `0`；
+  - **`focus-visible`**：统一圆润双环樱花柔光（绑定 `--indew-surface-bg`），弃用尖角黑框；
+  - **`Loading`**：使用 `aria-busy="true"` + `.indew-btn__spin`，不降整体 `opacity`，保证文字高可读性；悬停/按压选择器严格排除 `:disabled` 与 `[aria-busy="true"]`。
 
 ---
 
@@ -136,3 +154,12 @@
 - 任何新增图标必须附上「v1 风格校准组 3×3 透明原图」作为视觉参考（Image Reference）。
 - 严格禁用词：`glossy`、`specular`、`highlight`、`3D`、`bevel`、`candy`、`chubby`、`watercolor bloom`。
 - 裁切后统一归一化至 `64×64` 或 `128×128` 透明画布，主体内边距控制在 `8%` 左右，确保实装 `15px–18px` 时视觉大小绝对对齐。
+
+---
+
+## 6. Chrome 扩展 Popup 零抖动滚动条铁律（实战沉淀 · 2026-12-25）
+- **现象与根因**：当滚动发生在根视口 `html` 上、且弹窗高度跨过 Chrome 原生 `600px` 上限时，Chrome 弹窗外壳会动态撑宽滚动条宽度并向左推动整个弹窗；仅在 `html` 上写 `scrollbar-gutter: stable` **无法阻止外壳变宽**，还会因未铺底纹露出刺眼白条。
+- **唯一正确写法**（示例见 [popup.css](file:///c:/Users/A/Project_adskip/chrome_plugin/bilibili-sidebar_self/styles/popup.css#L5-L53)）：
+  - `html` 锁死 `width: 348px; overflow: hidden;`（禁止根视口出滚动条，外壳宽度永久恒定）；
+  - `body` 承接 `width: 348px; max-height: 600px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable;`（配合 5px 自定义细滚动条与同源和纸底纹，展开/收起零白条、零抖动）。
+- **延伸注意（从 9-Slice 迁纯 CSS 时）**：旧贴图自带透明留白与烘焙阴影，纯 CSS 按钮是 100% 实色撑满盒模型；尺寸必须严格引用 `--indew-btn-h-sm / md / lg` 令牌阶梯，并与同行控件（如 Dock 底栏左侧晨露条）明确对齐高度。

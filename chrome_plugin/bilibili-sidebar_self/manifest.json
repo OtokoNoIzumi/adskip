@@ -61,7 +61,7 @@
     {
       "matches": ["*://search.bilibili.com/*"],
       "js": ["shared/utils.js", "shared/icons.js", "shared/storage.js", "content/searchPrecheck.js"],
-      "css": ["styles/icons.css", "styles/adDetection.css"],
+      "css": ["styles/tokens.css", "styles/icons.css", "styles/adDetection.css"],
       "run_at": "document_end"
     },
     {

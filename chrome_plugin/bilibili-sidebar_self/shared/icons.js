@@ -10,7 +10,7 @@
 (function (globalScope) {
   "use strict";
 
-  const ICON_VERSION = "v=20261214_matte5";
+  const ICON_VERSION = "v=20261225_matte6";
   const WEBP_BASE_DIR = "icons/ui/";
 
   const ICONS = {
@@ -66,8 +66,20 @@
     insight_idea: { kind: "webp", src: "matte_insight_idea.webp", type: "sticker", defaultClass: "" },
     insight_practice: { kind: "webp", src: "matte_practice_plane.webp", type: "sticker", defaultClass: "" },
     info: { kind: "webp", src: "matte_info.webp", type: "sticker", defaultClass: "" },
+    // ── 预警与状态（tone: sage / rose） ──
     alert_pitfall: { kind: "webp", src: "matte_alert_pitfall.webp", type: "sticker", defaultClass: "" },
     stale_news: { kind: "webp", src: "matte_stale_news.webp", type: "sticker", defaultClass: "" },
+
+    // ── 2.0 成就徽章、账号设备、晨露干杯与二阶体检（2026-12-25 新增） ──
+    badge_founder: { kind: "webp", src: "matte_badge_founder.webp", type: "sticker", defaultClass: "" },
+    badge_regular: { kind: "webp", src: "matte_badge_regular.webp", type: "sticker", defaultClass: "" },
+    badge_ad_hunter: { kind: "webp", src: "matte_badge_ad_hunter.webp", type: "sticker", defaultClass: "" },
+    account_device: { kind: "webp", src: "matte_account_device.webp", type: "sticker", defaultClass: "" },
+    dew_drop: { kind: "webp", src: "matte_dew_drop.webp", type: "sticker", defaultClass: "" },
+    cheers_cup: { kind: "webp", src: "matte_cheers_cup.webp", type: "sticker", defaultClass: "" },
+    signal_hype: { kind: "webp", src: "matte_signal_hype.webp", type: "sticker", defaultClass: "" },
+    signal_mismatch: { kind: "webp", src: "matte_signal_mismatch.webp", type: "sticker", defaultClass: "" },
+    calib_stamp: { kind: "webp", src: "matte_calib_stamp.webp", type: "sticker", defaultClass: "" },
 
     // ── 状态图标（tone: sage / rose） ──
     check: { kind: "webp", src: "matte_check.webp", type: "sticker", defaultClass: "" },

@@ -3,17 +3,47 @@
  * ========================================================================== */
 
 html {
-  scrollbar-gutter: stable;
+  width: 348px;
+  overflow: hidden;
+  background-color: var(--indew-bg-paper);
+  background-image: url("../assets/stationery/paper_tile.webp");
+  background-repeat: repeat;
+  background-size: 256px 256px;
   color-scheme: light;
 }
 
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  width: 5px;
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb {
+  background: rgba(181, 152, 132, 0.45);
+  border-radius: 999px;
+}
+
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover {
+  background: rgba(181, 152, 132, 0.72);
+}
+
 body {
-  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
-  width: 340px;
-  padding: 12px 14px 12px;
+  font-family: var(--indew-font-sans);
+  width: 348px;
+  max-height: 600px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  padding: 14px 12px 18px 20px;
   margin: 0;
   color: var(--indew-text-main);
-  background-color: #faf5ec;
+  background-color: var(--indew-bg-paper);
   background-image: url("../assets/stationery/spine_edge.webp"),
     url("../assets/stationery/paper_tile.webp");
   background-repeat: repeat-y, repeat;
@@ -217,11 +247,12 @@ h1::after {
 }
 
 .indew-popup-hero-time {
-  font-family: "Georgia", "Times New Roman", "Songti SC", serif;
+  font-family: var(--indew-font-serif);
+  font-variant-numeric: tabular-nums;
   font-size: 28px;
   font-weight: 600;
   line-height: 1.15;
-  color: #8f2d4b;
+  color: var(--indew-brand-ink);
   letter-spacing: 0.6px;
   margin: 2px 0 4px;
 }
@@ -274,124 +305,6 @@ h1::after {
   line-height: 1;
 }
 
-#toggle-activation-btn {
-  background: rgba(255, 250, 244, 0.85) !important;
-  border: 1px dashed #d8b8c0 !important;
-  border-radius: 8px !important;
-  color: var(--indew-text-heading) !important;
-  font-size: 12px !important;
-  padding: 7px 10px !important;
-}
-
-#toggle-activation-btn:hover {
-  background: var(--indew-bg-tint) !important;
-  border-color: var(--indew-brand) !important;
-  color: #a83c5c !important;
-}
-
-#activation-panel {
-  background: rgba(255, 251, 246, 0.92) !important;
-  border: 1px solid var(--indew-border) !important;
-  border-radius: 8px !important;
-}
-
-#submit-activation-btn {
-  white-space: nowrap;
-  flex-shrink: 0;
-  background-color: transparent;
-  border-style: solid;
-  border-width: 5px 10px;
-  border-image-source: url("../assets/stationery/btn_export_bar.webp");
-  border-image-slice: var(--indew-btn-slice-primary);
-  border-image-repeat: stretch;
-  border-radius: 0;
-  color: #6b243b;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 2px 10px;
-  cursor: pointer;
-  box-shadow: 0 1px 3px rgba(155, 53, 84, 0.16);
-}
-
-#submit-activation-btn:hover {
-  filter: brightness(1.04);
-}
-
-/* 新手使用说明（视频数 < 3 时显示） */
-.instructions {
-  background: rgba(255, 251, 246, 0.88);
-  border: 1px solid #e4d6ca;
-  border-radius: 8px;
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--indew-text-main);
-}
-
-.instructions h2 {
-  margin: 0 0 6px;
-  font-size: 14px;
-  color: var(--indew-text-heading);
-}
-
-.instructions p {
-  margin: 4px 0;
-}
-
-.feature-list {
-  list-style-type: none;
-  padding-left: 4px;
-  margin: 0 0 12px;
-}
-
-.feature-list li {
-  margin-bottom: 6px;
-  position: relative;
-  padding-left: 18px;
-  font-size: 13px;
-  color: var(--indew-text-main);
-}
-
-.feature-list li::before {
-  content: "✓";
-  color: var(--indew-brand);
-  position: absolute;
-  left: 0;
-  font-weight: bold;
-}
-
-/* [过渡功能] 默认折成一行「请作者喝杯茶」轻入口，点击后展开完整相纸二维码 */
-#appreciate-area {
-  margin: 4px 0 6px !important;
-  padding: 0;
-}
-
-.indew-popup-tea-box {
-  margin-top: 8px;
-  padding: 8px 6px;
-  text-align: center;
-  background: rgba(255, 250, 244, 0.72);
-  border-radius: 8px;
-}
-
-#appreciate-area h3 {
-  color: var(--indew-text-heading);
-  margin: 4px 0 !important;
-}
-
-.indew-popup-tea-box > img {
-  max-width: 168px !important;
-  border-radius: 0 !important;
-  border-style: solid;
-  border-width: 24px 22px 30px 22px;
-  border-image-source: url("../assets/stationery/popup_qr_frame.webp");
-  border-image-slice: 72 68 92 68 fill;
-  border-image-repeat: stretch;
-  box-sizing: content-box;
-  filter: drop-shadow(0 2px 5px rgba(92, 77, 73, 0.14));
-}
-
 /* 页脚版本与外链 */
 .footer {
   margin-top: 10px;
@@ -400,60 +313,94 @@ h1::after {
   text-align: center;
 }
 
-/* 底部「分享给朋友」：粉色手揉纸火漆信封主按钮 */
+/* 底部「分享给朋友」：路线 A 纯 CSS 樱花粉白按钮 + 火漆信封章 */
 #share-container {
   margin-top: 10px !important;
 }
 
 .indew-popup-share-btn {
+  --btn-d: 2px;
   position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   width: 100%;
+  height: 36px;
   box-sizing: border-box;
-  border-style: solid;
-  border-width: 7px 14px;
-  border-image-source: url("../assets/stationery/btn_export_bar.webp");
-  border-image-slice: var(--indew-btn-slice-primary);
-  border-image-repeat: stretch;
-  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  background-color: #e4688b;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
   color: #ffffff;
-  text-shadow: 0 1px 2px rgba(138, 36, 68, 0.42);
-  padding: 4px 30px 4px 12px;
+  text-shadow: 0 1px 1px rgba(132, 32, 62, 0.32);
+  padding: 0 34px 0 14px;
   cursor: pointer;
-  font-size: 14px;
+  font-family: var(--indew-font-sans);
+  font-size: 13.5px;
   font-weight: 700;
-  letter-spacing: 0.5px;
-  filter: drop-shadow(0 2px 5px rgba(199, 62, 104, 0.24));
-  transition: transform 0.16s ease, filter 0.16s ease;
+  letter-spacing: 0.4px;
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -3px 4px rgba(155, 38, 72, 0.22),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14),
+    0 calc(var(--btn-d) + 5px) 13px rgba(105, 76, 62, 0.09);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
+}
+
+.indew-popup-share-btn::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed rgba(255, 250, 252, 0.58);
+  border-radius: 7px;
+  pointer-events: none;
 }
 
 .indew-popup-share-btn::after {
   content: "";
   position: absolute;
-  right: 2px;
+  right: 6px;
   top: 50%;
+  z-index: 2;
   transform: translateY(-50%);
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   background-image: url("../assets/stationery/deco_wax_envelope.webp");
   background-size: contain;
   background-repeat: no-repeat;
   background-position: center;
-  opacity: 0.9;
-  filter: saturate(0.92);
+  opacity: 0.96;
   pointer-events: none;
 }
 
-.indew-popup-share-btn:hover {
-  transform: translateY(-1px);
-  filter: drop-shadow(0 4px 9px rgba(199, 62, 104, 0.34)) brightness(1.03);
+.indew-popup-share-btn:hover:not(:disabled) {
+  background-color: #ed7697;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -3px 4px rgba(155, 38, 72, 0.22),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18),
+    0 calc(var(--btn-d) + 10px) 20px rgba(92, 77, 73, 0.1);
 }
 
-.indew-popup-share-btn:active {
-  transform: translateY(0);
+.indew-popup-share-btn:active:not(:disabled) {
+  background-color: #d45a7d;
+  transform: translateY(var(--btn-d));
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 2px 4px rgba(92, 45, 41, 0.22),
+    0 0 0 #b44263,
+    0 1px 2px rgba(92, 77, 73, 0.18);
 }
 
 /* 分享海报预览与状态卡（手账风收口，取代亮绿/亮蓝内联样式） */
@@ -503,29 +450,66 @@ h1::after {
 }
 
 .share-download-btn {
+  --btn-d: 2px;
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  border-style: solid;
-  border-width: var(--indew-btn-width-pill);
-  border-image-source: url("../assets/stationery/btn_secondary_9slice.webp");
-  border-image-slice: var(--indew-btn-slice-secondary);
-  border-image-repeat: stretch;
-  background: transparent;
-  color: #5c4d49;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background-color: #f7f1e3;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
+  color: #554540;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
   text-decoration: none;
-  padding: 1px 10px;
-  line-height: 1.35;
+  padding: 0 14px;
+  line-height: 1;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: transform 0.16s ease, filter 0.16s ease;
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(169, 133, 79, 0.2),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
+}
+
+.share-download-btn::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed #b39b7e;
+  border-radius: 7px;
+  pointer-events: none;
 }
 
 .share-download-btn:hover {
-  transform: translateY(-1px);
-  filter: brightness(0.98);
+  background-color: #fbf7ee;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(169, 133, 79, 0.2),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18);
+}
+
+.share-download-btn:active {
+  background-color: #ede3ce;
+  transform: translateY(var(--btn-d));
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 2px 4px rgba(92, 45, 41, 0.2),
+    0 0 0 #bba484;
 }
 
 .share-success-note {
@@ -604,35 +588,79 @@ h1::after {
   box-sizing: border-box;
 }
 
-/* 主操作按钮：复用制式 btn_export_bar.webp + SSOT 切片令牌（与 /pay .btn-primary.btn-block 同源） */
+/* 主操作按钮：路线 A 纯 CSS 樱花粉白和纸按钮 */
 .indew-popup-primary-btn {
+  --btn-d: 2px;
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 38px;
-  padding: 2px 10px;
-  border-style: solid;
-  border-width: var(--indew-btn-width-primary);
-  border-image-source: url("../assets/stationery/btn_export_bar.webp");
-  border-image-slice: var(--indew-btn-slice-primary);
-  border-image-repeat: stretch;
-  background: transparent;
+  gap: 6px;
+  height: var(--indew-btn-h-md);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background-color: #e4688b;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
   color: #ffffff;
-  font-size: 13px;
+  font-family: var(--indew-font-sans);
+  font-size: 13.5px;
   font-weight: 700;
-  letter-spacing: 0.5px;
-  text-shadow: 0 1px 1px rgba(145, 42, 74, 0.35);
+  letter-spacing: 0.4px;
+  line-height: 1;
+  text-shadow: 0 1px 1px rgba(132, 32, 62, 0.32);
   cursor: pointer;
-  transition: filter 0.15s ease;
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -3px 4px rgba(155, 38, 72, 0.22),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14),
+    0 calc(var(--btn-d) + 5px) 13px rgba(105, 76, 62, 0.09);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
+}
+
+.indew-popup-primary-btn::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px dashed rgba(255, 250, 252, 0.58);
+  border-radius: 7px;
+  pointer-events: none;
 }
 
 .indew-popup-primary-btn:hover:not(:disabled) {
-  filter: brightness(1.03);
+  background-color: #ed7697;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -3px 4px rgba(155, 38, 72, 0.22),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18),
+    0 calc(var(--btn-d) + 10px) 20px rgba(92, 77, 73, 0.1);
+}
+
+.indew-popup-primary-btn:active:not(:disabled) {
+  background-color: #d45a7d;
+  transform: translateY(var(--btn-d));
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 2px 4px rgba(92, 45, 41, 0.22),
+    0 0 0 #b44263,
+    0 1px 2px rgba(92, 77, 73, 0.18);
 }
 
 .indew-popup-primary-btn:disabled {
-  opacity: 0.65;
-  cursor: default;
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: inset 0 0 0 1px #ca5274, 0 1px 0 #b44263;
 }
 
 .indew-account-actions {
@@ -642,34 +670,77 @@ h1::after {
   margin-top: 8px;
 }
 
-/* 次级操作按钮：复用制式 btn_secondary_9slice.webp + SSOT 切片令牌 */
+/* 次级操作按钮：路线 A 纯 CSS 暖麦纸按钮 */
 .indew-popup-secondary-btn {
+  --btn-d: 2px;
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 1px 8px;
-  border-style: solid;
-  border-width: var(--indew-btn-width-pill-sm);
-  border-image-source: url("../assets/stationery/btn_secondary_9slice.webp");
-  border-image-slice: var(--indew-btn-slice-secondary);
-  border-image-repeat: stretch;
-  background: transparent;
-  color: var(--indew-text-heading);
-  font-size: 12px;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background-color: #f7f1e3;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
+  color: #554540;
+  font-family: var(--indew-font-sans);
+  font-size: 12.5px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
   cursor: pointer;
-  transition: filter 0.15s ease, color 0.15s ease;
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(169, 133, 79, 0.2),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease,
+    color var(--indew-btn-dur) ease;
+}
+
+.indew-popup-secondary-btn::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed #b39b7e;
+  border-radius: 7px;
+  pointer-events: none;
 }
 
 .indew-popup-secondary-btn:hover:not(:disabled) {
-  filter: brightness(0.98);
-  color: var(--indew-brand-ink);
+  background-color: #fbf7ee;
+  color: var(--indew-text-main);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(169, 133, 79, 0.2),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18);
+}
+
+.indew-popup-secondary-btn:active:not(:disabled) {
+  background-color: #ede3ce;
+  transform: translateY(var(--btn-d));
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 2px 4px rgba(92, 45, 41, 0.2),
+    0 0 0 #bba484;
 }
 
 .indew-popup-secondary-btn:disabled {
-  opacity: 0.65;
-  cursor: default;
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: inset 0 0 0 1px #cbb697, 0 1px 0 #bba484;
 }
 
 .indew-inline-panel {
@@ -716,26 +787,76 @@ h1::after {
 }
 
 .indew-mini-btn {
+  position: relative;
+  isolation: isolate;
   flex-shrink: 0;
-  padding: 4px 10px;
-  border: 1px solid var(--indew-border-strong);
-  border-radius: 5px;
-  background: var(--indew-bg-paper);
-  color: var(--indew-text-heading);
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background-color: #f7f1e3;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
+  color: #554540;
+  font-family: var(--indew-font-sans);
   font-size: 12px;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    0 1px 0 #bba484,
+    0 2px 4px rgba(105, 76, 62, 0.12);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
+}
+
+.indew-mini-btn::after {
+  content: "";
+  position: absolute;
+  inset: 2.5px;
+  border: 1px dashed #b39b7e;
+  border-radius: 5.5px;
+  pointer-events: none;
+}
+
+.indew-mini-btn:hover:not(:disabled) {
+  background-color: #fbf7ee;
+  transform: translateY(-1px);
+}
+
+.indew-mini-btn:active:not(:disabled) {
+  background-color: #ede3ce;
+  transform: translateY(1px);
+  box-shadow: inset 0 0 0 1px #cbb697, 0 0 0 #bba484;
 }
 
 .indew-mini-btn.is-primary {
-  background: var(--indew-brand-plum);
-  border-color: var(--indew-brand-ink);
+  background-color: #e4688b;
   color: #ffffff;
+  text-shadow: 0 1px 1px rgba(132, 32, 62, 0.32);
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    0 1px 0 #b44263,
+    0 2px 4px rgba(105, 76, 62, 0.14);
+}
+
+.indew-mini-btn.is-primary::after {
+  border-color: rgba(255, 250, 252, 0.58);
+}
+
+.indew-mini-btn.is-primary:hover:not(:disabled) {
+  background-color: #ed7697;
 }
 
 .indew-mini-btn:disabled {
-  opacity: 0.6;
-  cursor: default;
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
 }
 
 .indew-panel-tip {
@@ -853,8 +974,11 @@ button:focus-visible,
 a:focus-visible,
 summary:focus-visible,
 input:focus-visible {
-  outline: 2px solid var(--indew-brand-ink);
-  outline-offset: 2px;
+  outline: 2px solid transparent;
+  box-shadow:
+    0 0 0 2px var(--indew-surface-bg),
+    0 0 0 4px #e4688b,
+    0 0 0 7px rgba(228, 104, 139, 0.32);
 }
 
 @media (prefers-reduced-motion: reduce) {

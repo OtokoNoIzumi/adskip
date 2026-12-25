@@ -8,12 +8,12 @@
   position: absolute;
   top: 8px;
   left: 8px;
-  background-color: #ff5555;
+  background-color: var(--indew-status-warn);
   color: #ffffff;
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 4px;
-  z-index: 1000;
+  z-index: var(--indew-z-dock);
   pointer-events: none;
   font-weight: bold;
   line-height: 1.4;
@@ -25,12 +25,12 @@
   position: absolute;
   top: 8px;
   left: 8px;
-  background-color: #23ade5;
+  background-color: var(--indew-status-pending);
   color: #ffffff;
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 4px;
-  z-index: 1000;
+  z-index: var(--indew-z-dock);
   pointer-events: none;
   font-weight: bold;
   line-height: 1.4;
@@ -62,14 +62,14 @@
   position: absolute;
   top: 8px;
   left: 8px;
-  background: linear-gradient(135deg, #ff5555, #ff0000);
+  background: linear-gradient(135deg, var(--indew-status-warn), var(--indew-vermilion));
   color: #ffffff;
   padding: 3px 10px;
   border-radius: 6px;
   font-size: 11px;
   font-weight: bold;
-  z-index: 1001;
-  box-shadow: 0 2px 8px rgba(255, 85, 85, 0.4);
+  z-index: var(--indew-z-hover-tip);
+  box-shadow: 0 2px 8px rgba(184, 50, 42, 0.35);
   letter-spacing: 0.5px;
   pointer-events: none;
   opacity: 0.5 !important;
@@ -80,14 +80,14 @@
   position: absolute;
   top: 8px;
   left: 8px;
-  background: linear-gradient(135deg, #20c6ff, #23ade5);
+  background: var(--indew-status-pending);
   color: #ffffff;
   padding: 3px 10px;
   border-radius: 6px;
   font-size: 11px;
   font-weight: bold;
-  z-index: 1001;
-  box-shadow: 0 2px 8px rgba(35, 173, 229, 0.4);
+  z-index: var(--indew-z-hover-tip);
+  box-shadow: 0 2px 8px rgba(35, 173, 229, 0.35);
   letter-spacing: 0.5px;
   pointer-events: none;
 }
@@ -99,44 +99,59 @@
 
 /* 无字幕状态 - 灰色 */
 .adskip-button.no-subtitle {
-  background-color: #aaaaaa !important;
+  background-color: var(--indew-status-muted) !important;
 }
 
 /* 无广告状态 - 绿色 */
 .adskip-button.no-ads {
-  background-color: #6ac30d !important;
+  background-color: var(--indew-status-ok) !important;
 }
 
 /* 有广告状态 - B站粉色 */
 .adskip-button.has-ads {
-  background-color: #fb7299 !important;
+  background-color: var(--indew-status-ad) !important;
 }
 
 /* 准备状态 - 同样用粉色 */
 .adskip-button.prepare {
-  background-color: #fb7299 !important;
+  background-color: var(--indew-status-ad) !important;
 }
 
 /* 未检测状态 - B站蓝色 */
 .adskip-button.undetected {
-  background-color: #23ade5 !important;
+  background-color: var(--indew-status-pending) !important;
 }
 
 /* 检测中状态 - 紫色过渡色 */
 .adskip-button.detecting {
-  background-color: #a578f2 !important;
+  background-color: var(--indew-status-detecting) !important;
   animation: adskip-pulse 1.5s infinite !important;
 }
 
 /* 次数耗尽状态 - 橙红色 */
 .adskip-button.quota-exhausted {
-  background-color: #ff6b6b !important;
+  background-color: var(--indew-status-warn) !important;
 }
 
 /* 内容暂不支持分析 - 置灰且不可点 */
 .adskip-button.content-blocked {
-  background-color: #8d8680 !important;
+  background-color: var(--indew-status-blocked) !important;
   cursor: default !important;
+}
+
+/* 账号受限状态 - 珊瑚危态且不可点 */
+.adskip-button.account-restricted {
+  background-color: var(--indew-status-restricted) !important;
+  cursor: default !important;
+}
+
+/* 会话失效 / 主动退出态（供单一状态机接管） */
+.adskip-button.session-expired {
+  background-color: var(--indew-warning) !important;
+}
+
+.adskip-button.session-logout {
+  background-color: var(--indew-status-muted) !important;
 }
 
 /* 鼠标悬停效果 */
@@ -146,7 +161,8 @@
   box-shadow: 0 3px 6px rgba(0, 0, 0, 0.25) !important;
 }
 
-.adskip-button.content-blocked:hover {
+.adskip-button.content-blocked:hover,
+.adskip-button.account-restricted:hover {
   opacity: 1 !important;
   transform: none !important;
   box-shadow: none !important;

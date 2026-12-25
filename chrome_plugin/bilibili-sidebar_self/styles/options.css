@@ -3,12 +3,12 @@
  * ========================================================================== */
 
 body {
-  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-family: var(--indew-font-sans);
   max-width: 820px;
   margin: 0 auto;
   padding: 20px 24px 36px;
   color: var(--indew-text-main);
-  background-color: #faf5ec;
+  background-color: var(--indew-bg-paper);
   background-image: url("../assets/stationery/paper_tile.webp");
   background-repeat: repeat;
   background-size: 256px 256px;
@@ -65,6 +65,7 @@ h1::after {
 }
 
 .tab-button {
+  height: auto;
   padding: 10px 26px 8px;
   margin: 0 0 -1px 0;
   background-color: transparent;
@@ -74,6 +75,8 @@ h1::after {
   color: var(--indew-text-heading);
   border: none;
   border-radius: 0;
+  box-shadow: none;
+  text-shadow: none;
   outline: none;
   cursor: pointer;
   font-size: 14px;
@@ -81,10 +84,21 @@ h1::after {
   transition: transform 0.15s ease, color 0.15s ease;
 }
 
-.tab-button:hover {
+.tab-button::after {
+  display: none;
+}
+
+.tab-button:hover:not(:disabled) {
   background-color: transparent;
   color: #9b3554;
   transform: translateY(-1px);
+  box-shadow: none;
+}
+
+.tab-button:active:not(:disabled) {
+  background-color: transparent;
+  transform: none;
+  box-shadow: none;
 }
 
 .tab-button:focus-visible {
@@ -277,27 +291,77 @@ input[type="range"]::-moz-range-thumb {
   color: #a83c5c;
 }
 
-/* 按钮三层级：主手揉粉 / 次级暖白 / 危险珊瑚红 */
+/* 按钮三层级：路线 A 纯 CSS 和纸按钮（樱花粉白 / 暖麦纸 / 珊瑚砖红） */
 button {
-  background-color: transparent;
-  border-style: solid;
-  border-width: var(--indew-btn-width-primary);
-  border-image-source: url("../assets/stationery/btn_export_bar.webp");
-  border-image-slice: var(--indew-btn-slice-primary);
-  border-image-repeat: stretch;
-  color: #6b243b;
-  padding: 3px 10px;
+  --btn-d: 2px;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  background-color: #e4688b;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
+  border: 0;
+  border-radius: 9px;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(132, 32, 62, 0.32);
+  padding: 0 14px;
   cursor: pointer;
+  font-family: var(--indew-font-sans);
   font-size: 13px;
   font-weight: 700;
+  line-height: 1;
   margin-right: 10px;
   margin-bottom: 10px;
-  transition: filter 0.16s ease, transform 0.16s ease;
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -3px 4px rgba(155, 38, 72, 0.22),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
 }
 
-button:hover {
-  filter: brightness(1.04);
-  transform: translateY(-1px);
+button::after {
+  content: "";
+  position: absolute;
+  inset: 3.5px;
+  border: 1px dashed rgba(255, 250, 252, 0.56);
+  border-radius: 7.5px;
+  pointer-events: none;
+}
+
+button:hover:not(:disabled) {
+  background-color: #ed7697;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -3px 4px rgba(155, 38, 72, 0.22),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18);
+}
+
+button:active:not(:disabled) {
+  background-color: #d45a7d;
+  transform: translateY(var(--btn-d));
+  box-shadow: inset 0 0 0 1px #ca5274, inset 0 2px 4px rgba(92, 45, 41, 0.22), 0 0 0 #b44263;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow:
+    0 0 0 2px var(--indew-surface-bg),
+    0 0 0 4px #e4688b,
+    0 0 0 7px rgba(228, 104, 139, 0.32);
 }
 
 .preset-buttons {
@@ -311,66 +375,129 @@ button:hover {
 
 .preset-button,
 .whitelist-btn {
-  border-image-source: url("../assets/stationery/btn_secondary_9slice.webp");
-  border-image-slice: var(--indew-btn-slice-secondary);
-  border-width: var(--indew-btn-width-pill);
-  color: var(--indew-text-heading);
+  height: 32px;
+  border-radius: 9px;
+  background-color: #f7f1e3;
+  color: #554540;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
   font-size: 12px;
   font-weight: 600;
-  padding: 1px 6px;
-  line-height: 1.35;
+  padding: 0 12px;
+  line-height: 1;
   margin: 0;
   white-space: nowrap;
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(169, 133, 79, 0.2),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
 }
 
-.preset-button:hover,
-.whitelist-btn:hover {
-  filter: brightness(0.98);
+.preset-button::after,
+.whitelist-btn::after {
+  border-color: #b39b7e;
 }
 
-/* 最终不可逆清空操作保留实心朱红按钮 */
+.preset-button:hover:not(:disabled),
+.whitelist-btn:hover:not(:disabled) {
+  background-color: #fbf7ee;
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(169, 133, 79, 0.2),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18);
+}
+
+.preset-button:active:not(:disabled),
+.whitelist-btn:active:not(:disabled) {
+  background-color: #ede3ce;
+  box-shadow: inset 0 0 0 1px #cbb697, 0 0 0 #bba484;
+}
+
+/* 最终不可逆清空操作保留实心珊瑚砖红按钮 */
 #reset-data {
-  border-image-source: url("../assets/stationery/btn_danger_9slice.webp");
-  border-image-slice: var(--indew-btn-slice-danger);
-  border-width: var(--indew-btn-width-pill);
+  background-color: #cc5c56;
   color: #ffffff;
-  text-shadow: 0 1px 1px rgba(120, 30, 30, 0.35);
-  padding: 1px 10px;
-  line-height: 1.35;
+  text-shadow: 0 1px 1px rgba(112, 30, 26, 0.35);
+  box-shadow:
+    inset 0 0 0 1px #b14944,
+    inset 0 1px 0 1px rgba(255, 210, 204, 0.45),
+    inset 0 -3px 4px rgba(115, 28, 24, 0.26),
+    0 var(--btn-d) 0 #993b36,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
+}
+
+#reset-data::after {
+  border-color: rgba(255, 246, 244, 0.52);
+}
+
+#reset-data:hover:not(:disabled) {
+  background-color: #d86a64;
+}
+
+#reset-data:active:not(:disabled) {
+  background-color: #ba4d47;
+  box-shadow: inset 0 0 0 1px #b14944, 0 0 0 #993b36;
 }
 
 /* 列表级移除/启用/禁用采用克制薄纸描边，避免红块压过列表主角 */
+.whitelist-btn-delete,
+.whitelist-btn-enable,
+.whitelist-btn-disable {
+  height: 28px;
+  border-radius: 7px;
+  background-image: none;
+  box-shadow: none;
+  text-shadow: none;
+  padding: 0 10px;
+}
+
+.whitelist-btn-delete::after,
+.whitelist-btn-enable::after,
+.whitelist-btn-disable::after {
+  display: none;
+}
+
 .whitelist-btn-delete {
-  border-image-source: none;
   border: 1px solid #e6b4ac;
-  border-radius: 6px;
   background-color: #fdf1ef;
   color: #b8322a;
-  padding: 4px 10px;
   font-weight: 600;
 }
 
-.whitelist-btn-delete:hover {
+.whitelist-btn-delete:hover:not(:disabled) {
   background-color: #fae3df;
   border-color: #d98e82;
+  transform: none;
+  box-shadow: none;
 }
 
 .whitelist-btn-enable {
-  border-image-source: none;
   border: 1px solid #82b969;
-  border-radius: 6px;
   background-color: #eef7e8;
   color: #2f6327;
-  padding: 4px 10px;
+}
+
+.whitelist-btn-enable:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
 }
 
 .whitelist-btn-disable {
-  border-image-source: none;
   border: 1px solid #e4b56d;
-  border-radius: 6px;
   background-color: #fff6e6;
   color: #8f5310;
-  padding: 4px 10px;
+}
+
+.whitelist-btn-disable:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+
+#save-admin-update-ads-secret {
+  margin-top: 8px;
 }
 
 .admin-btn {
@@ -379,22 +506,24 @@ button:hover {
   gap: 4px;
 }
 
-.admin-btn.admin-logout {
-  border-image-source: url("../assets/stationery/btn_secondary_9slice.webp");
-  border-image-slice: var(--indew-btn-slice-secondary);
-  border-width: var(--indew-btn-width-pill);
-  padding: 1px 8px;
-  line-height: 1.35;
-  color: var(--indew-text-heading);
+.admin-btn.admin-logout,
+#reset-custom-server {
+  height: 34px;
+  border-radius: 10px;
+  background-color: #f7f1e3;
+  color: #554540;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+  padding: 0 12px;
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
 }
 
-#reset-custom-server {
-  border-image-source: url("../assets/stationery/btn_secondary_9slice.webp");
-  border-image-slice: var(--indew-btn-slice-secondary);
-  border-width: var(--indew-btn-width-pill);
-  padding: 1px 8px;
-  line-height: 1.35;
-  color: var(--indew-text-heading);
+.admin-btn.admin-logout::after,
+#reset-custom-server::after {
+  border-color: #b39b7e;
 }
 
 /* 状态反馈贴纸 */

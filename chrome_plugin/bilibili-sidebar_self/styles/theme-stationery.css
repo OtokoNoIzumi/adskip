@@ -128,7 +128,7 @@
   border-style: solid;
   border-width: 6px 10px 0 10px;
   border-image-source: var(--indew-layer-tab-inactive);
-  border-image-slice: 14 18 2 18 fill;
+  border-image-slice: var(--indew-slice-tab);
   border-image-repeat: stretch;
   color: var(--indew-text-heading);
   transition: transform 0.15s ease, color 0.15s ease;
@@ -326,41 +326,88 @@
   border-color: #e6b85c;
 }
 
-/* 底部粉色手揉纸缝线导出操作栏 */
+/* 底部樱花粉白纯 CSS 和纸导出操作栏（与左侧 30px 晨露条严丝合缝齐平） */
 .adskip-split-copy {
-  border-style: solid;
-  border-width: 6px 8px;
-  border-image-source: var(--indew-layer-bar-9slice);
-  border-image-slice: var(--indew-btn-slice-primary);
-  border-image-repeat: stretch;
+  --btn-d: 1px;
+  position: relative;
+  isolation: isolate;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background-color: #e4688b;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
   box-sizing: border-box;
-  filter: drop-shadow(0 2px 4px rgba(155, 53, 84, 0.12));
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -2px 3px rgba(155, 38, 72, 0.2),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 2px) 5px rgba(105, 76, 62, 0.14);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
+}
+
+.adskip-split-copy::after {
+  content: "";
+  position: absolute;
+  inset: 2.5px;
+  border: 1px dashed rgba(255, 250, 252, 0.54);
+  border-radius: 5.5px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.adskip-split-copy:hover:not(:has(:disabled)) {
+  background-color: #ed7697;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -3px 4px rgba(155, 38, 72, 0.22),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18);
+}
+
+.adskip-split-copy:active:not(:has(:disabled)) {
+  background-color: #d45a7d;
+  transform: translateY(var(--btn-d));
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 2px 4px rgba(92, 45, 41, 0.22),
+    0 0 0 #b44263;
 }
 
 .adskip-copy-primary-btn,
 .adskip-copy-menu-btn {
   background: transparent;
   border: none;
-  color: #6b243b;
-  padding-top: 2px;
-  padding-bottom: 2px;
+  color: #ffffff;
+  font-weight: 700;
+  text-shadow: 0 1px 1px rgba(132, 32, 62, 0.32);
+  padding-top: 0;
+  padding-bottom: 0;
+  position: relative;
+  z-index: 1;
 }
 
 .adskip-copy-menu-btn {
-  border-left: 1px dashed rgba(155, 53, 84, 0.35);
+  border-left: 1px dashed rgba(255, 250, 252, 0.48);
   border-radius: 0;
 }
 
 .adskip-copy-primary-btn:hover:not(:disabled),
 .adskip-copy-menu-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.24);
-  color: #4f1428;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
 }
 
 .adskip-copy-primary-btn:disabled,
 .adskip-copy-menu-btn:disabled {
-  background: rgba(255, 255, 255, 0.38);
-  color: #9c7d87;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
 }
 
 /* --------------------------------------------------------------------------
@@ -485,61 +532,138 @@
 }
 
 .indew-ops-panel .adskip-btn {
-  border-radius: 0;
-  box-shadow: none;
+  --btn-d: 2px;
+  position: relative;
+  isolation: isolate;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  font-family: var(--indew-font-sans);
+  font-weight: 600;
+  line-height: 1;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
+}
+
+.indew-ops-panel .adskip-btn::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed transparent;
+  border-radius: 7px;
+  pointer-events: none;
 }
 
 .indew-ops-panel .adskip-btn.adskip-btn-primary {
-  background: transparent;
-  border-style: solid;
-  border-width: var(--indew-btn-width-primary);
-  border-image-source: var(--indew-layer-bar-9slice);
-  border-image-slice: var(--indew-btn-slice-primary);
-  border-image-repeat: stretch;
-  color: #6b243b;
+  height: 36px;
+  border-radius: 11px;
+  background-color: #e4688b;
+  color: #ffffff;
   font-weight: 700;
-  padding: 2px 6px;
+  padding: 0 14px;
+  text-shadow: 0 1px 1px rgba(132, 32, 62, 0.32);
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -3px 4px rgba(155, 38, 72, 0.22),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
 }
 
-.indew-ops-panel .adskip-btn.adskip-btn-primary:hover {
-  background: transparent;
-  filter: brightness(1.03);
+.indew-ops-panel .adskip-btn.adskip-btn-primary::after {
+  inset: 4px;
+  border-radius: 7px;
+  border-color: rgba(255, 250, 252, 0.58);
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-primary:hover:not(:disabled) {
+  background-color: #ed7697;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -3px 4px rgba(155, 38, 72, 0.22),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18);
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-primary:active:not(:disabled) {
+  background-color: #d45a7d;
+  transform: translateY(var(--btn-d));
+  box-shadow: inset 0 0 0 1px #ca5274, inset 0 2px 4px rgba(92, 45, 41, 0.22), 0 0 0 #b44263;
 }
 
 .indew-ops-panel .adskip-btn.adskip-btn-secondary {
-  background: transparent;
-  border-style: solid;
-  border-width: var(--indew-btn-width-pill);
-  border-image-source: var(--indew-layer-btn-secondary);
-  border-image-slice: var(--indew-btn-slice-secondary);
-  border-image-repeat: stretch;
-  color: var(--indew-text-heading);
-  padding: 1px 8px;
-  line-height: 1.35;
+  background-color: #f7f1e3;
+  color: #554540;
+  padding: 0 12px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(169, 133, 79, 0.2),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
 }
 
-.indew-ops-panel .adskip-btn.adskip-btn-secondary:hover {
-  background: transparent;
-  filter: brightness(0.98);
+.indew-ops-panel .adskip-btn.adskip-btn-secondary::after {
+  border-color: #b39b7e;
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-secondary:hover:not(:disabled) {
+  background-color: #fbf7ee;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(169, 133, 79, 0.2),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18);
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-secondary:active:not(:disabled) {
+  background-color: #ede3ce;
+  transform: translateY(var(--btn-d));
+  box-shadow: inset 0 0 0 1px #cbb697, inset 0 2px 4px rgba(92, 45, 41, 0.2), 0 0 0 #bba484;
 }
 
 .indew-ops-panel .adskip-btn.adskip-btn-danger {
-  background: transparent;
-  border-style: solid;
-  border-width: var(--indew-btn-width-pill);
-  border-image-source: var(--indew-layer-btn-danger);
-  border-image-slice: var(--indew-btn-slice-danger);
-  border-image-repeat: stretch;
+  background-color: #cc5c56;
   color: #ffffff;
-  text-shadow: 0 1px 1px rgba(120, 30, 30, 0.35);
+  text-shadow: 0 1px 1px rgba(112, 30, 26, 0.35);
   font-weight: 600;
-  padding: 1px 8px;
-  line-height: 1.35;
+  padding: 0 12px;
+  box-shadow:
+    inset 0 0 0 1px #b14944,
+    inset 0 1px 0 1px rgba(255, 210, 204, 0.45),
+    inset 0 -3px 4px rgba(115, 28, 24, 0.26),
+    0 var(--btn-d) 0 #993b36,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
 }
 
-.indew-ops-panel .adskip-btn.adskip-btn-danger:hover {
-  background: transparent;
-  filter: brightness(1.04);
+.indew-ops-panel .adskip-btn.adskip-btn-danger::after {
+  border-color: rgba(255, 246, 244, 0.52);
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-danger:hover:not(:disabled) {
+  background-color: #d86a64;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px #b14944,
+    inset 0 1px 0 1px rgba(255, 210, 204, 0.45),
+    inset 0 -3px 4px rgba(115, 28, 24, 0.26),
+    0 var(--btn-d) 0 #993b36,
+    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18);
+}
+
+.indew-ops-panel .adskip-btn.adskip-btn-danger:active:not(:disabled) {
+  background-color: #ba4d47;
+  transform: translateY(var(--btn-d));
+  box-shadow: inset 0 0 0 1px #b14944, inset 0 2px 4px rgba(92, 45, 41, 0.22), 0 0 0 #993b36;
 }
 
 /* 抽屉触发百分比滑块：统一手绘刻度尺滑槽 + 樱花圆钮（与 Options 共享几何边距） */
@@ -599,7 +723,7 @@
   border-style: solid;
   border-width: 3px 16px 3px 8px;
   border-image-source: var(--indew-layer-stale-flag);
-  border-image-slice: 16 48 16 24 fill;
+  border-image-slice: var(--indew-slice-stale-flag);
   border-image-repeat: stretch;
   padding: 0 2px;
   color: #78480a;
@@ -611,7 +735,7 @@
   border-style: solid;
   border-width: 4px 8px;
   border-image-source: var(--indew-layer-ad-note-tag);
-  border-image-slice: 24 32 24 32 fill;
+  border-image-slice: var(--indew-slice-ad-note-tag);
   border-image-repeat: stretch;
   padding: 0 2px;
   color: #6b5342;
@@ -707,57 +831,85 @@
 }
 
 .adskip-floating-toast {
-  background: #faf4e8;
+  background: var(--indew-bg-paper);
   color: var(--indew-text-main);
-  border: 1px solid #d6c3ad;
-  border-left: 4px solid #b58c6b;
-  box-shadow: 0 4px 14px rgba(75, 57, 42, 0.16);
+  border: 1px solid var(--indew-border-strong);
+  box-shadow: var(--indew-shadow-soft);
 }
 
 .adskip-floating-toast.toast-success {
-  background: #f3f9ee;
-  color: #2f5e24;
-  border-color: #c2dcb2;
-  border-left-color: #5e9e42;
+  background: var(--indew-success-bg);
+  color: var(--indew-success);
+  border-color: var(--indew-success-border);
 }
 
 .adskip-floating-toast.toast-warning {
-  background: #fff8ea;
-  color: #875011;
-  border-color: #ecd1a0;
-  border-left-color: #efa636;
+  background: var(--indew-warning-bg);
+  color: var(--indew-warning);
+  border-color: var(--indew-warning-border);
 }
 
 .adskip-floating-toast.toast-error {
-  background: #fdf1f1;
-  color: #9e2d2d;
-  border-color: #eab9b9;
-  border-left-color: #d9534f;
+  background: var(--indew-danger-bg);
+  color: var(--indew-danger);
+  border-color: var(--indew-danger-border);
 }
 
 /* ==========================================================================
- * 管理员模式与抽屉入口按钮（复用手账和纸卡、三档 9-slice 按钮与缝线态）
+ * 管理员入口按钮（路线 A 纯 CSS 暖麦纸按钮）
  * ========================================================================== */
 .indew-ops-panel .adskip-admin-btn {
-  background-color: transparent;
-  background-image: none;
-  border-style: solid;
-  border-width: var(--indew-btn-width-pill);
-  border-image-source: var(--indew-layer-btn-secondary);
-  border-image-slice: var(--indew-btn-slice-secondary);
-  border-image-repeat: stretch;
-  color: #5c4d49;
-  padding: 1px 8px;
-  line-height: 1.35;
-  border-radius: 0;
+  --btn-d: 2px;
+  position: relative;
+  isolation: isolate;
+  height: 34px;
+  background-color: #f7f1e3;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
+  border: 0;
+  border-radius: 10px;
+  color: #554540;
+  padding: 0 12px;
+  line-height: 1;
   font-size: 12px;
   font-weight: 600;
-  transition: filter 0.16s ease, transform 0.16s ease;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(169, 133, 79, 0.2),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
+}
+
+.indew-ops-panel .adskip-admin-btn::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed #b39b7e;
+  border-radius: 7px;
+  pointer-events: none;
 }
 
 .indew-ops-panel .adskip-admin-btn:hover {
-  filter: brightness(0.98);
-  transform: translateY(-1px);
+  background-color: #fbf7ee;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(169, 133, 79, 0.2),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18);
+}
+
+.indew-ops-panel .adskip-admin-btn:active {
+  background-color: #ede3ce;
+  transform: translateY(var(--btn-d));
+  box-shadow: inset 0 0 0 1px #cbb697, inset 0 2px 4px rgba(92, 45, 41, 0.2), 0 0 0 #bba484;
 }
 
 .adskip-admin-panel {
@@ -871,18 +1023,40 @@
 }
 
 .adskip-admin-panel .adskip-danger-btn {
-  background: transparent;
-  border-style: solid;
-  border-width: var(--indew-btn-width-pill);
-  border-image-source: var(--indew-layer-btn-danger);
-  border-image-slice: var(--indew-btn-slice-danger);
-  border-image-repeat: stretch;
+  --btn-d: 2px;
+  position: relative;
+  isolation: isolate;
+  height: 32px;
+  background-color: #cc5c56;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
+  border: 0;
+  border-radius: 9px;
   color: #ffffff;
-  text-shadow: 0 1px 1px rgba(120, 30, 30, 0.35);
-  padding: 1px 10px;
-  line-height: 1.35;
-  border-radius: 0;
+  text-shadow: 0 1px 1px rgba(112, 30, 26, 0.35);
+  padding: 0 12px;
+  line-height: 1;
   font-weight: 600;
+  cursor: pointer;
+  box-shadow:
+    inset 0 0 0 1px #b14944,
+    inset 0 1px 0 1px rgba(255, 210, 204, 0.45),
+    inset 0 -3px 4px rgba(115, 28, 24, 0.24),
+    0 var(--btn-d) 0 #993b36,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
+}
+
+.adskip-admin-panel .adskip-danger-btn::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed rgba(255, 246, 244, 0.52);
+  border-radius: 6px;
+  pointer-events: none;
 }
 
 .adskip-admin-panel .adskip-delete-btn {
@@ -901,18 +1075,44 @@
 .adskip-admin-panel .copy-data-btn,
 .adskip-admin-panel .adskip-remove-video-btn,
 .adskip-admin-panel .adskip-warn-btn {
-  background: transparent;
-  border-style: solid;
-  border-width: var(--indew-btn-width-pill);
-  border-image-source: var(--indew-layer-btn-secondary);
-  border-image-slice: var(--indew-btn-slice-secondary);
-  border-image-repeat: stretch;
-  color: #5c4d49;
-  padding: 1px 10px;
-  line-height: 1.35;
-  border-radius: 0;
+  --btn-d: 2px;
+  position: relative;
+  isolation: isolate;
+  height: 32px;
+  background-color: #f7f1e3;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
+  border: 0;
+  border-radius: 9px;
+  color: #554540;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+  padding: 0 12px;
+  line-height: 1;
   font-weight: 600;
   cursor: pointer;
+  box-shadow:
+    inset 0 0 0 1px #cbb697,
+    inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 4px rgba(169, 133, 79, 0.2),
+    0 var(--btn-d) 0 #bba484,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
+}
+
+.adskip-admin-panel .adskip-info-btn::after,
+.adskip-admin-panel .adskip-goto-btn::after,
+.adskip-admin-panel .copy-data-btn::after,
+.adskip-admin-panel .adskip-remove-video-btn::after,
+.adskip-admin-panel .adskip-warn-btn::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed #b39b7e;
+  border-radius: 6px;
+  pointer-events: none;
 }
 
 .adskip-admin-panel .copy-data-btn.copied {
@@ -920,19 +1120,41 @@
 }
 
 .adskip-admin-panel .adskip-success-btn {
-  background: transparent;
-  border-style: solid;
-  border-width: var(--indew-btn-width-primary);
-  border-image-source: var(--indew-layer-bar-9slice);
-  border-image-slice: var(--indew-btn-slice-primary);
-  border-image-repeat: stretch;
-  color: #6b243b;
-  padding: 2px 10px;
-  line-height: 1.35;
-  border-radius: 0;
+  --btn-d: 2px;
+  position: relative;
+  isolation: isolate;
+  height: 32px;
+  background-color: #e4688b;
+  background-image: var(--indew-btn-mottle);
+  background-blend-mode: soft-light;
+  border: 0;
+  border-radius: 9px;
+  color: #ffffff;
+  text-shadow: 0 1px 1px rgba(132, 32, 62, 0.32);
+  padding: 0 12px;
+  line-height: 1;
   font-weight: 700;
   margin: 0;
   cursor: pointer;
+  box-shadow:
+    inset 0 0 0 1px #ca5274,
+    inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
+    inset 0 -3px 4px rgba(155, 38, 72, 0.22),
+    0 var(--btn-d) 0 #b44263,
+    0 calc(var(--btn-d) + 2px) 6px rgba(105, 76, 62, 0.14);
+  transition:
+    transform var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--indew-btn-dur) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--indew-btn-dur) ease;
+}
+
+.adskip-admin-panel .adskip-success-btn::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed rgba(255, 250, 252, 0.58);
+  border-radius: 6px;
+  pointer-events: none;
 }
 
 .adskip-admin-panel .adskip-whitelist-actions {
@@ -990,6 +1212,5 @@
 .adskip-admin-panel .adskip-remove-video-btn:hover,
 .adskip-admin-panel .adskip-warn-btn:hover,
 .adskip-admin-panel .adskip-success-btn:hover {
-  filter: brightness(1.03);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
