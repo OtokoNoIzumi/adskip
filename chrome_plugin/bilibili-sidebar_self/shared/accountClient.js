@@ -635,6 +635,109 @@
   }
 
   /**
+   * 获取当前账号下全部活跃设备会话列表。
+   */
+  async function fetchAuthSessions() {
+    assertExtensionContextValid();
+    const info = await getSessionInfo();
+    if (!info.sessionToken) {
+      return { ok: false, unauthorized: true, restricted: false, data: null };
+    }
+    const apiUrls = await getApiUrls();
+    const resp = await fetch(apiUrls.authSessions, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${info.sessionToken}`,
+      },
+    });
+    if (resp.status === 403) {
+      const errData = await resp.json().catch(() => null);
+      const restrictedMsg =
+        errData?.detail || "该账号已被限制使用，如有误判请联系作者核实";
+      await setSessionStatus("restricted", restrictedMsg);
+      return {
+        ok: false,
+        unauthorized: false,
+        restricted: true,
+        error: restrictedMsg,
+        data: null,
+      };
+    }
+    if (resp.status === 401) {
+      await setSessionStatus("expired");
+      return { ok: false, unauthorized: true, restricted: false, data: null };
+    }
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) {
+      return {
+        ok: false,
+        unauthorized: false,
+        restricted: false,
+        error: data?.detail || data?.message || "获取登录设备列表失败",
+        data: null,
+      };
+    }
+    return {
+      ok: true,
+      unauthorized: false,
+      restricted: false,
+      data: {
+        sessions: Array.isArray(data?.sessions) ? data.sessions : [],
+        current_device_id: String(data?.current_device_id || info.deviceId || ""),
+      },
+    };
+  }
+
+  /**
+   * 吊销指定设备或全部设备会话；若目标包含当前设备则同步清空本地会话并标记主动退出。
+   */
+  async function revokeAuthSession({ deviceId = "", revokeAll = false } = {}) {
+    assertExtensionContextValid();
+    const info = await getSessionInfo();
+    if (!info.sessionToken) {
+      return { ok: false, unauthorized: true, restricted: false, error: "当前未登录" };
+    }
+    const baseUrl = (await getEffectiveBaseUrl()).replace(/\/+$/, "");
+    const payload = revokeAll
+      ? { revoke_all: true }
+      : { device_id: String(deviceId || ""), revoke_all: false };
+    const resp = await fetch(`${baseUrl}/api/auth/sessions/revoke`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${info.sessionToken}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (resp.status === 403) {
+      const errData = await resp.json().catch(() => null);
+      const restrictedMsg =
+        errData?.detail || "该账号已被限制使用，如有误判请联系作者核实";
+      await setSessionStatus("restricted", restrictedMsg);
+      return { ok: false, unauthorized: false, restricted: true, error: restrictedMsg };
+    }
+    if (resp.status === 401) {
+      await setSessionStatus("expired");
+      return { ok: false, unauthorized: true, restricted: false, error: "登录已失效" };
+    }
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) {
+      return {
+        ok: false,
+        unauthorized: false,
+        restricted: false,
+        error: data?.detail || data?.message || "下线设备失败，请稍后重试",
+      };
+    }
+    const revokedCurrent =
+      revokeAll || (deviceId && String(deviceId) === String(info.deviceId || ""));
+    if (revokedCurrent) {
+      await clearSessionToken({ markManualLogout: true });
+    }
+    return { ok: true, revokedCurrent, data };
+  }
+
+  /**
    * 查询当前会话用户的成就进度、省时统计与已解锁徽章。
    */
   async function fetchUserAchievements() {
@@ -777,6 +880,8 @@
     exchangePairingCode,
     issuePairingCode,
     fetchDewStatus,
+    fetchAuthSessions,
+    revokeAuthSession,
     fetchUserAchievements,
     buildWebPageUrl,
     syncUserProfileToServer,

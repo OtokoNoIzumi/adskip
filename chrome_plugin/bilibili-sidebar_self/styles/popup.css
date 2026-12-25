@@ -247,14 +247,28 @@ h1::after {
 }
 
 .indew-popup-hero-time {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  line-height: 1.15;
+  margin: 4px 0 4px;
+}
+
+.indew-hero-num {
   font-family: var(--indew-font-serif);
   font-variant-numeric: tabular-nums;
   font-size: 28px;
-  font-weight: 600;
-  line-height: 1.15;
+  font-weight: 700;
   color: var(--indew-brand-ink);
-  letter-spacing: 0.6px;
-  margin: 2px 0 4px;
+  letter-spacing: 0.4px;
+}
+
+.indew-hero-unit {
+  font-family: var(--indew-font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--indew-text-muted);
+  margin-right: 4px;
 }
 
 .indew-popup-hero-sub {
@@ -884,6 +898,242 @@ h1::after {
 
 .indew-inline-status.is-loading {
   color: var(--indew-warning);
+}
+
+/* 可折叠手书印记橱窗（纯 CSS 暖纸，支持任意数量徽章拓展） */
+.indew-badge-shelf {
+  margin-top: 8px;
+  border-radius: 9px;
+  border: 1px solid var(--indew-border);
+  background: rgba(255, 253, 249, 0.72);
+  overflow: hidden;
+}
+
+.indew-badge-shelf-head {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: transparent;
+  border: 0;
+  color: var(--indew-text-heading);
+  font-family: var(--indew-font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--indew-dur-fast) ease;
+}
+
+.indew-badge-shelf-head:hover {
+  background: var(--indew-bg-tint);
+}
+
+.indew-badge-shelf-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.indew-badge-shelf-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--indew-text-heading);
+}
+
+.indew-badge-shelf-meta {
+  font-size: 11px;
+  color: var(--indew-text-muted);
+  white-space: nowrap;
+}
+
+.indew-badge-mini-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.indew-badge-mini-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+
+.indew-badge-mini-icon .indew-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.indew-badge-mini-icon.is-locked {
+  opacity: 0.36;
+  filter: grayscale(0.9);
+}
+
+.indew-badge-shelf-body {
+  padding: 8px;
+  border-top: 1px dashed rgba(181, 152, 132, 0.38);
+}
+
+.indew-badge-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.indew-badge-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  font-family: var(--indew-font-sans);
+  cursor: pointer;
+}
+
+.indew-badge-tile-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  border: 1px solid var(--indew-border);
+  background: var(--indew-bg-paper);
+  transition:
+    border-color var(--indew-dur-fast) ease,
+    background-color var(--indew-dur-fast) ease,
+    box-shadow var(--indew-dur-fast) ease;
+}
+
+.indew-badge-tile-box .indew-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.indew-badge-tile:hover .indew-badge-tile-box {
+  border-color: var(--indew-border-strong);
+  background: rgba(255, 247, 249, 0.7);
+}
+
+.indew-badge-tile.is-selected .indew-badge-tile-box {
+  border-color: var(--indew-brand-plum);
+  background: var(--indew-bg-tint);
+  box-shadow: 0 2px 6px rgba(201, 90, 122, 0.14);
+}
+
+.indew-badge-tile-name {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--indew-text-heading);
+  white-space: nowrap;
+}
+
+.indew-badge-tile.is-locked .indew-badge-tile-box {
+  opacity: 0.48;
+  filter: grayscale(0.88);
+}
+
+.indew-badge-tile.is-locked .indew-badge-tile-name {
+  color: var(--indew-text-muted);
+}
+
+.indew-badge-detail {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--indew-border);
+  background: var(--indew-bg-paper);
+  text-align: left;
+}
+
+.indew-badge-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.indew-badge-detail-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--indew-text-main);
+}
+
+.indew-badge-detail-desc {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--indew-text-meta);
+}
+
+.indew-manage-account-wrap {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(181, 152, 132, 0.4);
+  text-align: center;
+}
+
+.indew-manage-account-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 10px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--indew-radius-md);
+  color: var(--indew-text-meta);
+  font-family: var(--indew-font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color var(--indew-dur-fast) ease,
+    background-color var(--indew-dur-fast) ease;
+}
+
+.indew-manage-account-link:hover {
+  color: var(--indew-brand-ink);
+  background: var(--indew-bg-tint);
+}
+
+.indew-popup-session-card {
+  gap: 8px;
+  padding: 14px 12px 12px;
+}
+
+.indew-session-illus {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+}
+
+.indew-session-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--indew-text-main);
+}
+
+.indew-session-desc {
+  margin: 0;
+  text-align: center;
+}
+
+.indew-popup-session-card .indew-account-actions {
+  margin-top: 2px;
+}
+
+.indew-popup-session-card .indew-inline-panel {
+  margin-top: 2px;
+  box-sizing: border-box;
 }
 
 .indew-badge-row {

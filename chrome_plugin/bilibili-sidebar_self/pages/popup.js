@@ -79,13 +79,20 @@ document.addEventListener("DOMContentLoaded", function () {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   }
 
-  function formatSkippedMinutes(minutes) {
+  function formatSkippedMinutesHtml(minutes) {
     const num = Number(minutes || 0);
-    if (!Number.isFinite(num) || num <= 0) return "0 分钟";
-    if (num < 60) return `${num.toFixed(num < 10 ? 1 : 0)} 分钟`;
+    if (!Number.isFinite(num) || num <= 0) {
+      return '<span class="indew-hero-num">0</span><span class="indew-hero-unit">分钟</span>';
+    }
+    if (num < 60) {
+      return `<span class="indew-hero-num">${escapeHtml(num.toFixed(num < 10 ? 1 : 0))}</span><span class="indew-hero-unit">分钟</span>`;
+    }
     const hours = Math.floor(num / 60);
     const remain = Math.round(num % 60);
-    return remain > 0 ? `${hours} 小时 ${remain} 分钟` : `${hours} 小时`;
+    if (remain > 0) {
+      return `<span class="indew-hero-num">${hours}</span><span class="indew-hero-unit">小时</span><span class="indew-hero-num">${remain}</span><span class="indew-hero-unit">分钟</span>`;
+    }
+    return `<span class="indew-hero-num">${hours}</span><span class="indew-hero-unit">小时</span>`;
   }
 
   function isBiliUid(uid) {
@@ -388,22 +395,21 @@ document.addEventListener("DOMContentLoaded", function () {
       { message },
     );
     userStatsArea.innerHTML = `
-      <div class="indew-popup-card-head">
-        <div class="indew-popup-user-row">
-          <span>${escapeHtml(cardState.title)}</span>
-        </div>
+      <div class="indew-session-card is-restricted indew-popup-session-card">
+        <img class="indew-session-illus" src="../assets/stationery/illus_account_restricted.webp" alt="" />
+        <div class="indew-session-title">${escapeHtml(cardState.title)}</div>
+        ${accountLineHtml}
+        <p class="indew-panel-tip indew-session-desc">
+          ${escapeHtml(cardState.desc)}
+        </p>
+        <button type="button" class="indew-popup-primary-btn indew-btn-full" data-role="contact-author-restricted">
+          ${escapeHtml(cardState.primaryLabel)}
+        </button>
+        <button type="button" class="indew-popup-secondary-btn indew-btn-full" data-role="switch-account-restricted">
+          ${escapeHtml(cardState.secondaryLabel)}
+        </button>
+        <div class="indew-inline-status" data-role="account-inline-status" style="display: none;"></div>
       </div>
-      ${accountLineHtml}
-      <p class="indew-panel-tip" style="margin: 6px 0 10px;">
-        ${escapeHtml(cardState.desc)}
-      </p>
-      <button type="button" class="indew-popup-primary-btn indew-btn-full" data-role="contact-author-restricted" style="margin-bottom: 6px;">
-        ${escapeHtml(cardState.primaryLabel)}
-      </button>
-      <button type="button" class="indew-popup-secondary-btn indew-btn-full" data-role="switch-account-restricted">
-        ${escapeHtml(cardState.secondaryLabel)}
-      </button>
-      <div class="indew-inline-status" data-role="account-inline-status" style="display: none;"></div>
     `;
 
     const contactBtn = userStatsArea.querySelector(
@@ -459,32 +465,31 @@ document.addEventListener("DOMContentLoaded", function () {
     );
 
     userStatsArea.innerHTML = `
-      <div class="indew-popup-card-head">
-        <div class="indew-popup-user-row">
-          <span>${escapeHtml(cardState.title)}</span>
+      <div class="indew-session-card ${isManualLogout ? "is-logout" : "is-expired"} indew-popup-session-card">
+        <img class="indew-session-illus" src="../assets/stationery/illus_session_disconnected.webp" alt="" />
+        <div class="indew-session-title">${escapeHtml(cardState.title)}</div>
+        <p class="indew-panel-tip indew-session-desc">
+          ${escapeHtml(cardState.desc)}
+        </p>
+        <button type="button" class="indew-popup-primary-btn indew-btn-full" data-role="login-after-logout">
+          ${escapeHtml(cardState.primaryLabel)}
+        </button>
+        <div class="indew-account-actions indew-btn-full">
+          <button type="button" class="indew-popup-secondary-btn${cardState.showGuestRestart ? "" : " indew-btn-full"}" data-role="open-pair-panel">${escapeHtml(cardState.secondaryLabel)}</button>
+          ${
+            cardState.showGuestRestart
+              ? `<button type="button" class="indew-popup-secondary-btn" data-role="restart-guest">${escapeHtml(cardState.guestRestartLabel)}</button>`
+              : ""
+          }
         </div>
-      </div>
-      <p class="indew-panel-tip" style="margin: 6px 0 10px;">
-        ${escapeHtml(cardState.desc)}
-      </p>
-      <button type="button" class="indew-popup-primary-btn indew-btn-full" data-role="login-after-logout" style="margin-bottom: 6px;">
-        ${escapeHtml(cardState.primaryLabel)}
-      </button>
-      <div class="indew-account-actions">
-        <button type="button" class="indew-popup-secondary-btn${cardState.showGuestRestart ? "" : " indew-btn-full"}" data-role="open-pair-panel">${escapeHtml(cardState.secondaryLabel)}</button>
-        ${
-          cardState.showGuestRestart
-            ? `<button type="button" class="indew-popup-secondary-btn" data-role="restart-guest">${escapeHtml(cardState.guestRestartLabel)}</button>`
-            : ""
-        }
-      </div>
-      <div class="indew-inline-panel" data-role="pair-code-panel" style="display: none;">
-        <div class="indew-code-row">
-          <input type="text" class="indew-code-input" data-role="pair-code-input" placeholder="粘贴绑定码" />
-          <button type="button" class="indew-mini-btn is-primary" data-role="submit-pair-code">确认连接</button>
+        <div class="indew-inline-panel indew-btn-full" data-role="pair-code-panel" style="display: none;">
+          <div class="indew-code-row">
+            <input type="text" class="indew-code-input" data-role="pair-code-input" placeholder="粘贴绑定码" />
+            <button type="button" class="indew-mini-btn is-primary" data-role="submit-pair-code">确认连接</button>
+          </div>
         </div>
+        <div class="indew-inline-status" data-role="account-inline-status" style="display: none;"></div>
       </div>
-      <div class="indew-inline-status" data-role="account-inline-status" style="display: none;"></div>
     `;
     bindPairingControls(userStatsArea, { openPairPanelByDefault: false });
 
@@ -613,25 +618,88 @@ document.addEventListener("DOMContentLoaded", function () {
       achievements && Array.isArray(achievements.unlocked_badges)
         ? achievements.unlocked_badges
         : [];
-    const hasFounderBadge = badges.includes("founder_note_keeper");
+    const badgeDefs = [
+      {
+        key: "founder_note_keeper",
+        icon: "badge_founder",
+        label: "创世手书人",
+        desc: "感谢早期一路相伴，老友专属纪念印记",
+        lockedHint: "老用户凭码领礼点亮",
+      },
+      {
+        key: "regular_reader_30d",
+        icon: "badge_regular",
+        label: "手书常客",
+        desc: "近 30 天持续阅读手书笔记的常驻读者",
+        lockedHint: "近 30 天活跃达标点亮",
+      },
+      {
+        key: "ads_skip_180m",
+        icon: "badge_ad_hunter",
+        label: "避坑达人",
+        desc: "累计自动跳过广告满 180 分钟",
+        lockedHint: "累计跳过广告满 180 分钟点亮",
+      },
+    ];
 
-    const badgeLabels = [];
-    if (hasFounderBadge) badgeLabels.push("创世手书人");
-    if (badges.includes("regular_reader_30d")) badgeLabels.push("手书常客");
-    if (badges.includes("ads_skip_180m")) badgeLabels.push("避坑达人");
+    const unlockedCount = badgeDefs.filter((item) =>
+      badges.includes(item.key),
+    ).length;
+    const defaultBadge =
+      badgeDefs.find((item) => badges.includes(item.key)) || badgeDefs[0];
+    const defaultBadgeUnlocked = badges.includes(defaultBadge.key);
 
-    const badgeHtml = badgeLabels.length
-      ? `<div class="indew-badge-row">${badgeLabels
-          .map((label) => `<span class="indew-mini-badge">${escapeHtml(label)}</span>`)
-          .join("")}</div>`
-      : "";
+    const badgeShelfHtml = `
+      <div class="indew-badge-shelf" data-role="badge-shelf">
+        <button type="button" class="indew-badge-shelf-head" data-role="toggle-badge-shelf" aria-expanded="false">
+          <div class="indew-badge-shelf-top">
+            <span class="indew-badge-shelf-title">手书印记 (${unlockedCount}/${badgeDefs.length})</span>
+            <span class="indew-badge-shelf-meta" data-role="badge-shelf-meta">已点亮 ${unlockedCount} 枚 ▾</span>
+          </div>
+          <div class="indew-badge-mini-strip">
+            ${badgeDefs
+              .map((item) => {
+                const unlocked = badges.includes(item.key);
+                return `<span class="indew-badge-mini-icon${unlocked ? "" : " is-locked"}" title="${escapeHtml(item.label)}">${IconManager.render(item.icon, "xs")}</span>`;
+              })
+              .join("")}
+          </div>
+        </button>
+        <div class="indew-badge-shelf-body" data-role="badge-shelf-body" hidden>
+          <div class="indew-badge-grid">
+            ${badgeDefs
+              .map((item) => {
+                const unlocked = badges.includes(item.key);
+                const selected = item.key === defaultBadge.key;
+                return `
+                  <button
+                    type="button"
+                    class="indew-badge-tile${unlocked ? "" : " is-locked"}${selected ? " is-selected" : ""}"
+                    data-badge-key="${escapeHtml(item.key)}"
+                  >
+                    <span class="indew-badge-tile-box">${IconManager.render(item.icon, "md")}</span>
+                    <span class="indew-badge-tile-name">${escapeHtml(item.label)}</span>
+                  </button>
+                `;
+              })
+              .join("")}
+          </div>
+          <div class="indew-badge-detail" data-role="badge-detail">
+            <div class="indew-badge-detail-head">
+              <span class="indew-badge-detail-name" data-role="badge-detail-name">${escapeHtml(defaultBadge.label)}</span>
+              <span class="indew-pill ${defaultBadgeUnlocked ? "is-ok" : "is-subtle"}" data-role="badge-detail-status">${defaultBadgeUnlocked ? "已点亮" : "待解锁"}</span>
+            </div>
+            <p class="indew-badge-detail-desc" data-role="badge-detail-desc">${escapeHtml(defaultBadgeUnlocked ? defaultBadge.desc : defaultBadge.lockedHint)}</p>
+          </div>
+        </div>
+      </div>
+    `;
 
     userStatsArea.innerHTML = `
       <div class="indew-popup-card-head">
         <div class="indew-popup-user-row">
           ${avatarHtml}
           <span title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
-          ${hasFounderBadge ? '<span class="indew-tier-badge tier-ultra">创世老友</span>' : ""}
         </div>
         ${uidHtml}
       </div>
@@ -666,38 +734,20 @@ document.addEventListener("DOMContentLoaded", function () {
 
       <div class="indew-popup-hero-stat">
         <div class="indew-popup-hero-label">累计为你省下广告时间</div>
-        <div class="indew-popup-hero-time">${escapeHtml(formatSkippedMinutes(skippedMinutes))}</div>
+        <div class="indew-popup-hero-time">${formatSkippedMinutesHtml(skippedMinutes)}</div>
         <div class="indew-popup-hero-sub">近 30 天活跃 ${activeDays} 天</div>
-        ${badgeHtml}
       </div>
 
-      <div class="indew-account-actions">
-        <button type="button" class="indew-popup-secondary-btn" data-role="gen-bind-code">生成绑定码</button>
-        <button type="button" class="indew-popup-secondary-btn" data-role="open-pair-panel">连接已有账号</button>
-      </div>
-      <div class="indew-inline-panel" data-role="gen-code-panel" style="display: none;"></div>
-      <div class="indew-inline-panel" data-role="pair-code-panel" style="display: none;">
-        <div class="indew-code-row">
-          <input type="text" class="indew-code-input" data-role="pair-code-input" placeholder="粘贴绑定码" />
-          <button type="button" class="indew-mini-btn is-primary" data-role="submit-pair-code">确认连接</button>
-        </div>
-        <p class="indew-panel-tip">输入另一台设备或网页端生成的 5 分钟绑定码。</p>
-      </div>
+      ${badgeShelfHtml}
+
       <div class="indew-inline-status" data-role="account-inline-status" style="display: none;"></div>
-      ${
-        hasLogto
-          ? `<div style="margin-top: 8px; text-align: center;">
-              <button type="button" class="indew-mini-btn" data-role="logout-account">退出当前账号</button>
-            </div>
-            <div class="indew-inline-panel" data-role="logout-confirm-panel" style="display: none;">
-              <p class="indew-panel-tip" style="margin-bottom: 6px;">确认退出当前扩展设备？原有晨露与权益保存在云端，不会丢失。</p>
-              <div class="indew-code-row" style="justify-content: flex-end; gap: 6px;">
-                <button type="button" class="indew-mini-btn" data-role="cancel-logout">取消</button>
-                <button type="button" class="indew-mini-btn is-primary" data-role="confirm-logout">确认退出</button>
-              </div>
-            </div>`
-          : ""
-      }
+
+      <div class="indew-manage-account-wrap">
+        <button type="button" class="indew-manage-account-link" data-role="manage-account-devices">
+          ${IconManager.render("account_device", "xs indew-icon-inline")}
+          <span>管理账号与设备 →</span>
+        </button>
+      </div>
     `;
 
     const avatarImg = userStatsArea.querySelector(".indew-popup-avatar");
@@ -767,52 +817,72 @@ document.addEventListener("DOMContentLoaded", function () {
       });
     }
 
-    const logoutBtn = userStatsArea.querySelector('[data-role="logout-account"]');
-    const logoutPanel = userStatsArea.querySelector(
-      '[data-role="logout-confirm-panel"]',
+    const badgeToggleBtn = userStatsArea.querySelector(
+      '[data-role="toggle-badge-shelf"]',
     );
-    const cancelLogoutBtn = userStatsArea.querySelector(
-      '[data-role="cancel-logout"]',
+    const badgeShelfBody = userStatsArea.querySelector(
+      '[data-role="badge-shelf-body"]',
     );
-    const confirmLogoutBtn = userStatsArea.querySelector(
-      '[data-role="confirm-logout"]',
+    const badgeShelfMeta = userStatsArea.querySelector(
+      '[data-role="badge-shelf-meta"]',
     );
-    if (logoutBtn && logoutPanel) {
-      logoutBtn.addEventListener("click", function () {
-        const willOpen =
-          logoutPanel.style.display === "none" || !logoutPanel.style.display;
-        logoutPanel.style.display = willOpen ? "block" : "none";
-      });
-    }
-    if (cancelLogoutBtn && logoutPanel) {
-      cancelLogoutBtn.addEventListener("click", function () {
-        logoutPanel.style.display = "none";
-      });
-    }
-    if (confirmLogoutBtn) {
-      confirmLogoutBtn.addEventListener("click", async function () {
-        confirmLogoutBtn.disabled = true;
-        try {
-          await adskipStorage.logoutCurrentSession();
-          renderUnauthorizedCard({ isManualLogout: true });
-        } catch (err) {
-          confirmLogoutBtn.disabled = false;
-          const statusEl = userStatsArea.querySelector(
-            '[data-role="account-inline-status"]',
-          );
-          if (statusEl) {
-            statusEl.style.display = "block";
-            statusEl.className = "indew-inline-status is-error";
-            statusEl.textContent = toFriendlyErrorMessage(
-              err,
-              "退出失败，请稍后重试",
-            );
-          }
+    if (badgeToggleBtn && badgeShelfBody) {
+      badgeToggleBtn.addEventListener("click", function () {
+        const willExpand = badgeShelfBody.hidden;
+        badgeShelfBody.hidden = !willExpand;
+        badgeToggleBtn.setAttribute(
+          "aria-expanded",
+          willExpand ? "true" : "false",
+        );
+        if (badgeShelfMeta) {
+          badgeShelfMeta.textContent = willExpand
+            ? "收起 ▴"
+            : `已点亮 ${unlockedCount} 枚 ▾`;
         }
       });
     }
 
-    bindPairingControls(userStatsArea);
+    const badgeTiles = userStatsArea.querySelectorAll(".indew-badge-tile");
+    const detailNameEl = userStatsArea.querySelector(
+      '[data-role="badge-detail-name"]',
+    );
+    const detailStatusEl = userStatsArea.querySelector(
+      '[data-role="badge-detail-status"]',
+    );
+    const detailDescEl = userStatsArea.querySelector(
+      '[data-role="badge-detail-desc"]',
+    );
+    badgeTiles.forEach(function (tile) {
+      tile.addEventListener("click", function () {
+        const key = tile.getAttribute("data-badge-key");
+        const def = badgeDefs.find((item) => item.key === key);
+        if (!def) return;
+        const isUnlocked = badges.includes(def.key);
+        badgeTiles.forEach((btn) =>
+          btn.classList.toggle("is-selected", btn === tile),
+        );
+        if (detailNameEl) detailNameEl.textContent = def.label;
+        if (detailStatusEl) {
+          detailStatusEl.className = `indew-pill ${isUnlocked ? "is-ok" : "is-subtle"}`;
+          detailStatusEl.textContent = isUnlocked ? "已点亮" : "待解锁";
+        }
+        if (detailDescEl) {
+          detailDescEl.textContent = isUnlocked ? def.desc : def.lockedHint;
+        }
+      });
+    });
+
+    const manageAccountBtn = userStatsArea.querySelector(
+      '[data-role="manage-account-devices"]',
+    );
+    if (manageAccountBtn) {
+      manageAccountBtn.addEventListener("click", function () {
+        chrome.tabs.create({
+          url: chrome.runtime.getURL("pages/options.html#account"),
+        });
+      });
+    }
+
     renderLegacyGiftBanner(achievements);
   }
 

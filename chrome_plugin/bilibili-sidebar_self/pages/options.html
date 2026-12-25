@@ -19,6 +19,7 @@
       <button class="tab-button" data-tab="whitelist">广告跳过白名单</button>
       <button class="tab-button" data-tab="skipintro">跳过开头/结尾</button>
       <button class="tab-button" data-tab="data">数据管理</button>
+      <button class="tab-button" data-tab="account">账号与设备</button>
     </div>
 
     <div id="general-tab" class="tab-content active">
@@ -452,12 +453,24 @@
       </div>
     </div>
 
+    <div id="account-tab" class="tab-content">
+      <div class="section">
+        <h2><span data-icon="account_device" data-icon-class="sm indew-icon-inline"></span>账号与设备</h2>
+        <div id="options-account-root">
+          <p class="indew-opt-hint">正在读取账号与晨露状态…</p>
+        </div>
+      </div>
+    </div>
+
     <div id="status" class="status"></div>
 
     <!-- 按顺序加载依赖的脚本 -->
     <script src="../shared/utils.js"></script>
     <script src="../shared/icons.js"></script>
     <script src="../shared/storage.js"></script>
+    <script src="../shared/accountClient.js"></script>
+    <script src="../shared/stateMachine.js"></script>
+    <script src="optionsAccount.js"></script>
     <script src="options.js"></script>
   </body>
 </html>

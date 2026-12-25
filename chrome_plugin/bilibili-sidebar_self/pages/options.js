@@ -221,6 +221,11 @@ document.addEventListener("DOMContentLoaded", function () {
           loadWhitelistData();
         }
 
+        // 如果是账号与设备选项卡，加载账号状态
+        if (tabName === "account" && window.IndewOptionsAccount) {
+          window.IndewOptionsAccount.loadAccountTab();
+        }
+
         // 清除标签切换请求
         chrome.storage.local.remove("adskip_open_tab");
       }
@@ -482,6 +487,11 @@ document.addEventListener("DOMContentLoaded", function () {
         if (hash === "skipintro") {
           loadSkipIntroOutroUploaderList();
         }
+
+        // 如果是账号与设备选项卡，加载账号状态
+        if (hash === "account" && window.IndewOptionsAccount) {
+          window.IndewOptionsAccount.loadAccountTab();
+        }
       }
     }
   }
@@ -514,6 +524,11 @@ document.addEventListener("DOMContentLoaded", function () {
       // 如果是跳过开头/结尾选项卡，加载UP主列表数据
       if (tabName === "skipintro") {
         loadSkipIntroOutroUploaderList();
+      }
+
+      // 如果是账号与设备选项卡，加载账号状态
+      if (tabName === "account" && window.IndewOptionsAccount) {
+        window.IndewOptionsAccount.loadAccountTab();
       }
     });
   });
