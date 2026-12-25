@@ -249,3 +249,89 @@ Style: warm cocoa outline (#5C4D49), matte colored pencil and dry gouache fill, 
 3. **左下格（晨露余量不足温和微插画）**：一只清透哑光的玻璃小晨露瓶（瓶身贴空白无字米纸小标签），瓶底仅剩一两滴浅灰青小露珠，旁边一枝微微低垂的嫩苇叶，给人温柔提醒「随时可以再添置一点」的治愈感。
 4. **右下格（徽章陈列托盘 · 空白无字 9-Slice 底衬）**：一块完全空白无字的横长条浅暖杏米色和纸书签插袋/浅压纹缝线陈列托盘底板（四周保留细腻针脚虚线与轻微自然纸边阴影，中间大面积纯洁留白），方便前端九宫格拉伸后横向排布多枚手账徽章图标。
 ```
+
+---
+
+## 附录 B｜新素材裁切、入库与验收标准链路（替代原 `ui_redesign_handoff/`）
+
+> 后续只要再补小图标、微插画或 9-Slice 纸件，统一按本附录 4 步执行，不再把几十 MB 原图与临时脚本长期堆在 `docs/` 里。
+
+### 1. 生图与源图要求
+- **尺寸与背景**：`2048×2048 RGBA` 原生透明网格图（3×3 九宫格或 2×2 四宫格），无网格线、无文字标签、每格居中留 ≥15% 透明边距。
+- **风格延续**：新图尽量在「批次 A / 批次 B」对应对话串继续生成，保证暖茶墨描边与低饱和哑光水粉色温一致。
+- **按钮禁令**：普通交互按钮一律走 `tokens.css` 的纯 CSS 和纸按钮（`.indew-btn`），**不再**新增 9-Slice 按钮贴图；只有低频特色铭牌、撕边纸卡、火漆印章与微插画保留 WebP 贴图。
+
+### 2. 三类产物输出规格
+
+| 产物类别 | 目标目录与命名 | 规格与压缩 | 透明度噪点阈值 |
+| :--- | :--- | :--- | :---: |
+| **哑光小图标** | `chrome_plugin/bilibili-sidebar_self/icons/ui/matte_<key>.webp` | 等比缩至 `108×108` 内盒，居中贴于 **`128×128` 透明画布**（约 8% 边距），WebP `quality=92, method=6` | `alpha <= 8` 清零 |
+| **状态微插画** | `chrome_plugin/bilibili-sidebar_self/assets/stationery/illus_<key>.webp` | 最大边等比缩至 **`240px`**（含四周 **`4px` 透明边距**），WebP `quality=90, method=6` | `alpha <= 12` 清零 |
+| **9-Slice 容器纸件** | `chrome_plugin/bilibili-sidebar_self/assets/stationery/<name>.webp` | 宽度等比缩至 **`480px`**，**不额外留白**（边缘紧贴），WebP `quality=90, method=6` | `alpha <= 12` 清零 |
+
+### 3. 可复用裁切脚本模板（仅限本机 `WorkSpace` 环境执行）
+- **唯一指定解释器**：`C:\Users\A\anaconda3\envs\WorkSpace\python.exe`（依赖 `Pillow`）。
+- 将下方模板保存到临时目录（如 `scratch/crop_batch.py`），按需改 `ICON_SRC`、`icon_map` / `illus_map` 后运行；跑完后可把临时原图移出仓库或手动删除：
+
+```python
+import os
+from PIL import Image
+
+BASE_DIR = r"C:\Users\A\Project_adskip"
+ICON_OUT_DIR = os.path.join(BASE_DIR, r"chrome_plugin\bilibili-sidebar_self\icons\ui")
+STATIONERY_OUT_DIR = os.path.join(BASE_DIR, r"chrome_plugin\bilibili-sidebar_self\assets\stationery")
+
+
+def strip_alpha_noise(img: Image.Image, threshold: int) -> Image.Image:
+    """清除极弱透明噪点，确保包围盒紧贴真实主体。"""
+    rgba = img.convert("RGBA")
+    r, g, b, a = rgba.split()
+    return Image.merge("RGBA", (r, g, b, a.point(lambda p: 0 if p <= threshold else p)))
+
+
+def crop_grid_cell(sheet: Image.Image, rows: int, cols: int, row: int, col: int, alpha_threshold: int) -> Image.Image:
+    w, h = sheet.size
+    cell = sheet.crop((round(col * w / cols), round(row * h / rows), round((col + 1) * w / cols), round((row + 1) * h / rows)))
+    cleaned = strip_alpha_noise(cell, alpha_threshold)
+    bbox = cleaned.getbbox()
+    if bbox is None:
+        raise ValueError(f"网格 ({row}, {col}) 裁剪后为空")
+    return cleaned.crop(bbox)
+
+
+def save_icon_128(cropped: Image.Image, out_path: str) -> tuple[tuple[int, int], int]:
+    cw, ch = cropped.size
+    scale = min(108 / cw, 108 / ch)
+    nw, nh = max(1, round(cw * scale)), max(1, round(ch * scale))
+    resized = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    canvas.paste(resized, ((128 - nw) // 2, (128 - nh) // 2), resized)
+    canvas.save(out_path, format="WEBP", quality=92, method=6)
+    return canvas.size, os.path.getsize(out_path)
+
+
+def save_illustration(cropped: Image.Image, out_path: str, max_edge: int = 240, pad: int = 4) -> tuple[tuple[int, int], int]:
+    cw, ch = cropped.size
+    scale = min((max_edge - pad * 2) / cw, (max_edge - pad * 2) / ch)
+    nw, nh = max(1, round(cw * scale)), max(1, round(ch * scale))
+    resized = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (nw + pad * 2, nh + pad * 2), (0, 0, 0, 0))
+    canvas.paste(resized, (pad, pad), resized)
+    canvas.save(out_path, format="WEBP", quality=90, method=6)
+    return canvas.size, os.path.getsize(out_path)
+
+
+def save_9slice_tray(cropped: Image.Image, out_path: str, target_width: int = 480) -> tuple[tuple[int, int], int]:
+    cw, ch = cropped.size
+    resized = cropped.resize((target_width, max(1, round(ch * target_width / cw))), Image.Resampling.LANCZOS)
+    resized.save(out_path, format="WEBP", quality=90, method=6)
+    return resized.size, os.path.getsize(out_path)
+```
+
+### 4. 入库后 4 步验收清单
+1. **注册真源**：
+   - 小图标 → 写入 `chrome_plugin/bilibili-sidebar_self/shared/icons.js` 并递增 `ICON_VERSION`（如 `v=20261226_matte7`），用 `node --check shared/icons.js` 校验语法；
+   - 9-Slice 纸件 → 在 `styles/tokens.css`（及 Web 端 `web/indew-web.css` 若共用）新增 `--indew-slice-<name>` 令牌，业务 CSS **禁止裸写切片数字**。
+2. **活体预览台验收**：浏览器直接打开 `docs/design_system_preview.html`，逐项切换 **和纸底 / 纯白底 / B 站深色底 `#18191C` / 透明棋盘格**，肉眼排查白边、灰晕、描边粗细漂移与 9-Slice 极端宽高拉伸畸变。
+3. **总账同步**：更新本文件 [ASSET_INVENTORY.md](file:///C:/Users/A/Project_adskip/docs/ASSET_INVENTORY.md) 表格与预览缩略图。
+4. **打包边界**：切勿将原图 PNG/JFIF 或裁切脚本放进 `chrome_plugin/bilibili-sidebar_self/`，以免污染商店提审包体积。
