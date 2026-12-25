@@ -74,6 +74,7 @@
   --indew-btn-hover-lift: -1px;
 
   /* 2. 全局与 Dock 内部 z-index 阶梯 */
+  --indew-z-card-badge: 5;
   --indew-z-drawer: 25;
   --indew-z-export-menu: 600;
   --indew-z-dock-peek: 999;

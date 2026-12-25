@@ -64,8 +64,55 @@
     },
     {
       "matches": ["*://search.bilibili.com/*"],
-      "js": ["shared/utils.js", "shared/icons.js", "shared/storage.js", "content/searchPrecheck.js"],
-      "css": ["styles/tokens.css", "styles/icons.css", "styles/adDetection.css"],
+      "js": [
+        "shared/utils.js",
+        "shared/icons.js",
+        "shared/storage.js",
+        "modules/card-marker/cardMarkerEngine.js",
+        "modules/card-marker/searchAdapter.js"
+      ],
+      "css": [
+        "styles/tokens.css",
+        "styles/icons.css",
+        "modules/card-marker/card-marker.css"
+      ],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "*://www.bilibili.com/",
+        "*://www.bilibili.com/?*",
+        "*://www.bilibili.com/index.html",
+        "*://www.bilibili.com/index.html?*"
+      ],
+      "js": [
+        "shared/utils.js",
+        "shared/icons.js",
+        "shared/storage.js",
+        "modules/card-marker/cardMarkerEngine.js",
+        "modules/card-marker/homeAdapter.js"
+      ],
+      "css": [
+        "styles/tokens.css",
+        "styles/icons.css",
+        "modules/card-marker/card-marker.css"
+      ],
+      "run_at": "document_end"
+    },
+    {
+      "matches": ["*://space.bilibili.com/*"],
+      "js": [
+        "shared/utils.js",
+        "shared/icons.js",
+        "shared/storage.js",
+        "modules/card-marker/cardMarkerEngine.js",
+        "modules/card-marker/spaceAdapter.js"
+      ],
+      "css": [
+        "styles/tokens.css",
+        "styles/icons.css",
+        "modules/card-marker/card-marker.css"
+      ],
       "run_at": "document_end"
     },
     {

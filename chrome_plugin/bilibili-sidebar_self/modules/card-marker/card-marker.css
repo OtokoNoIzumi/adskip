@@ -1,0 +1,79 @@
+/* ==========================================================================
+ * card-marker.css - 通用视频卡片标记模块样式（晨露手账 · 纸签与印章风）
+ * 约束：100% 消费 styles/tokens.css 视觉令牌（0 裸 #hex 色值、0 裸数字 z-index）
+ *       层级严格锁在 --indew-z-card-badge（低于页面吸顶顶栏），避免穿透悬空
+ * ========================================================================== */
+
+.indew-card-host {
+  position: relative;
+  isolation: isolate;
+}
+
+/* 卡片淡化过渡（广告 / 已读） */
+.indew-card-fade {
+  transition: opacity var(--indew-dur-base) ease;
+}
+
+.indew-card-fade.is-ad {
+  opacity: 0.16;
+}
+
+.indew-card-fade.is-ad:hover {
+  opacity: 0.42;
+}
+
+.indew-card-fade.is-read {
+  opacity: 0.48;
+}
+
+.indew-card-fade.is-read:hover {
+  opacity: 1;
+}
+
+/* 统一手账纸签 / 印章基座（广告 > 已读 > 无字幕） */
+.indew-card-badge {
+  position: absolute;
+  top: var(--indew-space-2);
+  left: var(--indew-space-2);
+  z-index: var(--indew-z-card-badge);
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--indew-space-2);
+  border-radius: var(--indew-radius-sm);
+  border: 1px solid transparent;
+  font-family: var(--indew-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.03em;
+  box-shadow: var(--indew-shadow-soft);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 广告：朱砂浅印章风 */
+.indew-card-badge--ad {
+  background-color: var(--indew-danger-bg);
+  color: var(--indew-vermilion);
+  border-color: var(--indew-danger-border);
+}
+
+/* 已读：温和纸签风 */
+.indew-card-badge--read {
+  background-color: var(--indew-success-bg);
+  color: var(--indew-success);
+  border-color: var(--indew-success-border);
+}
+
+/* 无字幕：暖杏手账便签风 */
+.indew-card-badge--no-subtitle {
+  background-color: var(--indew-warning-bg);
+  color: var(--indew-warning);
+  border-color: var(--indew-warning-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indew-card-fade {
+    transition: none;
+  }
+}
