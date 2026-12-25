@@ -1555,23 +1555,26 @@ async function sendDetectionRequest(subtitleData) {
     const newStatus =
       adTimestamps.length > 0 ? VIDEO_STATUS.HAS_ADS : VIDEO_STATUS.NO_ADS;
 
-    updateVideoStatus(
-      newStatus,
-      {
-        ad_timestamps: adTimestamps,
-        timeline: timeline,
-        timeline_gaps: timelineGaps,
-        visual_anchors: visualAnchors,
-        time_context: timeContext,
-        value_score: valueScore,
-        recommendation_reason: recommendationReason,
-        main_point: mainPoint,
-        truncated: isTruncated,
-        timeline_total_count: timelineTotalCount,
-        from_cache: fromCache,
-        duration: insightDuration,
-      },
+    const insightStatusData = {
+      timeline: timeline,
+      timeline_gaps: timelineGaps,
+      visual_anchors: visualAnchors,
+      time_context: timeContext,
+      value_score: valueScore,
+      recommendation_reason: recommendationReason,
+      main_point: mainPoint,
+      truncated: isTruncated,
+      timeline_total_count: timelineTotalCount,
+      from_cache: fromCache,
+      duration: insightDuration,
+    };
+
+    // 统一经由 applyAuthoritativeAdState 覆盖本地旧广告时间戳、无广告白名单、跳过监控与侧栏状态
+    await applyAuthoritativeAdState(
+      videoId,
+      adTimestamps,
       "检测成功",
+      insightStatusData,
     );
 
     const accessSource =
@@ -1589,17 +1592,6 @@ async function sendDetectionRequest(subtitleData) {
     });
     if (feedback) {
       window.adskipUI?.notifyDewFeedback?.(feedback.message, feedback.type);
-    }
-
-    // 同步扣减缓存
-    // 保存时间戳或白名单到本地存储（使用包含分P信息的完整videoId）
-    if (newStatus === VIDEO_STATUS.HAS_ADS) {
-      await adskipStorage.saveAdTimestampsForVideo(videoId, adTimestamps);
-      adskipUtils.logDebug("[AdSkip广告检测] - 已保存广告时间戳");
-    } else {
-      // 如果检测结果是无广告，加入白名单
-      await adskipStorage.addVideoToNoAdsWhitelist(videoId);
-      adskipUtils.logDebug("[AdSkip广告检测] - 已加入无广告白名单");
     }
 
     await adskipStorage.saveVideoInsightData(videoId, {
@@ -2173,6 +2165,7 @@ async function applyAuthoritativeAdState(
   videoId,
   adTimestamps,
   reason = "覆盖本机广告状态",
+  extraStatusData = {},
 ) {
   if (!videoId) {
     adskipUtils.logDebug("[AdSkip广告检测] 视频ID为空，无法覆盖本机广告状态");
@@ -2180,6 +2173,10 @@ async function applyAuthoritativeAdState(
   }
 
   const timestamps = Array.isArray(adTimestamps) ? adTimestamps : [];
+  const mergedExtra =
+    extraStatusData && typeof extraStatusData === "object"
+      ? extraStatusData
+      : {};
 
   if (timestamps.length === 0) {
     if (
@@ -2192,7 +2189,11 @@ async function applyAuthoritativeAdState(
       `${adskipStorage.KEYS.VIDEO_PREFIX}${videoId}`,
     ]);
     await adskipStorage.addVideoToNoAdsWhitelist(videoId);
-    updateVideoStatus(VIDEO_STATUS.NO_ADS, {}, reason);
+    updateVideoStatus(
+      VIDEO_STATUS.NO_ADS,
+      { ...mergedExtra, ad_timestamps: [] },
+      reason,
+    );
     adskipUtils.logDebug(
       `[AdSkip广告检测] 已按无广告结果覆盖本机状态: ${videoId}`,
     );
@@ -2213,7 +2214,7 @@ async function applyAuthoritativeAdState(
   }
   updateVideoStatus(
     VIDEO_STATUS.HAS_ADS,
-    { ad_timestamps: timestamps },
+    { ...mergedExtra, ad_timestamps: timestamps },
     reason,
   );
   adskipUtils.logDebug(

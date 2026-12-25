@@ -684,6 +684,10 @@ h1::after {
   margin-top: 8px;
 }
 
+.indew-account-actions > .indew-btn-full {
+  grid-column: 1 / -1;
+}
+
 /* 次级操作按钮：路线 A 纯 CSS 暖麦纸按钮 */
 .indew-popup-secondary-btn {
   --btn-d: 2px;

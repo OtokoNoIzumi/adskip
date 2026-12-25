@@ -10,8 +10,6 @@
 (function () {
   "use strict";
 
-  const TRANSCRIBE_ESTIMATE_FACTOR = 5;
-
   let statusMessageTimerId = null;
   let isOpsDrawerOpen = false;
 
@@ -219,22 +217,15 @@
         : Number.isFinite(domVideoDuration) && domVideoDuration > 0
           ? domVideoDuration
           : 0;
-    const estimatedMinutes =
-      videoDurationSeconds > 0
-        ? Math.max(
-            1,
-            Math.ceil(videoDurationSeconds / 60 / TRANSCRIBE_ESTIMATE_FACTOR),
-          )
-        : 0;
     const estTranscribeCost =
       adskipStorage.calculateEstimatedTranscribeDew(videoDurationSeconds);
     const estFullCost =
       adskipStorage.calculateEstimatedAnalyzeDew("full", videoDurationSeconds);
     const estTotalCost = estTranscribeCost + estFullCost;
     const estimateText =
-      estimatedMinutes > 0
-        ? `预计耗时约 ${estimatedMinutes} 分钟 · 消耗 ${estTotalCost} 晨露（听译 ${estTranscribeCost} + 笔记 ${estFullCost}）`
-        : "预计耗时与晨露消耗计算中";
+      videoDurationSeconds > 0
+        ? `消耗 ${estTotalCost} 晨露（听译 ${estTranscribeCost} + 笔记 ${estFullCost}），耗时视片长而定`
+        : "晨露消耗计算中";
 
     const globalSkipEnabled = await adskipStorage.getEnabled();
 
