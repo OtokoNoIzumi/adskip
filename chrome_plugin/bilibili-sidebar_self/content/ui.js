@@ -1,6 +1,6 @@
 /**
- * ui.js - 用户界面模块（主侧栏 Dock 骨架、状态耳标与同屏阅读器）
- * 对外唯一入口为 window.adskipUI；内部与 window.adskipUIOpsPanel 确定协作
+ * ui.js - 用户界面模块（主侧栏 Dock 骨架、分栏布局与同屏阅读器）
+ * 对外唯一入口为 window.adskipUI；内部与 window.adskipUICommerce / window.adskipUIDockStatus / window.adskipUIOpsPanel 协作
  *
  * 双向关联（策略真相源与协议）：
  * - 后端 SSOT：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
@@ -56,27 +56,14 @@ let suppressPeekUntilTs = 0;
 let dockPeekOpenTimerId = null;
 let dockPeekCloseTimerId = null;
 let isSplitResizing = false;
-let lastExceptionStateKey = "";
-let lastCollapsedCardSignature = "";
 let dockHydrateFallbackTimerId = null;
 let dockHydrateFallbackTriggered = false;
-let currentExceptionState = {
-  globalEnabled: true,
-  whitelistEnabled: false,
-  upName: "",
-  introOutro: null,
-};
-const DOCK_STATUS_META = {
-  "no-subtitle": { label: "无字幕", iconKey: "btn_ban" },
-  "no-ads": { label: "无广告", iconKey: "btn_check" },
-  "has-ads": { label: "已跳广告", pausedLabel: "发现广告", iconKey: "btn_skip" },
-  undetected: { label: "未检测", iconKey: "btn_question" },
-  detecting: { label: "分析中", iconKey: "btn_hourglass" },
-  prepare: { label: "准备中", iconKey: "btn_hourglass" },
-  "quota-exhausted": { label: "晨露已尽", iconKey: "btn_ban" },
-  "content-blocked": { label: "受限未分析", iconKey: "btn_ban" },
-  "account-restricted": { label: "账号受限", iconKey: "btn_ban" },
-};
+const {
+  SESSION_STATE,
+  VIDEO_STATUS: SM_VIDEO_STATUS,
+  resolveStatusKeyFromButton: smResolveStatusKeyFromButton,
+  resolveViewState: smResolveViewState,
+} = window.adskipStateMachine;
 
 function getCurrentAdRanges() {
   if (!Array.isArray(currentAdTimestamps)) {
@@ -318,238 +305,6 @@ async function copyTextWithToast(text, successMsg) {
   }
 }
 
-const LOW_DEW_REMINDER_THRESHOLD = 75;
-const DEW_EXHAUSTED_AUTO_OPEN_DATE_KEY = "indew_exhausted_auto_open_date";
-let activeDewStatusSnapshot = null;
-let activeSessionStatus = "active";
-let dewFooterFetchInFlight = false;
-let sessionStatusListenerBound = false;
-
-function syncDewFooterForSessionStatus(status = "active") {
-  const bar = document.getElementById("adskip-dew-footer-bar");
-  if (!bar) return false;
-  if (status === "restricted") {
-    bar.className = "indew-dew-footer-bar is-exhausted";
-    bar.textContent = "账号受限 · 暂不可用";
-    bar.title = "当前账号已被限制使用，请打开插件弹窗查看详情";
-    return true;
-  }
-  if (status === "expired") {
-    bar.className = "indew-dew-footer-bar is-low";
-    bar.textContent = "连接已失效 · 点击重连";
-    bar.title = "当前设备连接已失效，请打开插件弹窗重新连接";
-    return true;
-  }
-  if (status === "manual_logout") {
-    bar.className = "indew-dew-footer-bar";
-    bar.textContent = "已退出 · 点击登录";
-    bar.title = "已退出当前账号，请打开插件弹窗重新登录";
-    return true;
-  }
-  return false;
-}
-
-function applySessionStatusToDock(status = "active") {
-  activeSessionStatus = String(status || "active");
-  if (activeSessionStatus !== "active") {
-    activeDewStatusSnapshot = null;
-  }
-
-  const button = document.getElementById("adskip-button");
-  const curStatus = button ? Number(button.dataset.status) : NaN;
-  const updateFn = window.adskipAdDetection?.updateVideoStatus;
-  if (typeof updateFn === "function" && button) {
-    if (
-      activeSessionStatus === "restricted" &&
-      (curStatus === 3 || curStatus === 5 || curStatus === 6 || Number.isNaN(curStatus))
-    ) {
-      updateFn(8, {}, "同步账号受限态");
-    } else if (
-      activeSessionStatus !== "restricted" &&
-      (curStatus === 8 || curStatus === 5)
-    ) {
-      updateFn(3, {}, "同步会话状态");
-    }
-  }
-
-  syncDewFooter();
-  lastCollapsedCardSignature = "";
-  syncToggleStatusDot();
-  renderSubtitleTimelinePanel(false);
-}
-
-function bindSessionStatusStorageSyncOnce() {
-  if (sessionStatusListenerBound) return;
-  if (
-    typeof chrome === "undefined" ||
-    !chrome.storage ||
-    !chrome.storage.onChanged
-  ) {
-    return;
-  }
-  sessionStatusListenerBound = true;
-  const statusKey =
-    (window.adskipStorage && window.adskipStorage.SESSION_STATUS_BY_ORIGIN_KEY) ||
-    "indew_session_status_by_origin";
-  const dewKey =
-    (window.adskipStorage && window.adskipStorage.LATEST_DEW_STATUS_KEY) ||
-    "indew_latest_dew_status";
-
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== "local") return;
-    if (changes[statusKey]) {
-      adskipStorage
-        .getSessionStatus()
-        .then((sess) => {
-          applySessionStatusToDock(sess?.status || "active");
-        })
-        .catch(() => {});
-    }
-    if (changes[dewKey]) {
-      const nextVal = changes[dewKey].newValue;
-      activeDewStatusSnapshot =
-        nextVal && typeof nextVal === "object" ? nextVal : null;
-      syncDewFooter();
-    }
-  });
-}
-
-/**
- * 连 1 晨露跳广都不足且侧栏收起时，按东八区每日仅自动展开提醒一次（不改写用户默认收起偏好）。
- */
-function maybeRevealDockOnDewExhaustedOncePerDay() {
-  if (isPlayerFullscreenMode()) return;
-  const dockPanel = document.getElementById("adskip-subtitle-panel");
-  if (dockPanel && dockPanel.style.display !== "none") return;
-
-  const today = adskipUtils.getTodayInEast8();
-
-  try {
-    chrome.storage.local.get(DEW_EXHAUSTED_AUTO_OPEN_DATE_KEY, (result) => {
-      if (result?.[DEW_EXHAUSTED_AUTO_OPEN_DATE_KEY] === today) {
-        return;
-      }
-      chrome.storage.local.set({ [DEW_EXHAUSTED_AUTO_OPEN_DATE_KEY]: today });
-      if (isPlayerFullscreenMode()) return;
-      userManualCollapseState = false;
-      applyDockCollapseDOM(false);
-      switchDockTab("notes");
-      renderSubtitleTimelinePanel(false);
-    });
-  } catch (_err) {
-    // 忽略存储读取异常，耳标仍会显示「去补给」
-  }
-}
-
-/**
- * 统一计算当前可用晨露总数（兼容后端 daily_remaining + total_balance 及 gift/paid 分项）。
- * @param {Object|null} snapshot
- * @returns {number|null}
- */
-function resolveAvailableDewCount(snapshot) {
-  if (!snapshot || typeof snapshot !== "object") return null;
-  if (
-    typeof snapshot.total_available === "number" &&
-    Number.isFinite(snapshot.total_available)
-  ) {
-    return Math.max(0, Math.trunc(snapshot.total_available));
-  }
-  const daily = Math.max(0, Number(snapshot.daily_remaining) || 0);
-  const permanent =
-    snapshot.total_balance !== undefined && snapshot.total_balance !== null
-      ? Math.max(0, Number(snapshot.total_balance) || 0)
-      : Math.max(0, Number(snapshot.gift_balance) || 0) +
-        Math.max(0, Number(snapshot.paid_balance) || 0);
-  return daily + permanent;
-}
-
-/**
- * 解析当前视频真实时长（秒），优先使用 insightData.duration，否则回退读取播放器 video.duration。
- * @param {Object|null} insightData
- * @returns {number}
- */
-function resolveCurrentVideoDurationSeconds(insightData = null) {
-  const fromData = Number(insightData?.duration);
-  if (Number.isFinite(fromData) && fromData > 0) {
-    return fromData;
-  }
-  const videoEl = document.querySelector("video");
-  const fromVideo = Number(videoEl?.duration);
-  if (Number.isFinite(fromVideo) && fromVideo > 0) {
-    return fromVideo;
-  }
-  return 0;
-}
-
-/**
- * 打开独立收银台或老友领礼页（携带一次性 bind_code 与当前 B 站页面回跳地址）。
- * @param {"pay"|"gift"} pageType
- */
-async function openIndewWebPage(pageType) {
-  try {
-    const targetUrl = await adskipStorage.buildWebPageUrl(pageType, {
-      withBindCode: true,
-      returnUrl: window.location.href,
-    });
-    window.open(targetUrl, "_blank", "noopener");
-  } catch (err) {
-    console.warn("[AdSkip] 跳转收银台/领礼页失败:", err);
-    showSubtitleToast("无法打开页面，请稍后再试", "warning");
-  }
-}
-
-/**
- * 确保前置余额预检前已拿到晨露状态快照（先读本地，若空再向后端静默拉取一次）。
- * @returns {Promise<Object|null>}
- */
-async function ensureDewStatusSnapshotLoaded() {
-  bindSessionStatusStorageSyncOnce();
-  try {
-    const sess = await adskipStorage.getSessionStatus();
-    activeSessionStatus = sess?.status || "active";
-    if (activeSessionStatus !== "active") {
-      activeDewStatusSnapshot = null;
-      syncDewFooterForSessionStatus(activeSessionStatus);
-      return null;
-    }
-  } catch (_err) {
-    // 忽略状态读取异常，继续读取快照
-  }
-  if (activeDewStatusSnapshot && typeof activeDewStatusSnapshot === "object") {
-    return activeDewStatusSnapshot;
-  }
-  const cached = await adskipStorage.getLatestDewStatus();
-  if (cached && typeof cached === "object") {
-    activeDewStatusSnapshot = cached;
-    syncDewFooter(cached);
-    return cached;
-  }
-  try {
-    const res = await adskipStorage.fetchDewStatus();
-    if (res?.restricted) {
-      activeSessionStatus = "restricted";
-      activeDewStatusSnapshot = null;
-      syncDewFooterForSessionStatus("restricted");
-      return null;
-    }
-    if (res?.unauthorized) {
-      activeSessionStatus = "expired";
-      activeDewStatusSnapshot = null;
-      syncDewFooterForSessionStatus("expired");
-      return null;
-    }
-    if (res?.ok && res.data?.dew_status) {
-      activeSessionStatus = "active";
-      activeDewStatusSnapshot = res.data.dew_status;
-      syncDewFooter(res.data.dew_status);
-      return res.data.dew_status;
-    }
-  } catch (_err) {
-    // 无会话或网络异常时留给后端作最终 SSOT 校验
-  }
-  return null;
-}
-
 /**
  * 临时展开侧栏切至笔记区（不改写 savedCollapsedPreference 默认收起偏好）。
  */
@@ -562,528 +317,6 @@ async function revealDockTemporarilyForNotes() {
   switchDockTab("notes");
 }
 
-/**
- * 同步底栏晨露三态微条（静默余额 / <75 暖色提醒 / 0 晨露柔和提示）。
- * @param {Object|null} dewStatus
- */
-function syncDewFooter(dewStatus = null) {
-  bindSessionStatusStorageSyncOnce();
-  if (dewStatus && typeof dewStatus === "object") {
-    activeSessionStatus = "active";
-    activeDewStatusSnapshot = dewStatus;
-  }
-  if (activeSessionStatus !== "active") {
-    syncDewFooterForSessionStatus(activeSessionStatus);
-    return;
-  }
-  const bar = document.getElementById("adskip-dew-footer-bar");
-  const snapshot = activeDewStatusSnapshot;
-
-  if (!snapshot) {
-    if (!dewFooterFetchInFlight) {
-      dewFooterFetchInFlight = true;
-      ensureDewStatusSnapshotLoaded()
-        .catch(() => {})
-        .finally(() => {
-          dewFooterFetchInFlight = false;
-        });
-    }
-    if (bar) {
-      bar.textContent = "添置晨露";
-      bar.className = "indew-dew-footer-bar";
-      bar.title = "点击查看晨露与套餐";
-    }
-    return;
-  }
-
-  if (!bar) return;
-
-  const totalAvail = resolveAvailableDewCount(snapshot) ?? 0;
-  const hasFreeSkip = Boolean(snapshot.has_ad_skip_free);
-  bar.className = "indew-dew-footer-bar";
-
-  if (totalAvail <= 0) {
-    bar.classList.add("is-exhausted");
-    bar.textContent = "晨露已用完 · 添置晨露";
-    bar.title = "已有广告标记与核心结论预览仍免费可用，点击添置晨露";
-  } else if (totalAvail < LOW_DEW_REMINDER_THRESHOLD) {
-    bar.classList.add("is-low");
-    bar.textContent = `余量 ${totalAvail} 晨露 · 补给`;
-    bar.title = hasFreeSkip
-      ? "畅享权益生效中；点击随时添置晨露"
-      : "每日 0 点重置免费额度；点击随时添置晨露";
-  } else {
-    bar.innerHTML = hasFreeSkip
-      ? `<span>晨露 ${totalAvail}</span><span class="indew-dew-footer-badge">畅享中</span>`
-      : `<span>晨露 ${totalAvail}</span>`;
-    bar.title = hasFreeSkip
-      ? "畅享权益生效中，可直看全站已有完整笔记"
-      : "点击添置晨露或查看套餐";
-  }
-}
-
-/**
- * 构建温和的原位余额不足引导卡（替代旧版大红弹窗）。
- */
-function buildInsufficientDewCard(info, options = {}) {
-  const card = document.createElement("div");
-  card.className = "indew-dew-guide-card";
-  if (options.compact) {
-    card.classList.add("is-compact");
-  }
-
-  const snapshot = activeDewStatusSnapshot;
-  const totalAvail = resolveAvailableDewCount(snapshot);
-  const needCost = Number(info?.dew_cost) || 0;
-  const shortfall = Number(info?.shortfall) || 0;
-
-  const headerEl = document.createElement("div");
-  headerEl.className = "indew-dew-guide-header";
-
-  const titleEl = document.createElement("div");
-  titleEl.className = "indew-dew-guide-title";
-  titleEl.textContent = options.compact
-    ? "晨露暂不足以解锁本篇"
-    : "当前晨露不足";
-  headerEl.appendChild(titleEl);
-
-  if (options.dismissible) {
-    const closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.className = "indew-dew-guide-close";
-    closeBtn.title = "关闭提示";
-    closeBtn.textContent = "×";
-    closeBtn.addEventListener("click", () => {
-      const btn = document.getElementById("adskip-button");
-      if (btn) {
-        delete btn.dataset.insufficientDew;
-      }
-      renderSubtitleTimelinePanel(false);
-    });
-    headerEl.appendChild(closeBtn);
-  }
-  card.appendChild(headerEl);
-
-  const descEl = document.createElement("div");
-  descEl.className = "indew-dew-guide-desc";
-  const parts = [];
-  if (totalAvail !== null) {
-    parts.push(`当前可用 ${totalAvail} 晨露`);
-  }
-  if (needCost > 0) {
-    parts.push(`本次需 ${needCost}`);
-  }
-  if (shortfall > 0) {
-    parts.push(`还差 ${shortfall}`);
-  }
-  descEl.textContent =
-    parts.length > 0
-      ? `${parts.join("，")}。已有广告标记与核心结论预览仍可免费查看。`
-      : String(
-          info?.message ||
-            "当前晨露余额不足。已有广告标记与核心结论预览仍可免费查看。",
-        );
-  card.appendChild(descEl);
-
-  const actions = document.createElement("div");
-  actions.className = "indew-wall-actions";
-
-  const payBtn = document.createElement("button");
-  payBtn.type = "button";
-  payBtn.className = "indew-wall-btn indew-wall-btn-primary";
-  payBtn.textContent = "添置晨露";
-  payBtn.addEventListener("click", () => {
-    openIndewWebPage("pay");
-  });
-  actions.appendChild(payBtn);
-
-  const giftBtn = document.createElement("button");
-  giftBtn.type = "button";
-  giftBtn.className = "indew-wall-btn indew-wall-btn-secondary";
-  giftBtn.textContent = "老友领礼";
-  giftBtn.addEventListener("click", () => {
-    openIndewWebPage("gift");
-  });
-  actions.appendChild(giftBtn);
-
-  if (
-    options.allowAdOnlyFallback &&
-    info?.action_mode === "full" &&
-    totalAvail !== null &&
-    totalAvail >= 1
-  ) {
-    const adOnlyBtn = document.createElement("button");
-    adOnlyBtn.type = "button";
-    adOnlyBtn.className = "indew-wall-btn indew-wall-btn-ghost";
-    adOnlyBtn.textContent = "用 1 晨露仅识别广告";
-    adOnlyBtn.addEventListener("click", () => {
-      triggerManualVideoAnalysis("auto_passive");
-    });
-    actions.appendChild(adOnlyBtn);
-  }
-
-  card.appendChild(actions);
-  return card;
-}
-
-/**
- * 构建非畅享权益期已有笔记的温和裁剪墙与解锁引导卡。
- */
-function buildTruncatedWallCard(insightData) {
-  const wrap = document.createElement("div");
-  wrap.className = "indew-truncated-wall";
-
-  const timelineLen = Array.isArray(insightData?.timeline)
-    ? insightData.timeline.length
-    : 0;
-  const totalCount = Math.max(
-    timelineLen,
-    Number(insightData?.timeline_total_count) || 0,
-  );
-  const remainingCount = Math.max(0, totalCount - timelineLen);
-  const videoDuration = resolveCurrentVideoDurationSeconds(insightData);
-  const unlockCost = adskipStorage.calculateEstimatedAnalyzeDew(
-    "full",
-    videoDuration,
-  );
-  const insufficient = insightData?.insufficient_dew?.keep_preview
-    ? insightData.insufficient_dew
-    : null;
-
-  const hint = document.createElement("div");
-  hint.className = "indew-truncated-wall-hint";
-  const actions = document.createElement("div");
-  actions.className = "indew-wall-actions";
-
-  if (insufficient) {
-    // 余额不足时属地原地替换为单一引导态，不再叠罗汉追加黄卡或重复按钮
-    const avail = resolveAvailableDewCount(activeDewStatusSnapshot);
-    const needCost = Number(insufficient.dew_cost) || unlockCost;
-    const shortfall =
-      Number(insufficient.shortfall) ||
-      (avail !== null ? Math.max(0, needCost - avail) : 0);
-    const prefix =
-      remainingCount > 0
-        ? `以上为免费预览，还余 ${remainingCount} 段内容 · `
-        : "以上为免费预览 · ";
-    hint.textContent =
-      avail !== null
-        ? `${prefix}解锁需 ${needCost} 晨露（当前可用 ${avail} 晨露，还差 ${shortfall} 晨露）`
-        : `${prefix}解锁需 ${needCost} 晨露，当前余额不足`;
-    wrap.appendChild(hint);
-
-    const payBtn = document.createElement("button");
-    payBtn.type = "button";
-    payBtn.className = "indew-wall-btn indew-wall-btn-primary";
-    payBtn.textContent = "添置晨露";
-    payBtn.addEventListener("click", () => {
-      openIndewWebPage("pay");
-    });
-    actions.appendChild(payBtn);
-
-    const giftBtn = document.createElement("button");
-    giftBtn.type = "button";
-    giftBtn.className = "indew-wall-btn indew-wall-btn-secondary";
-    giftBtn.textContent = "老友领礼";
-    giftBtn.addEventListener("click", () => {
-      openIndewWebPage("gift");
-    });
-    actions.appendChild(giftBtn);
-
-    wrap.appendChild(actions);
-    return wrap;
-  }
-
-  const hasLoginIdentity = Boolean(activeDewStatusSnapshot?.has_login_identity);
-  const incentiveShortTip = String(
-    activeDewStatusSnapshot?.login_incentive?.short_tip || "",
-  ).trim();
-  const baseHint =
-    remainingCount > 0
-      ? `以上为免费预览，还余 ${remainingCount} 段内容尚未展开`
-      : "以上为免费预览，解锁可查看完整笔记";
-  hint.textContent =
-    !hasLoginIdentity && incentiveShortTip
-      ? `${baseHint} · ${incentiveShortTip}`
-      : baseHint;
-  wrap.appendChild(hint);
-
-  if (!hasLoginIdentity) {
-    const loginWallBtn = document.createElement("button");
-    loginWallBtn.type = "button";
-    loginWallBtn.className = "indew-wall-btn indew-wall-btn-primary";
-    loginWallBtn.textContent = "登录免费看全文";
-    loginWallBtn.addEventListener("click", () => {
-      openIndewWebPage("login");
-    });
-    actions.appendChild(loginWallBtn);
-  }
-
-  const unlockBtn = document.createElement("button");
-  unlockBtn.type = "button";
-  unlockBtn.className = hasLoginIdentity
-    ? "indew-wall-btn indew-wall-btn-primary"
-    : "indew-wall-btn indew-wall-btn-secondary";
-  unlockBtn.textContent = `用 ${unlockCost} 晨露永久解锁本篇`;
-  unlockBtn.addEventListener("click", async () => {
-    if (unlockBtn.disabled) return;
-    await requestActionWithAccessCheck("unlock_cached", async () => {
-      const origText = unlockBtn.textContent;
-      unlockBtn.disabled = true;
-      unlockBtn.textContent = "解锁中…";
-      try {
-        await adskipAdDetection.unlockCachedNoteForCurrentVideo();
-      } catch (err) {
-        console.warn("[AdSkip] 按篇解锁失败:", err);
-        showSubtitleToast(err?.message || "解锁失败，请稍后重试", "warning");
-      } finally {
-        if (unlockBtn.isConnected) {
-          unlockBtn.disabled = false;
-          unlockBtn.textContent = origText;
-        }
-      }
-    });
-  });
-  actions.appendChild(unlockBtn);
-
-  const payBtn = document.createElement("button");
-  payBtn.type = "button";
-  payBtn.className = "indew-wall-btn indew-wall-btn-secondary";
-  payBtn.textContent = "添置晨露 · 享畅享权益直看全站";
-  payBtn.addEventListener("click", () => {
-    openIndewWebPage("pay");
-  });
-  actions.appendChild(payBtn);
-
-  wrap.appendChild(actions);
-  return wrap;
-}
-
-const ACTION_ACCESS_RULES = {
-  analyze_full: {
-    actionMode: "full",
-    needConfirm: false,
-    unlockCached: false,
-    keepPreview: false,
-  },
-  unlock_cached: {
-    actionMode: "full",
-    needConfirm: false,
-    unlockCached: true,
-    keepPreview: true,
-  },
-  reanalyze: {
-    actionMode: "full",
-    needConfirm: true,
-    unlockCached: false,
-    keepPreview: false,
-    confirmTitle: "重新生成完整笔记与独立审阅",
-    confirmNote: "复用当前字幕",
-    confirmOkLabel: "确认",
-  },
-  transcribe: {
-    actionMode: "transcribe",
-    needConfirm: true,
-    unlockCached: false,
-    keepPreview: false,
-    confirmTitle: "无字幕语音转录并生成笔记",
-    confirmNote: "",
-    confirmOkLabel: "确认转录",
-  },
-  retranscribe: {
-    actionMode: "transcribe",
-    needConfirm: true,
-    unlockCached: false,
-    keepPreview: false,
-    confirmTitle: "重新听译并分析",
-    confirmNote: "",
-    confirmOkLabel: "确认重新听译",
-  },
-};
-
-/**
- * 统一动作访问决策（纯函数，零 UI 副作用）：
- * 按「余额预检 -> 二次确认 -> 放行」返回唯一信号对象，未来接 Logto 只需在此补充 need_login。
- * @param {"analyze_full"|"unlock_cached"|"reanalyze"|"transcribe"|"retranscribe"} actionType
- * @param {{duration?: number, confirmed?: boolean}} [context]
- */
-function evaluateActionAccess(actionType, context = {}) {
-  const rule = ACTION_ACCESS_RULES[actionType] || ACTION_ACCESS_RULES.analyze_full;
-  const duration =
-    Number(context.duration) > 0
-      ? Number(context.duration)
-      : resolveCurrentVideoDurationSeconds(getTimelineInsightData());
-  const fullCost = adskipStorage.calculateEstimatedAnalyzeDew("full", duration);
-  const transcribeCost =
-    rule.actionMode === "transcribe"
-      ? adskipStorage.calculateEstimatedTranscribeDew(duration)
-      : 0;
-  const estimatedCost =
-    rule.actionMode === "transcribe" ? transcribeCost + fullCost : fullCost;
-  const available = resolveAvailableDewCount(activeDewStatusSnapshot);
-
-  if (available !== null && estimatedCost > 0 && available < estimatedCost) {
-    return {
-      status: "insufficient_dew",
-      actionType,
-      actionMode: rule.actionMode,
-      estimatedCost,
-      available,
-      shortfall: estimatedCost - available,
-      breakdown: { transcribeCost, fullCost },
-      unlockCached: rule.unlockCached,
-      keepPreview: rule.keepPreview,
-    };
-  }
-  if (rule.needConfirm && !context.confirmed) {
-    return {
-      status: "need_confirm",
-      actionType,
-      actionMode: rule.actionMode,
-      estimatedCost,
-      available,
-      breakdown: { transcribeCost, fullCost },
-      confirmTitle: rule.confirmTitle,
-      confirmNote: rule.confirmNote,
-      confirmOkLabel: rule.confirmOkLabel,
-    };
-  }
-  return {
-    status: "allow",
-    actionType,
-    actionMode: rule.actionMode,
-    estimatedCost,
-    available,
-    breakdown: { transcribeCost, fullCost },
-  };
-}
-
-/**
- * 侧栏顶部统一内嵌二次确认条（零浏览器原生 confirm）。
- */
-function showInlineActionConfirmBar(signal, onConfirm) {
-  const signalBar = document.getElementById("adskip-dock-signal-bar");
-  const dockBody = document.querySelector(".indew-dock-body");
-  if (!dockBody) return;
-
-  const existing = document.getElementById("adskip-inline-action-confirm");
-  if (existing) {
-    const prevAction = existing.dataset.actionType;
-    existing.remove();
-    if (prevAction === signal.actionType) {
-      return;
-    }
-  }
-
-  const confirmBar = document.createElement("div");
-  confirmBar.id = "adskip-inline-action-confirm";
-  confirmBar.dataset.actionType = signal.actionType;
-  confirmBar.className = "indew-inline-confirm";
-
-  const textEl = document.createElement("div");
-  textEl.className = "indew-inline-confirm-text";
-  textEl.textContent =
-    signal.actionMode === "transcribe"
-      ? `${signal.confirmTitle}，预计消耗 ${signal.estimatedCost} 晨露（听译 ${signal.breakdown.transcribeCost} + 笔记 ${signal.breakdown.fullCost}）`
-      : `${signal.confirmTitle}，预计消耗 ${signal.estimatedCost} 晨露（${signal.confirmNote}）`;
-  confirmBar.appendChild(textEl);
-
-  const btnRow = document.createElement("div");
-  btnRow.className = "indew-inline-confirm-actions";
-
-  const okBtn = document.createElement("button");
-  okBtn.type = "button";
-  okBtn.className = "indew-wall-btn indew-wall-btn-primary";
-  okBtn.textContent = `${signal.confirmOkLabel}（${signal.estimatedCost} 晨露）`;
-  okBtn.addEventListener("click", () => {
-    confirmBar.remove();
-    onConfirm();
-  });
-
-  const cancelBtn = document.createElement("button");
-  cancelBtn.type = "button";
-  cancelBtn.className = "indew-wall-btn indew-wall-btn-ghost";
-  cancelBtn.textContent = "取消";
-  cancelBtn.addEventListener("click", () => {
-    confirmBar.remove();
-  });
-
-  btnRow.appendChild(okBtn);
-  btnRow.appendChild(cancelBtn);
-  confirmBar.appendChild(btnRow);
-
-  if (signalBar && signalBar.parentNode) {
-    signalBar.parentNode.insertBefore(confirmBar, signalBar.nextSibling);
-  } else {
-    dockBody.prepend(confirmBar);
-  }
-}
-
-/**
- * 统一动作调度与属地呈现入口：
- * - insufficient_dew：统一移除确认条、关闭设置抽屉、保留原广告态/预览并在笔记区原位展示温和引导卡；
- * - need_confirm：优先调用属地 renderConfirm，否则统一收起设置抽屉并在笔记区顶部弹内嵌确认条；
- * - allow：直接放行执行 onAllow。
- */
-async function requestActionWithAccessCheck(actionType, onAllow, options = {}) {
-  await ensureDewStatusSnapshotLoaded();
-  const signal = evaluateActionAccess(actionType, options);
-
-  if (signal.status === "insufficient_dew") {
-    document.getElementById("adskip-inline-action-confirm")?.remove();
-    if (window.adskipUIOpsPanel.isOpen()) {
-      window.adskipUIOpsPanel.closeOpsDrawer();
-    }
-    const insufficientInfo = {
-      dew_cost: signal.estimatedCost,
-      shortfall: signal.shortfall,
-      message: "晨露余额不足",
-      action_mode: signal.actionMode,
-      unlock_cached: signal.unlockCached,
-      keep_preview: signal.keepPreview,
-    };
-    const btn = document.getElementById("adskip-button");
-    if (btn) {
-      btn.dataset.insufficientDew = JSON.stringify(insufficientInfo);
-    }
-    await revealDockTemporarilyForNotes();
-    await renderSubtitleTimelinePanel(false);
-    return { allowed: false, signal };
-  }
-
-  if (signal.status === "need_confirm") {
-    const proceed = () =>
-      requestActionWithAccessCheck(actionType, onAllow, {
-        ...options,
-        confirmed: true,
-      });
-    if (typeof options.renderConfirm === "function") {
-      options.renderConfirm(signal, proceed);
-    } else {
-      if (window.adskipUIOpsPanel.isOpen()) {
-        window.adskipUIOpsPanel.closeOpsDrawer();
-      }
-      await revealDockTemporarilyForNotes();
-      showInlineActionConfirmBar(signal, proceed);
-    }
-    return { allowed: false, signal };
-  }
-
-  if (typeof onAllow === "function") {
-    await onAllow(signal);
-  }
-  return { allowed: true, signal };
-}
-
-/**
- * 展开侧栏并弹出语音转录耗点确认条（供胶囊与外侧耳标统一调用）。
- */
-async function requestTranscribeConfirm() {
-  await requestActionWithAccessCheck("transcribe", () =>
-    adskipAdDetection.triggerTranscribeForCurrentVideoWithToast(),
-  );
-}
-
 // 双向关联后端策略真相源：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
 // 中间「立即分析」默认传 manual_upgrade（遇 v0_legacy_ad / v1_ad_only / v1_no_ad_skip 原地升级为 v1，复用 decision 缓存）
 async function triggerManualVideoAnalysis(
@@ -1093,7 +326,7 @@ async function triggerManualVideoAnalysis(
   if (analysisMode !== "auto_passive" && !options.skipAccessCheck) {
     const actionType =
       analysisMode === "force_reanalyze" ? "reanalyze" : "analyze_full";
-    await requestActionWithAccessCheck(
+    await window.adskipUICommerce.requestActionWithAccessCheck(
       actionType,
       () => triggerManualVideoAnalysis(analysisMode, { skipAccessCheck: true }),
     );
@@ -1266,40 +499,6 @@ function setupDockFullscreenAutoHide() {
   syncDockFullscreenVisibility();
 }
 
-function resolveStatusKeyFromButton(button) {
-  if (!button) return "prepare";
-  const code = button.dataset.status;
-  if (code === undefined && button.dataset.hydrated === "0") {
-    return "prepare";
-  }
-  const statusMap = {
-    "0": "no-subtitle",
-    "1": "no-ads",
-    "2": "has-ads",
-    "3": "undetected",
-    "4": "detecting",
-    "5": "prepare",
-    "6": "quota-exhausted",
-    "7": "content-blocked",
-    "8": "account-restricted",
-  };
-  if (code !== undefined && statusMap[code]) {
-    return statusMap[code];
-  }
-  const classes = [
-    "account-restricted",
-    "quota-exhausted",
-    "content-blocked",
-    "detecting",
-    "has-ads",
-    "no-ads",
-    "no-subtitle",
-    "prepare",
-    "undetected",
-  ];
-  return classes.find((cls) => button.classList.contains(cls)) || "undetected";
-}
-
 function syncDockHydratingClass() {
   const button = document.getElementById("adskip-button");
   const isHydratingSilent = Boolean(
@@ -1317,170 +516,6 @@ function syncDockHydratingClass() {
       }
     },
   );
-}
-
-function syncToggleStatusDot() {
-  renderCollapsedToggleCard(getTimelineInsightData());
-}
-
-function mountStatusButtonIntoDock() {
-  const slot = document.getElementById("adskip-dock-status-slot");
-  const button = document.getElementById("adskip-button");
-  if (slot && button && button.parentElement !== slot) {
-    slot.appendChild(button);
-    syncToggleStatusDot();
-  }
-}
-
-/**
- * 解析耳标/卡片签名共用的状态文案：暂停跳过、处理阶段文案优先于默认文案
- */
-function resolveDockStatusLabel(statusKey, button) {
-  const statusMeta = DOCK_STATUS_META[statusKey] || DOCK_STATUS_META.undetected;
-  const isAutoSkipPaused =
-    !currentExceptionState.globalEnabled ||
-    currentExceptionState.whitelistEnabled;
-  if (statusKey === "has-ads" && isAutoSkipPaused) {
-    return statusMeta.pausedLabel;
-  }
-  if (statusKey === "detecting" && button?.dataset.phaseLabel) {
-    return button.dataset.phaseLabel;
-  }
-  if (statusKey === "content-blocked" && button?.dataset.blockedUiLabel) {
-    return button.dataset.blockedUiLabel;
-  }
-  return statusMeta.label;
-}
-
-function buildCollapsedCardSignature(insightData) {
-  const button = document.getElementById("adskip-button");
-  const statusKey = resolveStatusKeyFromButton(button);
-  const statusLabel = resolveDockStatusLabel(statusKey, button);
-  const valueScore =
-    typeof insightData?.value_score === "number"
-      ? insightData.value_score
-      : "";
-  const staleInfo = buildStaleBadgeInfo(insightData?.time_context);
-  const staleSig = staleInfo ? `${staleInfo.label}:${staleInfo.title}` : "";
-  return `${activeSessionStatus}|${statusKey}|${statusLabel}|${valueScore}|${staleSig}|${currentExceptionState.globalEnabled ? 1 : 0}|${currentExceptionState.whitelistEnabled ? 1 : 0}|${currentExceptionState.upName || ""}`;
-}
-
-function buildExceptionStateKey(state) {
-  const io = state.introOutro;
-  const ioKey =
-    io && io.enabled
-      ? `${io.skipIntro ? 1 : 0}:${io.introDuration || 0}:${io.skipOutro ? 1 : 0}:${io.outroDuration || 0}`
-      : "0";
-  return `${state.globalEnabled !== false ? 1 : 0}|${state.whitelistEnabled ? 1 : 0}|${state.upName || ""}|${ioKey}`;
-}
-
-function updateEarPrimaryStatusLabel() {
-  const button = document.getElementById("adskip-button");
-  const statusKey = resolveStatusKeyFromButton(button);
-  if (statusKey !== "has-ads") return;
-  const labelSpan = document.querySelector(
-    "#adskip-subtitle-toggle .indew-ear-status-text",
-  );
-  if (!labelSpan) return;
-  const statusMeta = DOCK_STATUS_META["has-ads"];
-  const isPaused =
-    !currentExceptionState.globalEnabled ||
-    currentExceptionState.whitelistEnabled;
-  labelSpan.textContent = isPaused ? statusMeta.pausedLabel : statusMeta.label;
-}
-
-function removeOptimisticAlertPills(kindClass, clickedBtn) {
-  if (clickedBtn) {
-    clickedBtn.remove();
-  }
-  document
-    .querySelectorAll(
-      `#adskip-dock-signal-bar .indew-signal-pill.${kindClass}, #adskip-subtitle-toggle .indew-ear-alert.${kindClass}`,
-    )
-    .forEach((el) => el.remove());
-
-  const signalBar = document.getElementById("adskip-dock-signal-bar");
-  if (signalBar) {
-    signalBar.hidden = signalBar.childElementCount === 0;
-  }
-  const alertsRow = document.querySelector(
-    "#adskip-subtitle-toggle .indew-ear-alerts",
-  );
-  if (alertsRow && alertsRow.childElementCount === 0) {
-    alertsRow.remove();
-  }
-  updateEarPrimaryStatusLabel();
-  lastCollapsedCardSignature = buildCollapsedCardSignature(
-    getTimelineInsightData(),
-  );
-}
-
-async function restoreAutoSkipFromSignal(clickedBtn = null) {
-  currentExceptionState.globalEnabled = true;
-  lastExceptionStateKey = buildExceptionStateKey(currentExceptionState);
-  removeOptimisticAlertPills("is-warn", clickedBtn);
-
-  const checkbox = document.getElementById("adskip-toggle");
-  if (checkbox) checkbox.checked = true;
-
-  const desc = document.querySelector(".adskip-toggle-desc");
-  if (desc) {
-    desc.innerHTML = currentExceptionState.whitelistEnabled
-      ? `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`
-      : `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
-  }
-
-  try {
-    await adskipStorage.setEnabled(true);
-    if (currentAdTimestamps.length > 0) {
-      adskipVideoMonitor.setupAdSkipMonitor(currentAdTimestamps);
-    }
-    await adskipAdDetection.syncExceptionBadges();
-    showSubtitleToast("已恢复自动跳过", "success");
-  } catch (error) {
-    lastExceptionStateKey = "";
-    lastCollapsedCardSignature = "";
-    currentExceptionState.globalEnabled = false;
-    if (checkbox) checkbox.checked = false;
-    if (desc) {
-      desc.innerHTML = `${IconManager.render("pause", "sm indew-icon-inline")}手动模式，可以点击广告区域手动跳过`;
-    }
-    renderDockHeaderMeta(getTimelineInsightData());
-    await adskipAdDetection.syncExceptionBadges().catch(() => {});
-    showSubtitleToast(`恢复自动跳过失败：${error?.message || "存储异常"}`, "error");
-  }
-}
-
-async function disableWhitelistFromSignal(upName, clickedBtn = null) {
-  if (!upName) return;
-  currentExceptionState.whitelistEnabled = false;
-  lastExceptionStateKey = buildExceptionStateKey(currentExceptionState);
-  removeOptimisticAlertPills("is-info", clickedBtn);
-
-  const checkbox = document.getElementById("adskip-whitelist-toggle");
-  if (checkbox) checkbox.checked = false;
-
-  const desc = document.querySelector(".adskip-toggle-desc");
-  if (desc && currentExceptionState.globalEnabled) {
-    desc.innerHTML = `${IconManager.render("check", "sm indew-icon-inline")}自动跳过已启用`;
-  }
-
-  try {
-    await adskipStorage.disableUploaderInWhitelist(upName);
-    await adskipAdDetection.syncExceptionBadges();
-    showSubtitleToast(`已取消 ${upName} 的白名单`, "info");
-  } catch (error) {
-    lastExceptionStateKey = "";
-    lastCollapsedCardSignature = "";
-    currentExceptionState.whitelistEnabled = true;
-    if (checkbox) checkbox.checked = true;
-    if (desc && currentExceptionState.globalEnabled) {
-      desc.innerHTML = `${IconManager.render("dot_whitelist", "sm indew-icon-inline")}白名单已启用，仅手动跳过`;
-    }
-    renderDockHeaderMeta(getTimelineInsightData());
-    await adskipAdDetection.syncExceptionBadges().catch(() => {});
-    showSubtitleToast(`取消白名单失败：${error?.message || "存储异常"}`, "error");
-  }
 }
 
 function clearDockPeekTimers() {
@@ -1533,7 +568,7 @@ function exitDockPeek() {
   window.adskipUIOpsPanel.closeOpsDrawer();
   if (userManualCollapseState === null && !savedCollapsedPreference) {
     applySmartDockCollapse(
-      resolveStatusKeyFromButton(document.getElementById("adskip-button")),
+      smResolveStatusKeyFromButton(document.getElementById("adskip-button")),
     );
     return;
   }
@@ -1609,247 +644,6 @@ function applySmartDockCollapse(statusKey) {
   applyDockCollapseDOM(shouldCollapse);
 }
 
-function renderDockSignalBar() {
-  const signalBar = document.getElementById("adskip-dock-signal-bar");
-  if (!signalBar) return;
-
-  signalBar.innerHTML = "";
-
-  if (!currentExceptionState.globalEnabled) {
-    const pausePill = document.createElement("button");
-    pausePill.type = "button";
-    pausePill.className = "indew-signal-pill is-warn";
-    pausePill.title = "自动跳过已暂停，点击恢复自动跳过";
-    pausePill.innerHTML = `${IconManager.render("pause", "xs indew-icon-inline")}<span>暂停跳过</span>${IconManager.render("close", "xs indew-pill-close")}`;
-    pausePill.addEventListener("click", (e) => {
-      e.stopPropagation();
-      restoreAutoSkipFromSignal(pausePill);
-    });
-    signalBar.appendChild(pausePill);
-  }
-
-  if (currentExceptionState.whitelistEnabled && currentExceptionState.upName) {
-    const wlPill = document.createElement("button");
-    wlPill.type = "button";
-    wlPill.className = "indew-signal-pill is-info";
-    wlPill.title = `UP主 ${currentExceptionState.upName} 在白名单中（仅手动跳过），点击取消`;
-    wlPill.innerHTML = `${IconManager.render("dot_whitelist", "xs indew-icon-inline")}<span>白名单</span>${IconManager.render("close", "xs indew-pill-close")}`;
-    wlPill.addEventListener("click", (e) => {
-      e.stopPropagation();
-      disableWhitelistFromSignal(currentExceptionState.upName, wlPill);
-    });
-    signalBar.appendChild(wlPill);
-  }
-
-  const io = currentExceptionState.introOutro;
-  if (io && io.enabled) {
-    const parts = [];
-    if (io.skipIntro && io.introDuration > 0) {
-      parts.push(`片头${io.introDuration}s`);
-    }
-    if (io.skipOutro && io.outroDuration > 0) {
-      parts.push(`片尾${io.outroDuration}s`);
-    }
-    if (parts.length > 0) {
-      const ioPill = document.createElement("button");
-      ioPill.type = "button";
-      ioPill.className = "indew-signal-pill is-subtle";
-      ioPill.title = `当前 UP 主已启用跳过${parts.join("、")}，点击打开设置`;
-      ioPill.innerHTML = `${IconManager.render("ad_skip", "xs indew-icon-inline")}<span>已跳过 ${parts.join(" / ")}</span>`;
-      ioPill.addEventListener("click", (e) => {
-        e.stopPropagation();
-        window.adskipUIOpsPanel.openOpsDrawer();
-      });
-      signalBar.appendChild(ioPill);
-    }
-  }
-
-  signalBar.hidden = signalBar.childElementCount === 0;
-}
-
-function renderCollapsedToggleCard(insightData) {
-  const toggleBtn = document.getElementById("adskip-subtitle-toggle");
-  if (!toggleBtn) return;
-  syncDockHydratingClass();
-
-  const cardSignature = buildCollapsedCardSignature(insightData);
-  if (
-    toggleBtn.childElementCount > 0 &&
-    cardSignature === lastCollapsedCardSignature
-  ) {
-    return;
-  }
-  lastCollapsedCardSignature = cardSignature;
-
-  const button = document.getElementById("adskip-button");
-  const statusKey = resolveStatusKeyFromButton(button);
-  const statusMeta = DOCK_STATUS_META[statusKey] || DOCK_STATUS_META.undetected;
-  const isUnconnectedSession =
-    (activeSessionStatus === "expired" ||
-      activeSessionStatus === "manual_logout") &&
-    (statusKey === "undetected" || statusKey === "prepare");
-  const statusLabel = isUnconnectedSession
-    ? activeSessionStatus === "expired"
-      ? "连接已失效"
-      : "已退出"
-    : resolveDockStatusLabel(statusKey, button);
-  const displayIconKey = isUnconnectedSession ? "btn_ban" : statusMeta.iconKey;
-
-  toggleBtn.innerHTML = "";
-
-  const mainRow = document.createElement("div");
-  mainRow.className = "indew-ear-main";
-
-  const iconBadge = document.createElement("span");
-  iconBadge.className = `indew-ear-status-icon status-${statusKey}`;
-  iconBadge.innerHTML = IconManager.render(displayIconKey, "xs");
-  mainRow.appendChild(iconBadge);
-
-  const labelSpan = document.createElement("span");
-  labelSpan.className = "indew-ear-status-text";
-  labelSpan.textContent = statusLabel;
-  mainRow.appendChild(labelSpan);
-
-  const staleInfo = buildStaleBadgeInfo(insightData?.time_context);
-  if (staleInfo) {
-    const staleTag = document.createElement("span");
-    staleTag.className = "indew-ear-alert is-stale";
-    const lagDays = Number(insightData?.time_context?.["发布滞后天数"] ?? NaN);
-    const shortStale = Number.isFinite(lagDays) && lagDays >= 14 ? "冷饭" : "旧闻";
-    staleTag.title = staleInfo.title;
-    staleTag.innerHTML = `${IconManager.render("stale_news", "xs indew-icon-inline")}<span>${shortStale}</span>`;
-    mainRow.appendChild(staleTag);
-  }
-
-  const valueScore =
-    typeof insightData?.value_score === "number"
-      ? insightData.value_score
-      : null;
-  if (valueScore !== null) {
-    const scoreClass =
-      valueScore >= 8 ? "high" : valueScore >= 5 ? "mid" : "low";
-    const scoreBadge = document.createElement("span");
-    scoreBadge.className = `adskip-badge-score score-${scoreClass}`;
-    scoreBadge.textContent = `${valueScore}分`;
-    scoreBadge.title = `内容评分：${valueScore}/10（点击展开手书详情）`;
-    mainRow.appendChild(scoreBadge);
-  }
-
-  toggleBtn.appendChild(mainRow);
-
-  const alertsRow = document.createElement("div");
-  alertsRow.className = "indew-ear-alerts";
-
-  if (isUnconnectedSession) {
-    const loginBtn = document.createElement("button");
-    loginBtn.type = "button";
-    loginBtn.className = "indew-ear-action-btn";
-    loginBtn.title = "点击前往登录页重新连接账号";
-    loginBtn.textContent = "去登录";
-    loginBtn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      loginBtn.blur();
-      try {
-        const targetUrl = await adskipStorage.buildWebPageUrl("login", {
-          withBindCode: false,
-          returnUrl: window.location.href,
-        });
-        window.open(targetUrl, "_blank", "noopener");
-      } catch (_err) {
-        await ensureDockReadyForOps();
-        showSubtitleToast("请打开插件弹窗重新登录或连接账号", "warning");
-      }
-    });
-    alertsRow.appendChild(loginBtn);
-  } else if (statusKey === "undetected") {
-    const detectBtn = document.createElement("button");
-    detectBtn.type = "button";
-    detectBtn.className = "indew-ear-action-btn";
-    detectBtn.title = "点击直接分析本片广告与要点";
-    detectBtn.textContent = "立即检测";
-    detectBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      detectBtn.blur();
-      adskipAdDetection.triggerManualDetectionForCurrentVideo();
-    });
-    alertsRow.appendChild(detectBtn);
-  } else if (statusKey === "no-subtitle") {
-    const transcribeBtn = document.createElement("button");
-    transcribeBtn.type = "button";
-    transcribeBtn.className = "indew-ear-action-btn";
-    transcribeBtn.title = "无原生字幕，点击查看转录消耗并确认";
-    transcribeBtn.textContent = "语音转录";
-    transcribeBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      transcribeBtn.blur();
-      requestTranscribeConfirm();
-    });
-    alertsRow.appendChild(transcribeBtn);
-  } else if (statusKey === "quota-exhausted") {
-    const topupBtn = document.createElement("button");
-    topupBtn.type = "button";
-    topupBtn.className = "indew-ear-action-btn";
-    topupBtn.title = "晨露不足已暂停自动识别广告，点击展开侧栏补给";
-    topupBtn.textContent = "去补给";
-    topupBtn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      topupBtn.blur();
-      await ensureDockReadyForOps();
-      switchDockTab("notes");
-      await renderSubtitleTimelinePanel(false);
-    });
-    alertsRow.appendChild(topupBtn);
-  }
-
-  if (!currentExceptionState.globalEnabled) {
-    const pauseBtn = document.createElement("button");
-    pauseBtn.type = "button";
-    pauseBtn.className = "indew-ear-alert is-warn";
-    pauseBtn.title = "已暂停自动跳过，点击恢复自动跳过";
-    pauseBtn.innerHTML = `${IconManager.render("pause", "xs indew-icon-inline")}<span>暂停跳过</span>${IconManager.render("close", "xs indew-pill-close")}`;
-    pauseBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      pauseBtn.blur();
-      restoreAutoSkipFromSignal(pauseBtn);
-    });
-    alertsRow.appendChild(pauseBtn);
-  }
-
-  if (currentExceptionState.whitelistEnabled && currentExceptionState.upName) {
-    const wlBtn = document.createElement("button");
-    wlBtn.type = "button";
-    wlBtn.className = "indew-ear-alert is-info";
-    wlBtn.title = `当前 UP 主（${currentExceptionState.upName}）在白名单免跳，点击取消`;
-    wlBtn.innerHTML = `${IconManager.render("dot_whitelist", "xs indew-icon-inline")}<span>白名单</span>${IconManager.render("close", "xs indew-pill-close")}`;
-    wlBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      wlBtn.blur();
-      disableWhitelistFromSignal(currentExceptionState.upName, wlBtn);
-    });
-    alertsRow.appendChild(wlBtn);
-  }
-
-  if (alertsRow.childElementCount > 0) {
-    toggleBtn.appendChild(alertsRow);
-  }
-}
-
-function syncExceptionState(state) {
-  const nextState = {
-    globalEnabled: state.globalEnabled !== false,
-    whitelistEnabled: Boolean(state.whitelistEnabled),
-    upName: String(state.upName || ""),
-    introOutro: state.introOutro || null,
-  };
-  const nextKey = buildExceptionStateKey(nextState);
-  if (nextKey === lastExceptionStateKey) {
-    return;
-  }
-  lastExceptionStateKey = nextKey;
-  currentExceptionState = nextState;
-  renderDockHeaderMeta(getTimelineInsightData());
-}
-
 function applyNotesSplitLayout() {
   const insightPane = document.getElementById("adskip-pane-insight");
   const subtitlesPane = document.getElementById("adskip-pane-subtitles");
@@ -1910,34 +704,6 @@ function switchDockTab(tabName) {
 
   if (targetTab === "notes") {
     syncSubtitleTimelineCurrentLine();
-  }
-}
-
-function renderDockHeaderMeta(insightData) {
-  mountStatusButtonIntoDock();
-  syncToggleStatusDot();
-  renderDockSignalBar();
-  renderCollapsedToggleCard(insightData);
-  applySmartDockCollapse(
-    resolveStatusKeyFromButton(document.getElementById("adskip-button")),
-  );
-
-  const reanalyzeBtn = document.getElementById("adskip-dock-reanalyze-btn");
-
-  if (reanalyzeBtn) {
-    const videoStatus = insightData?.video_status ?? null;
-    const showReanalyzeBtn =
-      videoStatus === null ||
-      videoStatus === 1 ||
-      videoStatus === 2 ||
-      videoStatus === 3;
-    reanalyzeBtn.style.display = showReanalyzeBtn ? "inline-flex" : "none";
-    const videoDuration = resolveCurrentVideoDurationSeconds(insightData);
-    const estCost = adskipStorage.calculateEstimatedAnalyzeDew(
-      "full",
-      videoDuration,
-    );
-    reanalyzeBtn.title = `重新生成完整笔记与独立审阅（预计消耗 ${estCost} 晨露，复用当前字幕）`;
   }
 }
 
@@ -2003,10 +769,13 @@ function renderSubtitleInsightPanel(insightData) {
     const hasExistingContent =
       hasTimeline || Boolean(mainPoint) || Boolean(recommendationReason);
     bodyWrap.appendChild(
-      buildInsufficientDewCard(insightData.insufficient_dew, {
-        allowAdOnlyFallback: !alreadyDetectedAds,
-        dismissible: hasExistingContent,
-      }),
+      window.adskipUICommerce.buildInsufficientDewCard(
+        insightData.insufficient_dew,
+        {
+          allowAdOnlyFallback: !alreadyDetectedAds,
+          dismissible: hasExistingContent,
+        },
+      ),
     );
   }
 
@@ -2279,7 +1048,9 @@ function renderSubtitleInsightPanel(insightData) {
 
   // 非畅享权益期已有笔记：在已展示的核心结论与前 3 条大纲下方落位柔和裁剪墙与双入口引导
   if (insightData?.truncated && (mainPoint || timeline.length > 0)) {
-    bodyWrap.appendChild(buildTruncatedWallCard(insightData));
+    bodyWrap.appendChild(
+      window.adskipUICommerce.buildTruncatedWallCard(insightData),
+    );
   }
 
   // 按当前视频真实状态展示空状态提示，避免无字幕或分析中出现误导按钮
@@ -2289,54 +1060,37 @@ function renderSubtitleInsightPanel(insightData) {
       "adskip-subtitle-insight-section adskip-insight-empty-section";
     if (showStandaloneInsufficientCard) {
       // 已在面板顶部渲染原位余额不足引导卡，空态不再重复渲染
-    } else if (videoStatus === 6) {
+    } else if (videoStatus === SM_VIDEO_STATUS.QUOTA_EXHAUSTED) {
       emptySection.appendChild(
-        buildInsufficientDewCard(insightData?.insufficient_dew, {
-          allowAdOnlyFallback: true,
-        }),
+        window.adskipUICommerce.buildInsufficientDewCard(
+          insightData?.insufficient_dew,
+          {
+            allowAdOnlyFallback: true,
+          },
+        ),
       );
       bodyWrap.appendChild(emptySection);
     } else {
-      let emptyHint = "暂无当前视频的大纲与评价数据";
-      let showAnalyzeBtn = true;
-      if (activeSessionStatus === "restricted") {
-        emptyHint =
-          "当前账号已被限制使用，暂无法自动识别广告或生成新笔记（请打开插件弹窗查看详情）";
-        showAnalyzeBtn = false;
-      } else if (activeSessionStatus === "expired") {
-        emptyHint =
-          "当前设备连接已失效，请打开插件弹窗重新登录或连接账号";
-        showAnalyzeBtn = false;
-      } else if (activeSessionStatus === "manual_logout") {
-        emptyHint =
-          "已退出当前账号，请打开插件弹窗重新登录后继续使用";
-        showAnalyzeBtn = false;
-      } else if (videoStatus === 5) {
-        emptyHint =
-          "准备中，即将自动识别广告（如需完整笔记可稍后点击生成）";
-        showAnalyzeBtn = false;
-      } else if (videoStatus === 4) {
-        emptyHint = "正在提取视频结构与要点，请稍候…";
-        showAnalyzeBtn = false;
-      } else if (videoStatus === 0) {
-        emptyHint = "当前视频无原生字幕，可点击上方按钮进行语音转录";
-        showAnalyzeBtn = false;
-      } else if (videoStatus === 7) {
-        emptyHint =
-          insightData?.blocked_user_message ||
-          "因涉及敏感内容，受安全规范限制，无法生成手书大纲与广告标记。（未消耗晨露）";
-        showAnalyzeBtn = false;
-      } else if (insightData?.failure_message) {
-        emptyHint = insightData.failure_message;
-      }
+      const currentSessionStatus =
+        window.adskipUIDockStatus.getActiveSessionStatus();
+      const emptyView = smResolveViewState(currentSessionStatus, videoStatus, {
+        blockedUserMessage: insightData?.blocked_user_message || "",
+        failureMessage: insightData?.failure_message || "",
+      });
+      let emptyHint = emptyView.emptyHint;
+      const showAnalyzeBtn = emptyView.showAnalyzeBtn;
 
-      const videoDuration = resolveCurrentVideoDurationSeconds(insightData);
+      const videoDuration =
+        window.adskipUICommerce.resolveCurrentVideoDurationSeconds(insightData);
       const estAnalyzeCost = adskipStorage.calculateEstimatedAnalyzeDew(
         "full",
         videoDuration,
       );
 
-      if (videoStatus === 0) {
+      if (
+        videoStatus === SM_VIDEO_STATUS.NO_SUBTITLE &&
+        currentSessionStatus === SESSION_STATE.ACTIVE
+      ) {
         const tCost = adskipStorage.calculateEstimatedTranscribeDew(videoDuration);
         const totalTranscribeCost = tCost + estAnalyzeCost;
         emptyHint = "当前视频无原生字幕，可语音转录并生成完整笔记";
@@ -2351,7 +1105,7 @@ function renderSubtitleInsightPanel(insightData) {
         );
         if (transcribeEmptyBtn) {
           transcribeEmptyBtn.addEventListener("click", () => {
-            requestTranscribeConfirm();
+            window.adskipUICommerce.requestTranscribeConfirm();
           });
         }
         bodyWrap.appendChild(emptySection);
@@ -2411,8 +1165,8 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
   const list = document.getElementById("adskip-subtitle-list");
   if (!panel || !list) return;
 
-  mountStatusButtonIntoDock();
-  syncToggleStatusDot();
+  window.adskipUIDockStatus.mountStatusButtonIntoDock();
+  window.adskipUIDockStatus.syncToggleStatusDot();
 
   const currentVideoId = adskipUtils.getCurrentVideoId().id || "";
   const adRanges = getCurrentAdRanges();
@@ -2470,9 +1224,9 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
   subtitleTimelineManualLock = false;
   subtitleTimelineLockedRange = null;
   insightOutlineManualLock = false;
-  renderDockHeaderMeta(insightData);
+  window.adskipUIDockStatus.renderDockHeaderMeta(insightData);
   renderSubtitleInsightPanel(insightData);
-  syncDewFooter();
+  window.adskipUICommerce.syncDewFooter();
   updateSubtitleExportButtonState();
 
   const countEl = document.getElementById("adskip-subtitle-count");
@@ -3023,8 +1777,8 @@ async function ensureSubtitleTimelineUI() {
   }
   applyStationeryAssetVars(panel);
 
-  mountStatusButtonIntoDock();
-  syncToggleStatusDot();
+  window.adskipUIDockStatus.mountStatusButtonIntoDock();
+  window.adskipUIDockStatus.syncToggleStatusDot();
   syncDockHydratingClass();
 
   if (
@@ -3053,7 +1807,7 @@ async function ensureSubtitleTimelineUI() {
   switchDockTab(currentDockTab);
   applyNotesSplitLayout();
   setupDockFullscreenAutoHide();
-  renderDockHeaderMeta(getTimelineInsightData());
+  window.adskipUIDockStatus.renderDockHeaderMeta(getTimelineInsightData());
   adskipAdDetection.syncExceptionBadges();
 
   toggleBtn.onclick = async (e) => {
@@ -3140,7 +1894,7 @@ async function ensureSubtitleTimelineUI() {
     // 双向关联后端策略真相源：Project_BILI_Tools/apps/video_insight/pipeline_policy.py
     headerReanalyzeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      requestActionWithAccessCheck("reanalyze", () =>
+      window.adskipUICommerce.requestActionWithAccessCheck("reanalyze", () =>
         triggerManualVideoAnalysis("force_reanalyze", {
           skipAccessCheck: true,
         }),
@@ -3357,10 +2111,10 @@ async function ensureSubtitleTimelineUI() {
   if (dewFooterBar && !dewFooterBar.dataset.bound) {
     dewFooterBar.dataset.bound = "1";
     dewFooterBar.addEventListener("click", () => {
-      openIndewWebPage("pay");
+      window.adskipUICommerce.openIndewWebPage("pay");
     });
   }
-  syncDewFooter();
+  window.adskipUICommerce.syncDewFooter();
 
   updateSubtitleExportButtonState();
 
@@ -3481,8 +2235,8 @@ function createLinkGenerator() {
 
   ensureSubtitleTimelineUI()
     .then(() => {
-      mountStatusButtonIntoDock();
-      syncToggleStatusDot();
+      window.adskipUIDockStatus.mountStatusButtonIntoDock();
+      window.adskipUIDockStatus.syncToggleStatusDot();
     })
     .catch((error) => {
       adskipUtils.logDebug(`[AdSkip] 初始化字幕动态轴失败: ${error.message}`);
@@ -3497,16 +2251,39 @@ window.adskipUI = {
   openOpsDrawer: (...args) => window.adskipUIOpsPanel.openOpsDrawer(...args),
   closeOpsDrawer: (...args) =>
     window.adskipUIOpsPanel.closeOpsDrawer(...args),
-  syncExceptionState,
+  syncExceptionState: (...args) =>
+    window.adskipUIDockStatus.syncExceptionState(...args),
   ensureDockReadyForOps,
   applyStationeryAssetVars,
-  syncDewFooter,
+  syncDewFooter: (...args) => window.adskipUICommerce.syncDewFooter(...args),
   notifyDewFeedback: (msg, type = "success") =>
     showSubtitleToast(msg, type, 2600),
-  openIndewWebPage,
-  requestTranscribeConfirm,
-  evaluateActionAccess,
-  requestActionWithAccessCheck,
-  maybeRevealDockOnDewExhaustedOncePerDay,
+  openIndewWebPage: (...args) =>
+    window.adskipUICommerce.openIndewWebPage(...args),
+  requestTranscribeConfirm: (...args) =>
+    window.adskipUICommerce.requestTranscribeConfirm(...args),
+  evaluateActionAccess: (...args) =>
+    window.adskipUICommerce.evaluateActionAccess(...args),
+  requestActionWithAccessCheck: (...args) =>
+    window.adskipUICommerce.requestActionWithAccessCheck(...args),
+  maybeRevealDockOnDewExhaustedOncePerDay: (...args) =>
+    window.adskipUICommerce.maybeRevealDockOnDewExhaustedOncePerDay(...args),
   refreshSubtitlePanel: (force = false) => renderSubtitleTimelinePanel(force),
+  _internal: {
+    getTimelineInsightData,
+    showSubtitleToast: (...args) => showSubtitleToast(...args),
+    isPlayerFullscreenMode,
+    syncDockHydratingClass,
+    applyDockCollapseDOM,
+    applySmartDockCollapse,
+    switchDockTab,
+    revealDockTemporarilyForNotes,
+    revealDockNowForNotes: () => {
+      userManualCollapseState = false;
+      applyDockCollapseDOM(false);
+      switchDockTab("notes");
+      renderSubtitleTimelinePanel(false);
+    },
+    triggerManualVideoAnalysis,
+  },
 };

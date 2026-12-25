@@ -362,7 +362,7 @@
 
 .adskip-split-copy:hover:not(:has(:disabled)) {
   background-color: #ed7697;
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
   box-shadow:
     inset 0 0 0 1px #ca5274,
     inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
@@ -582,7 +582,7 @@
 
 .indew-ops-panel .adskip-btn.adskip-btn-primary:hover:not(:disabled) {
   background-color: #ed7697;
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
   box-shadow:
     inset 0 0 0 1px #ca5274,
     inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
@@ -616,7 +616,7 @@
 
 .indew-ops-panel .adskip-btn.adskip-btn-secondary:hover:not(:disabled) {
   background-color: #fbf7ee;
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
   box-shadow:
     inset 0 0 0 1px #cbb697,
     inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
@@ -651,7 +651,7 @@
 
 .indew-ops-panel .adskip-btn.adskip-btn-danger:hover:not(:disabled) {
   background-color: #d86a64;
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
   box-shadow:
     inset 0 0 0 1px #b14944,
     inset 0 1px 0 1px rgba(255, 210, 204, 0.45),
@@ -897,7 +897,7 @@
 
 .indew-ops-panel .adskip-admin-btn:hover {
   background-color: #fbf7ee;
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
   box-shadow:
     inset 0 0 0 1px #cbb697,
     inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
@@ -1212,5 +1212,5 @@
 .adskip-admin-panel .adskip-remove-video-btn:hover,
 .adskip-admin-panel .adskip-warn-btn:hover,
 .adskip-admin-panel .adskip-success-btn:hover {
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
 }

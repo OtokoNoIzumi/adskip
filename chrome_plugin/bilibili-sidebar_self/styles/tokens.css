@@ -71,6 +71,7 @@
   --indew-btn-h-sm: 28px;
   --indew-btn-h-md: 34px;
   --indew-btn-h-lg: 42px;
+  --indew-btn-hover-lift: -1px;
 
   /* 2. 全局与 Dock 内部 z-index 阶梯 */
   --indew-z-drawer: 25;
@@ -368,15 +369,15 @@
 .indew-btn:not(:disabled):not([aria-busy="true"]):hover,
 .indew-btn.is-hover {
   background-color: var(--btn-fill-hover);
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
   box-shadow:
     var(--btn-ring),
     inset 0 0 0 1px var(--btn-bd),
     inset 0 1px 0 1px var(--btn-hi),
     inset 0 -3px 4px var(--btn-shade),
     0 var(--btn-d) 0 var(--btn-edge),
-    0 calc(var(--btn-d) + 5px) 10px rgba(92, 77, 73, 0.18),
-    0 calc(var(--btn-d) + 10px) 20px rgba(92, 77, 73, 0.1);
+    0 calc(var(--btn-d) + 3px) 8px rgba(92, 77, 73, 0.17),
+    0 calc(var(--btn-d) + 7px) 16px rgba(92, 77, 73, 0.09);
 }
 
 .indew-btn--ghost:not(:disabled):not([aria-busy="true"]):hover,

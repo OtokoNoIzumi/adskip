@@ -84,15 +84,6 @@
   }
 
   async function submitProUpdateAds(inputValue) {
-    const quota = await adskipStorage.getQuotaEntitlement(
-      "ad_correction",
-      true,
-    );
-    if (!quota.allowed) {
-      updateStatusDisplay(quota.message || "今日提交修正次数已用完", "warning");
-      return;
-    }
-
     const currentVideoId = adskipUtils.getCurrentVideoId().id || "";
     const bvid = currentVideoId.split("_p")[0];
     if (!bvid.startsWith("BV")) {
@@ -126,13 +117,6 @@
     });
     const result = await response.json().catch(() => ({}));
     if (result?.success) {
-      if (result.usage_deducted) {
-        await window.adskipStorage
-          .syncQuotaFromAPIResponse(result.usage_deducted)
-          .catch((e) => {
-            adskipUtils.logDebug("[AdSkip广告检测] - 同步修正额度扣减失败:", e);
-          });
-      }
       const adoptedInput =
         typeof result.new_ad_timestamps === "string"
           ? result.new_ad_timestamps

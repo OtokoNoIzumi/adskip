@@ -845,7 +845,7 @@
 
 .indew-wall-btn-primary:hover:not(:disabled) {
   background-color: #ed7697;
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
 }
 
 .indew-wall-btn-primary:active:not(:disabled) {
@@ -872,7 +872,7 @@
 
 .indew-wall-btn-secondary:hover:not(:disabled) {
   background-color: #fdf2f4;
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
 }
 
 .indew-wall-btn-secondary:active:not(:disabled) {

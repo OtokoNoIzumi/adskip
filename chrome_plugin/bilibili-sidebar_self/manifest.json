@@ -37,9 +37,13 @@
         "shared/utils.js",
         "shared/icons.js",
         "shared/storage.js",
+        "shared/accountClient.js",
+        "shared/stateMachine.js",
         "services/serviceIndex.js",
         "content/videoMonitor.js",
         "content/uiExport.js",
+        "content/uiCommerce.js",
+        "content/uiDockStatus.js",
         "content/ui.js",
         "content/uiOpsPanel.js",
         "content/adminPanel.js",
@@ -79,6 +83,7 @@
       "js": [
         "shared/utils.js",
         "shared/storage.js",
+        "shared/accountClient.js",
         "content/webBindBridge.js"
       ],
       "run_at": "document_end"

@@ -10,18 +10,8 @@
 
 "use strict";
 
-// 视频状态定义
-const VIDEO_STATUS = {
-  NO_SUBTITLE: 0, // 当前视频没字幕信息，无法识别广告
-  NO_ADS: 1, // 当前视频有字幕信息，且服务器有记录，没有广告信息
-  HAS_ADS: 2, // 当前视频有字幕信息，且服务器有记录，有广告区间
-  UNDETECTED: 3, // 当前视频有字幕信息，且服务器没有记录
-  DETECTING: 4, // 当前视频有字幕信息，且在请求服务器处理识别广告区间中
-  PREPARE: 5, // 准备状态，等待自动检测或用户操作
-  QUOTA_EXHAUSTED: 6, // 次数耗尽状态，需要等待次日重置
-  CONTENT_BLOCKED: 7, // 内容暂不支持分析，刷新后不再自动请求
-  ACCOUNT_RESTRICTED: 8, // 账号被封禁限制使用，不再自动检测
-};
+// 视频状态定义（唯一真源收口于 shared/stateMachine.js，此处保留全局常量别名兼容）
+const VIDEO_STATUS = window.adskipStateMachine.VIDEO_STATUS;
 
 const AD_DETECTION_BLOCKED_DEFAULT_LABEL = "受限未分析";
 const AD_DETECTION_BLOCKED_DEFAULT_MESSAGE =
@@ -476,6 +466,8 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
     "quota-exhausted",
     "content-blocked",
     "account-restricted",
+    "session-expired",
+    "session-logout",
   );
   button.removeAttribute("aria-disabled");
 
@@ -483,79 +475,34 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
   button.style.animation = "";
   button.removeAttribute("title");
 
-  // 设置新状态
-  switch (status) {
-    case VIDEO_STATUS.NO_SUBTITLE:
-      button.classList.add("no-subtitle");
-      button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}无字幕（点我转录）`;
-      break;
+  // 统一由 stateMachine 解析「会话态 × 视频态」→ 顶栏胶囊样式、图标、文案、提示与禁用态
+  const sessionState = window.adskipUIDockStatus.getActiveSessionStatus();
+  const viewState = window.adskipStateMachine.resolveViewState(
+    sessionState,
+    status,
+    {
+      phaseLabel: data.phase_label || "",
+      blockedUiLabel:
+        button.dataset.blockedUiLabel || AD_DETECTION_BLOCKED_DEFAULT_LABEL,
+    },
+  );
 
-    case VIDEO_STATUS.NO_ADS:
-      button.classList.add("no-ads");
-      button.innerHTML = `${IconManager.render("btn_check", "sm indew-icon-inline")}没有广告`;
-      break;
+  if (status === VIDEO_STATUS.HAS_ADS && data.ad_timestamps) {
+    button.dataset.adTimestamps = JSON.stringify(data.ad_timestamps);
+  } else {
+    delete button.dataset.adTimestamps;
+  }
 
-    case VIDEO_STATUS.HAS_ADS:
-      button.classList.add("has-ads");
-      button.innerHTML = `${IconManager.render("btn_skip", "sm indew-icon-inline")}已处理广告`;
-      const adTimestamps = data.ad_timestamps;
-      if (adTimestamps) {
-        button.dataset.adTimestamps = JSON.stringify(adTimestamps);
-      } else {
-        delete button.dataset.adTimestamps;
-      }
-      break;
-
-    case VIDEO_STATUS.UNDETECTED:
-      button.classList.add("undetected");
-      button.innerHTML = `${IconManager.render("btn_question", "sm indew-icon-inline")}点击检测广告`;
-      delete button.dataset.adTimestamps;
-      break;
-
-    case VIDEO_STATUS.DETECTING:
-      button.classList.add("detecting");
-      button.innerHTML = `${IconManager.render("btn_hourglass", "sm indew-icon-inline")}${data.phase_label || "在检测啦！"}`;
-      // 应用动画
-      button.style.animation = "adskip-pulse 1.5s infinite";
-      delete button.dataset.adTimestamps;
-      break;
-
-    case VIDEO_STATUS.PREPARE:
-      button.classList.add("prepare");
-      button.innerHTML = `${IconManager.render("btn_hourglass", "sm indew-icon-inline")}少女准备中...`;
-      button.title = "点击立即开始分析";
-      delete button.dataset.adTimestamps;
-      break;
-
-    case VIDEO_STATUS.QUOTA_EXHAUSTED:
-      button.classList.add("quota-exhausted");
-      button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}晨露不足`;
-      delete button.dataset.adTimestamps;
-      break;
-
-    case VIDEO_STATUS.CONTENT_BLOCKED:
-      button.classList.add("content-blocked");
-      button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}${button.dataset.blockedUiLabel || AD_DETECTION_BLOCKED_DEFAULT_LABEL}`;
-      button.setAttribute("aria-disabled", "true");
-      delete button.dataset.adTimestamps;
-      break;
-
-    case VIDEO_STATUS.ACCOUNT_RESTRICTED:
-      button.classList.add("account-restricted");
-      button.innerHTML = `${IconManager.render("btn_ban", "sm indew-icon-inline")}账号受限`;
-      button.title = "当前账号已被限制使用，请打开插件弹窗查看详情";
-      button.setAttribute("aria-disabled", "true");
-      delete button.dataset.adTimestamps;
-      break;
-
-    default:
-      adskipUtils.logDebug(
-        "[AdSkip广告检测] 未知状态，默认设为UNDETECTED:",
-        status,
-      );
-      button.classList.add("undetected");
-      button.innerHTML = `${IconManager.render("btn_question", "sm indew-icon-inline")}点击检测广告`;
-      delete button.dataset.adTimestamps;
+  button.classList.add(viewState.visualKey);
+  button.innerHTML = `${IconManager.render(viewState.iconKey, "sm indew-icon-inline")}${viewState.buttonLabel}`;
+  if (viewState.visualKey === "detecting") {
+    button.style.animation = "adskip-pulse 1.5s infinite";
+  }
+  if (viewState.buttonTitle) {
+    button.title = viewState.buttonTitle;
+  }
+  if (viewState.disabled) {
+    button.setAttribute("aria-disabled", "true");
   }
 
   // 存储当前状态并标记已完成首次状态水合
@@ -1645,14 +1592,6 @@ async function sendDetectionRequest(subtitleData) {
     }
 
     // 同步扣减缓存
-    if (result.usage_deducted) {
-      await adskipStorage
-        .syncQuotaFromAPIResponse(result.usage_deducted)
-        .catch((e) => {
-          adskipUtils.logDebug("[AdSkip广告检测] - 同步扣减缓存失败:", e);
-        });
-    }
-
     // 保存时间戳或白名单到本地存储（使用包含分P信息的完整videoId）
     if (newStatus === VIDEO_STATUS.HAS_ADS) {
       await adskipStorage.saveAdTimestampsForVideo(videoId, adTimestamps);
@@ -1947,15 +1886,6 @@ async function forceTranscribeForCurrentVideo(options = {}) {
       window.adskipUI?.syncDewFooter?.(transcribeResult.dew_status);
     }
 
-    // 同步听译配额扣减
-    if (transcribeResult.usage_deducted) {
-      await adskipStorage
-        .syncQuotaFromAPIResponse(transcribeResult.usage_deducted)
-        .catch((e) => {
-          adskipUtils.logDebug("[AdSkip广告检测] - 同步听译扣减失败:", e);
-        });
-    }
-
     const normalizedSubtitles = normalizeTranscribedSubtitles(
       transcribeResult.subtitles || transcribeResult.subtitle_contents || [],
     );
@@ -2021,25 +1951,11 @@ async function forceTranscribeForCurrentVideo(options = {}) {
  */
 async function triggerManualDetectionForCurrentVideo() {
   const sessStatus = await adskipStorage.getSessionStatus().catch(() => null);
-  if (sessStatus?.status === "restricted") {
-    window.adskipUI?.showSubtitleToast?.(
-      "当前账号已被限制使用，请打开插件弹窗查看详情",
-      "warning",
-    );
-    return;
-  }
-  if (sessStatus?.status === "expired") {
-    window.adskipUI?.showSubtitleToast?.(
-      "当前设备连接已失效，请打开插件弹窗重新登录或连接账号",
-      "warning",
-    );
-    return;
-  }
-  if (sessStatus?.status === "manual_logout") {
-    window.adskipUI?.showSubtitleToast?.(
-      "已退出当前账号，请打开插件弹窗重新登录后继续使用",
-      "warning",
-    );
+  const sessionBlock = window.adskipStateMachine.evaluateSessionAccess(
+    sessStatus?.status,
+  );
+  if (sessionBlock) {
+    window.adskipUI.notifyDewFeedback(sessionBlock.message, "warning");
     return;
   }
 

@@ -383,24 +383,25 @@ document.addEventListener("DOMContentLoaded", function () {
     const accountLineHtml = uidLabel
       ? `<p class="indew-panel-tip" style="margin: 4px 0 2px; font-weight: 600;">当前账号：${escapeHtml(uidLabel)}</p>`
       : "";
-    const descText =
-      String(message || "").trim() ||
-      "该账号已被限制使用，云端笔记与同步服务暂不可用。如有误判请联系作者核实，或切换其他通行证账号。";
+    const cardState = window.adskipStateMachine.resolvePopupSessionCard(
+      window.adskipStateMachine.SESSION_STATE.RESTRICTED,
+      { message },
+    );
     userStatsArea.innerHTML = `
       <div class="indew-popup-card-head">
         <div class="indew-popup-user-row">
-          <span>当前账号已被限制使用</span>
+          <span>${escapeHtml(cardState.title)}</span>
         </div>
       </div>
       ${accountLineHtml}
       <p class="indew-panel-tip" style="margin: 6px 0 10px;">
-        ${escapeHtml(descText)}
+        ${escapeHtml(cardState.desc)}
       </p>
       <button type="button" class="indew-popup-primary-btn indew-btn-full" data-role="contact-author-restricted" style="margin-bottom: 6px;">
-        联系作者核实
+        ${escapeHtml(cardState.primaryLabel)}
       </button>
       <button type="button" class="indew-popup-secondary-btn indew-btn-full" data-role="switch-account-restricted">
-        切换其他通行证账号
+        ${escapeHtml(cardState.secondaryLabel)}
       </button>
       <div class="indew-inline-status" data-role="account-inline-status" style="display: none;"></div>
     `;
@@ -453,29 +454,28 @@ document.addEventListener("DOMContentLoaded", function () {
   function renderUnauthorizedCard(options = {}) {
     if (!userStatsArea) return;
     const isManualLogout = Boolean(options.isManualLogout);
-    const titleText = isManualLogout ? "已退出当前账号" : "当前设备连接已失效";
-    const descText = isManualLogout
-      ? "原有晨露与权益已安全保存在云端。你可以重新登录通行证（如需换用其他账号，可在网页退出通行证后重新登录），或粘贴绑定码连接已有账号。"
-      : "该设备可能已在网页端退出登录。为避免误建空账号，请重新登录通行证、连接已有账号，或以新游客身份开始。";
+    const cardState = window.adskipStateMachine.resolvePopupSessionCard(
+      isManualLogout ? "manual_logout" : "expired",
+    );
 
     userStatsArea.innerHTML = `
       <div class="indew-popup-card-head">
         <div class="indew-popup-user-row">
-          <span>${escapeHtml(titleText)}</span>
+          <span>${escapeHtml(cardState.title)}</span>
         </div>
       </div>
       <p class="indew-panel-tip" style="margin: 6px 0 10px;">
-        ${escapeHtml(descText)}
+        ${escapeHtml(cardState.desc)}
       </p>
       <button type="button" class="indew-popup-primary-btn indew-btn-full" data-role="login-after-logout" style="margin-bottom: 6px;">
-        登录通行证
+        ${escapeHtml(cardState.primaryLabel)}
       </button>
       <div class="indew-account-actions">
-        <button type="button" class="indew-popup-secondary-btn${isManualLogout ? " indew-btn-full" : ""}" data-role="open-pair-panel">连接已有账号</button>
+        <button type="button" class="indew-popup-secondary-btn${cardState.showGuestRestart ? "" : " indew-btn-full"}" data-role="open-pair-panel">${escapeHtml(cardState.secondaryLabel)}</button>
         ${
-          isManualLogout
-            ? ""
-            : '<button type="button" class="indew-popup-secondary-btn" data-role="restart-guest">返回游客模式</button>'
+          cardState.showGuestRestart
+            ? `<button type="button" class="indew-popup-secondary-btn" data-role="restart-guest">${escapeHtml(cardState.guestRestartLabel)}</button>`
+            : ""
         }
       </div>
       <div class="indew-inline-panel" data-role="pair-code-panel" style="display: none;">

@@ -383,7 +383,7 @@ h1::after {
 
 .indew-popup-share-btn:hover:not(:disabled) {
   background-color: #ed7697;
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
   box-shadow:
     inset 0 0 0 1px #ca5274,
     inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
@@ -494,7 +494,7 @@ h1::after {
 
 .share-download-btn:hover {
   background-color: #fbf7ee;
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
   box-shadow:
     inset 0 0 0 1px #cbb697,
     inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
@@ -636,7 +636,7 @@ h1::after {
 
 .indew-popup-primary-btn:hover:not(:disabled) {
   background-color: #ed7697;
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
   box-shadow:
     inset 0 0 0 1px #ca5274,
     inset 0 1px 0 1px rgba(255, 224, 232, 0.55),
@@ -718,7 +718,7 @@ h1::after {
 .indew-popup-secondary-btn:hover:not(:disabled) {
   background-color: #fbf7ee;
   color: var(--indew-text-main);
-  transform: translateY(-2px);
+  transform: translateY(var(--indew-btn-hover-lift, -1px));
   box-shadow:
     inset 0 0 0 1px #cbb697,
     inset 0 1px 0 1px rgba(255, 255, 255, 0.85),
