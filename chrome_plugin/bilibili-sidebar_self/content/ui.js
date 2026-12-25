@@ -2111,7 +2111,7 @@ async function ensureSubtitleTimelineUI() {
   if (dewFooterBar && !dewFooterBar.dataset.bound) {
     dewFooterBar.dataset.bound = "1";
     dewFooterBar.addEventListener("click", () => {
-      window.adskipUICommerce.openIndewWebPage("pay");
+      window.adskipUICommerce.handleDewFooterClick();
     });
   }
   window.adskipUICommerce.syncDewFooter();

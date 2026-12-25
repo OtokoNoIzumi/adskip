@@ -144,13 +144,14 @@
   }
 
   /**
-   * 打开独立收银台或老友领礼页（携带一次性 bind_code 与当前 B 站页面回跳地址）。
+   * 打开独立收银台、老友领礼页或通行证登录页。
    * @param {"pay"|"gift"|"login"} pageType
+   * @param {{withBindCode?: boolean}} [options]
    */
-  async function openIndewWebPage(pageType) {
+  async function openIndewWebPage(pageType, options = {}) {
     try {
       const targetUrl = await adskipStorage.buildWebPageUrl(pageType, {
-        withBindCode: true,
+        withBindCode: options.withBindCode !== false,
         returnUrl: window.location.href,
       });
       window.open(targetUrl, "_blank", "noopener");
@@ -161,6 +162,29 @@
         "warning",
       );
     }
+  }
+
+  /**
+   * 侧栏底栏微条点击分流：失效/退出直达登录页，受限仅提示，正常态打开收银台。
+   */
+  async function handleDewFooterClick() {
+    const status = window.adskipUIDockStatus.getActiveSessionStatus();
+    if (status === SESSION_STATE.RESTRICTED) {
+      window.adskipUI._internal.showSubtitleToast(
+        "当前账号已被限制使用，请打开插件弹窗查看详情",
+        "warning",
+        2800,
+      );
+      return;
+    }
+    if (
+      status === SESSION_STATE.EXPIRED ||
+      status === SESSION_STATE.MANUAL_LOGOUT
+    ) {
+      await openIndewWebPage("login", { withBindCode: false });
+      return;
+    }
+    await openIndewWebPage("pay", { withBindCode: true });
   }
 
   /**
@@ -731,6 +755,7 @@
     resolveAvailableDewCount,
     resolveCurrentVideoDurationSeconds,
     openIndewWebPage,
+    handleDewFooterClick,
     ensureDewStatusSnapshotLoaded,
     syncDewFooter,
     buildInsufficientDewCard,
