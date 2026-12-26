@@ -2,7 +2,7 @@
 
 - **盘点范围**：`chrome_plugin/bilibili-sidebar_self`（全部 37 个代码/样式/页面/配置文件 + `assets/stationery/`、`icons/` 两个资源目录）
 - **真源原则**：**现行代码为唯一真源（SSOT）**。历史文档（`DESIGN_CODE.md`、`ASSET_INVENTORY.md`、`STEP2_3_REFACTOR_ROADMAP.md`）仅作对照，其中的裸色计数、部分令牌值与目录清单已落后于当前代码。
-- **规范对照**：`REFACTOR_STANDARD.md`（三层架构、拆分判定、约束三级、无构建器前端组件化立场）
+- **规范对照**：`REFACTOR_STANDARD.md`（三层架构、拆分判定、约束三级、无构建器前端组件化立场）与 [FRONTEND_MODULE_SPEC.md](file:///c:/Users/A/Project_adskip/docs/FRONTEND_MODULE_SPEC.md)（本仓模块结构、`// region`、令牌与 `git mv` 两步法标杆规范）
 - **核心策略**：**全量 MECE 目录索引防漏项 + 按反向依赖（扇入）排动刀顺序（叶子优先 → 底座后置）**；盘点阶段优先做**零污染可视化只读查阅**，不动主力环境存储。
 
 ---

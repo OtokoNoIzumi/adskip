@@ -20,8 +20,10 @@ const {
   resolveReasonMeta,
   anchorsWithin,
   anchorNoteTitle,
-  formatSegmentMarkdown,
-  formatAdHighlightMarkdown,
+  buildSegmentCopyText,
+  buildAdHighlightCopyText,
+  buildEntryCopyText,
+  renderCopyMenuItemsHtml,
   buildCopyResult,
 } = window.adskipUIExport;
 
@@ -37,7 +39,12 @@ let subtitleTimelineLockedRange = null; // { startTime, endTime }
 let insightOutlineManualLock = false;
 let insightOutlineProgrammaticScroll = false;
 let subtitleTimelineLastSubtitles = [];
-let subtitleTimelineLastMeta = { title: "", bvid: "", adRanges: [] };
+let subtitleTimelineLastMeta = {
+  title: "",
+  bvid: "",
+  uploader: "",
+  adRanges: [],
+};
 let subtitleToastTimerId = null;
 let revealedAdRangeKeys = new Set();
 let currentSubtitleCopyMode = "all";
@@ -387,9 +394,17 @@ function appendTimelineEntry(parent, entry, fallbackTime) {
   const jumpTime = Number(entry.start_time ?? fallbackTime ?? 0);
   copyBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    const kind = entryType === "practice" ? "🛠️" : "💡";
-    const copyContent = `[${formatSubtitleTime(jumpTime)}] ${kind} ${entry.text || ""}`;
-    copyTextWithToast(copyContent, "已复制此条要点");
+    const sourceMeta = {
+      ...subtitleTimelineLastMeta,
+      bvid:
+        subtitleTimelineLastMeta?.bvid ||
+        subtitleTimelineVideoId ||
+        adskipUtils.getCurrentVideoId().id,
+    };
+    copyTextWithToast(
+      buildEntryCopyText(entry, jumpTime, sourceMeta),
+      "已复制此条要点",
+    );
   });
   itemRow.appendChild(copyBtn);
   itemRow.addEventListener("click", (e) => {
@@ -939,7 +954,17 @@ function renderSubtitleInsightPanel(insightData) {
         segCopyBtn.innerHTML = `${IconManager.render("copy", "xs indew-icon-inline")}复制本段`;
         segCopyBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          copyTextWithToast(formatAdHighlightMarkdown(ad), "已复制本段内容");
+          const sourceMeta = {
+            ...subtitleTimelineLastMeta,
+            bvid:
+              subtitleTimelineLastMeta?.bvid ||
+              subtitleTimelineVideoId ||
+              adskipUtils.getCurrentVideoId().id,
+          };
+          copyTextWithToast(
+            buildAdHighlightCopyText(ad, sourceMeta),
+            "已复制本段内容",
+          );
         });
         segTopRow.appendChild(segCopyBtn);
         segHeader.appendChild(segTopRow);
@@ -998,7 +1023,14 @@ function renderSubtitleInsightPanel(insightData) {
       segCopyBtn.innerHTML = `${IconManager.render("copy", "xs indew-icon-inline")}复制本段`;
       segCopyBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        const md = formatSegmentMarkdown(segment, visualAnchors);
+        const sourceMeta = {
+          ...subtitleTimelineLastMeta,
+          bvid:
+            subtitleTimelineLastMeta?.bvid ||
+            subtitleTimelineVideoId ||
+            adskipUtils.getCurrentVideoId().id,
+        };
+        const md = buildSegmentCopyText(segment, visualAnchors, sourceMeta);
         copyTextWithToast(md, "已复制本段内容");
       });
       segTopRow.appendChild(segCopyBtn);
@@ -1217,6 +1249,11 @@ async function renderSubtitleTimelinePanel(forceRefresh = false) {
   subtitleTimelineLastMeta = {
     title: subtitleData?.title || document.title || "",
     bvid: subtitleData?.bvid || currentVideoId || "",
+    uploader: String(
+      subtitleData?.owner?.name ||
+        document.querySelector(".up-name")?.textContent ||
+        "",
+    ).trim(),
     adRanges,
   };
   list.innerHTML = "";
@@ -1581,7 +1618,9 @@ function updateSubtitleExportButtonState() {
     } else if (itemMeta) {
       item.title = itemMeta.tip;
     }
-    item.classList.toggle("active", item.dataset.mode === effectiveMode);
+    const isActive = item.dataset.mode === effectiveMode;
+    item.classList.toggle("active", isActive);
+    item.setAttribute("aria-pressed", isActive ? "true" : "false");
   });
 }
 
@@ -1599,7 +1638,6 @@ function executeSubtitleCopy(mode) {
     subtitleTimelineLastMeta,
     insightData,
     subtitleTimelineLastSubtitles,
-    subtitleTimelineLastMeta.adRanges,
   );
   let toastMsg = "已复制要点与字幕";
   if (targetMode === "all") {
@@ -1751,24 +1789,8 @@ async function ensureSubtitleTimelineUI() {
                 <button id="adskip-dew-footer-bar" class="indew-dew-footer-bar" type="button" title="点击查看晨露与套餐">添置晨露</button>
                 <div class="adskip-split-copy" id="adskip-split-copy">
                     <button id="adskip-copy-primary-btn" class="adskip-copy-primary-btn" type="button">${IconManager.render("export_md", "sm indew-icon-inline")}复制全部</button>
-                    <button id="adskip-copy-menu-btn" class="adskip-copy-menu-btn" type="button" title="选择复制模式">▾</button>
-                    <div id="adskip-copy-menu" class="adskip-copy-menu">
-                        <button type="button" class="adskip-copy-menu-item" data-mode="all">
-                            <span class="mode-title">${IconManager.render("export_md", "sm indew-icon-inline")}复制全部</span>
-                            <span class="mode-desc">要点与字幕，略去纯广告</span>
-                        </button>
-                        <button type="button" class="adskip-copy-menu-item" data-mode="all_no_ad">
-                            <span class="mode-title">${IconManager.render("ad_skip", "sm indew-icon-inline")}不含广告</span>
-                            <span class="mode-desc">正片要点与字幕，全去广告</span>
-                        </button>
-                        <button type="button" class="adskip-copy-menu-item" data-mode="summary">
-                            <span class="mode-title">${IconManager.render("tab_notes", "sm indew-icon-inline")}仅要点</span>
-                            <span class="mode-desc">结论、评分与时间轴</span>
-                        </button>
-                        <button type="button" class="adskip-copy-menu-item" data-mode="subtitles">
-                            <span class="mode-title">${IconManager.render("tab_subtitles", "sm indew-icon-inline")}完整字幕</span>
-                            <span class="mode-desc">未删减原文（含广告）</span>
-                        </button>
+                    <button id="adskip-copy-menu-btn" class="adskip-copy-menu-btn" type="button" title="选择复制模式" aria-expanded="false" aria-controls="adskip-copy-menu">▾</button>
+                    <div id="adskip-copy-menu" class="adskip-copy-menu" role="group" aria-label="导出模式">${renderCopyMenuItemsHtml()}
                     </div>
                 </div>
             </footer>
@@ -1939,6 +1961,9 @@ async function ensureSubtitleTimelineUI() {
         const activeCopyMenu = document.getElementById("adskip-copy-menu");
         if (activeCopyMenu && activeCopyMenu.classList.contains("open")) {
           activeCopyMenu.classList.remove("open");
+          document
+            .getElementById("adskip-copy-menu-btn")
+            ?.setAttribute("aria-expanded", "false");
           return;
         }
         if (isEditableTarget(e.target) || isPlayerFullscreenMode()) {
@@ -2065,7 +2090,10 @@ async function ensureSubtitleTimelineUI() {
   if (primaryBtn && !primaryBtn.dataset.bound) {
     primaryBtn.dataset.bound = "1";
     primaryBtn.addEventListener("click", () => {
-      if (copyMenu) copyMenu.classList.remove("open");
+      if (copyMenu) {
+        copyMenu.classList.remove("open");
+        menuBtn?.setAttribute("aria-expanded", "false");
+      }
       executeSubtitleCopy(currentSubtitleCopyMode);
     });
   }
@@ -2074,7 +2102,8 @@ async function ensureSubtitleTimelineUI() {
     menuBtn.dataset.bound = "1";
     menuBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      copyMenu.classList.toggle("open");
+      const isOpen = copyMenu.classList.toggle("open");
+      menuBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
     });
 
     copyMenu.querySelectorAll(".adskip-copy-menu-item").forEach((item) => {
@@ -2086,6 +2115,7 @@ async function ensureSubtitleTimelineUI() {
           ? chosenMode
           : "all";
         copyMenu.classList.remove("open");
+        menuBtn.setAttribute("aria-expanded", "false");
         updateSubtitleExportButtonState();
         await adskipStorage.setSubtitleCopyMode(currentSubtitleCopyMode);
         executeSubtitleCopy(currentSubtitleCopyMode);
@@ -2102,6 +2132,9 @@ async function ensureSubtitleTimelineUI() {
           (!splitWrap || !splitWrap.contains(e.target))
         ) {
           activeMenu.classList.remove("open");
+          document
+            .getElementById("adskip-copy-menu-btn")
+            ?.setAttribute("aria-expanded", "false");
         }
       });
     }

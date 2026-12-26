@@ -9,6 +9,7 @@
 "use strict";
 
 (function () {
+  // region 常量状态
   const INSIGHT_SUB_PREFIX = "insight_";
   const BACKDROP_ID = "indew-admin-backdrop";
   const PANEL_ID = "adskip-admin-panel";
@@ -19,6 +20,9 @@
   let activeToastTimer = null;
   let activeEscHandler = null;
   let toastSeq = 0;
+  // endregion
+
+  // region 基础工具
 
   /**
    * 转义 HTML 特殊字符，防止视频标题、字幕或报错信息破坏模板结构。
@@ -178,7 +182,9 @@
         return { label: status || "未知", toneClass: "" };
     }
   }
+  // endregion
 
+  // region 反馈组件
   /**
    * 在面板内顶部展示统一提示条。
    * @param {string} message 提示内容
@@ -374,7 +380,9 @@
       });
     });
   }
+  // endregion
 
+  // region 弹窗主控
   /**
    * 打开或关闭「未晞手书 · 诊断与管理」弹窗。
    */
@@ -669,7 +677,9 @@
     // 默认激活「API 诊断」，打开弹窗即自动并行加载
     Promise.all([loadCredentialInfo(), loadSubtitleInfo()]);
   }
+  // endregion
 
+  // region 子页逻辑
   /**
    * 加载「常规与状态」Tab 运行态信息。
    */
@@ -1231,6 +1241,7 @@
       );
     }
   }
+  // endregion
 
   window.adskipAdmin = {
     showAdminPanel,

@@ -9,6 +9,7 @@
 (function (globalScope) {
   "use strict";
 
+  // region 常量状态
   const CACHE_KEY = "adskip_search_subtitle_cache";
   const CACHE_TTL_MS = 60 * 60 * 1000;
   const CACHE_FLUSH_DEBOUNCE_MS = 300;
@@ -68,7 +69,9 @@
   const processedHoverBVs = new Set();
   // bv -> Map<HTMLElement, adapter>
   const bvToCards = new Map();
+  // endregion
 
+  // region 适配器管理
   function getStorage() {
     return globalScope.adskipStorage;
   }
@@ -182,8 +185,9 @@
   function getActiveAdapters() {
     return [...activeAdapters];
   }
+  // endregion
 
-  // region 字幕缓存（内存 Map + 防抖落盘，消除并发读写覆写竞态）
+  // region 字幕缓存
   function scheduleCacheFlush() {
     if (cacheFlushTimer !== null) {
       clearTimeout(cacheFlushTimer);
@@ -251,7 +255,7 @@
   }
   // endregion
 
-  // region 开关与已读集合加载（统一走 adskipStorage 单一真源）
+  // region 开关与已读
   async function loadSettings() {
     const storage = getStorage();
     autoPrecheckEnabled = Boolean(await storage.getSearchPrecheck());
@@ -279,7 +283,7 @@
   }
   // endregion
 
-  // region 角标渲染与三级优先级（广告 > 已读 > 无字幕）
+  // region 角标渲染
   function markCardHost(card, adapter) {
     card.classList.add("indew-card-host");
     card.dataset.indewAdapter = adapter.name;
@@ -396,7 +400,7 @@
   }
   // endregion
 
-  // region 字幕预检视口懒触发 + 降并发礼让队列
+  // region 字幕队列
   async function fetchSubtitleStatus(bv) {
     try {
       const viewResp = await fetch(
@@ -537,7 +541,7 @@
   }
   // endregion
 
-  // region 两阶段零阻塞空闲帧管线 + 单一 MutationObserver
+  // region 扫描与监听
   function processCard(card, adapter, options = {}) {
     if (!card || card.nodeType !== Node.ELEMENT_NODE || !card.isConnected) {
       return;
@@ -804,6 +808,7 @@
   }
   // endregion
 
+  // region 挂载入口
   async function mountForCurrentPage() {
     if (isMounted) return getActiveAdapters();
     const matched = resolveAdapters(window.location);
@@ -826,6 +831,7 @@
 
     return getActiveAdapters();
   }
+  // endregion
 
   globalScope.adskipCardMarker = {
     registerAdapter,

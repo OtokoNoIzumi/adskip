@@ -5,12 +5,15 @@
 (function (globalScope) {
   "use strict";
 
+  // region 常量配置
   const SHARE_TARGET_URL = "https://indew.izumitech.com/?source=share_poster";
   const POSTER_FONT_FAMILY =
     '"LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
   const SERIF_FONT_FAMILY =
     '"Georgia", "Times New Roman", "Songti SC", "Noto Serif SC", serif';
+  // endregion
 
+  // region 资源与数据
   /**
    * 去除配置文案开头/末尾的系统扁平 Emoji，保持刊物排版洁净
    * @param {string} text
@@ -152,7 +155,9 @@
       return null;
     }
   }
+  // endregion
 
+  // region 绘制工具
   /**
    * 绘制圆角矩形路径
    */
@@ -321,7 +326,9 @@
     }
     ctx.fillText(text, x, y);
   }
+  // endregion
 
+  // region 海报绘制
   /**
    * 生成「白露未晞 · 把时间还给自己」出版物级手账明信片 PNG Blob
    * @param {Object} userStats
@@ -675,7 +682,9 @@
       });
     }
   }
+  // endregion
 
+  // region 页面挂载
   /**
    * 展示生成的分享海报及下载按钮（下载按钮复用 .indew-btn 统一皮肤）
    * @param {HTMLElement} shareStatus
@@ -754,6 +763,7 @@
       }
     });
   }
+  // endregion
 
   globalScope.IndewSharePoster = { mount };
 })(window);

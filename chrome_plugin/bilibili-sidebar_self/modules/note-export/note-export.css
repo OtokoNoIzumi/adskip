@@ -39,8 +39,14 @@
   transition: background var(--indew-dur-fast) ease;
 }
 
-.adskip-copy-menu-item:hover {
+.adskip-copy-menu-item:hover,
+.adskip-copy-menu-item:focus-visible {
   background: var(--indew-bg-tint);
+}
+
+.adskip-copy-menu-item:focus-visible {
+  outline: 2px solid var(--indew-brand-plum);
+  outline-offset: -2px;
 }
 
 .adskip-copy-menu-item.active {
@@ -74,6 +80,6 @@
 .adskip-copy-menu-item .mode-desc {
   min-width: 0;
   text-align: right;
-  font-size: 10px;
-  color: var(--indew-text-muted);
+  font-size: 11px;
+  color: var(--indew-text-meta);
 }
