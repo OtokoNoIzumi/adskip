@@ -1,5 +1,5 @@
 /**
- * uiExport.js - 笔记与字幕同构导出能力模块
+ * modules/note-export/noteExport.js - 笔记与字幕同构导出能力模块
  * 负责时间格式化、审阅批注/冷饭信号格式化与四档 Markdown/字幕导出拼接
  */
 
@@ -220,8 +220,11 @@
       .trim();
     lines.push(`# ${cleanTitle || meta?.bvid || "B站视频笔记"}`);
     if (meta?.bvid) {
-      const cleanBv = String(meta.bvid).split("_p")[0];
-      lines.push(`> 来源：https://www.bilibili.com/video/${cleanBv}`);
+      const cleanId = String(meta.bvid).trim();
+      const sourceUrl = /^ep/i.test(cleanId)
+        ? `https://www.bilibili.com/bangumi/play/${cleanId}`
+        : `https://www.bilibili.com/video/${cleanId.split("_p")[0]}`;
+      lines.push(`> 来源：${sourceUrl}`);
     }
     if (valueScore !== null) {
       lines.push(`> 综合评分：**${valueScore} / 10**`);
@@ -365,10 +368,6 @@
       text: summaryText || subtitleRes.text || "",
       omittedCount: subtitleRes.omittedCount,
     };
-  }
-
-  function formatCopyPayload(mode, meta, insightData, subtitles, adRanges) {
-    return buildCopyResult(mode, meta, insightData, subtitles, adRanges).text;
   }
 
   window.adskipUIExport = {

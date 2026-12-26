@@ -1,0 +1,63 @@
+/* ==========================================================================
+ * 未晞手书 · 分享海报预览与状态卡样式
+ * 职责：对应 modules/share-poster/sharePoster.js（Popup 独立业务能力）
+ * 约束：色值、间距、圆角与投影统一消费 styles/tokens.css 令牌；下载按钮复用 .indew-btn
+ * ========================================================================== */
+
+.share-status-box {
+  margin-top: var(--indew-space-3);
+  padding: var(--indew-space-3) var(--indew-space-2);
+  border-radius: var(--indew-radius-lg);
+  font-size: 12px;
+  text-align: center;
+  background: var(--indew-surface-bg);
+  border: 1px dashed var(--indew-border-strong);
+  border-left: 3px solid var(--indew-brand-plum);
+  color: var(--indew-text-heading);
+}
+
+.share-status-box[hidden] {
+  display: none;
+}
+
+.share-status-box.is-loading {
+  background: var(--indew-warning-bg);
+  border-left-color: var(--indew-warning-border);
+  color: var(--indew-warning);
+}
+
+.share-status-box.is-success {
+  background: var(--indew-bg-paper);
+  border-left-color: var(--indew-brand-plum);
+  color: var(--indew-text-heading);
+}
+
+.share-status-box.is-error {
+  background: var(--indew-danger-bg);
+  border-left-color: var(--indew-danger);
+  color: var(--indew-danger);
+}
+
+.share-preview-img {
+  max-width: 276px;
+  width: 100%;
+  border-radius: var(--indew-radius-lg);
+  margin: var(--indew-space-1) auto var(--indew-space-3);
+  display: block;
+  border: 1px solid var(--indew-border-strong);
+  box-shadow: var(--indew-shadow-soft);
+}
+
+.share-actions-row {
+  text-align: center;
+  margin-top: var(--indew-space-1);
+}
+
+.share-success-note {
+  margin-top: var(--indew-space-2);
+  font-size: 12px;
+  color: var(--indew-text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--indew-space-1);
+}

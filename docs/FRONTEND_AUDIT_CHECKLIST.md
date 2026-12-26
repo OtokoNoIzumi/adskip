@@ -13,10 +13,21 @@
 
 | 档位 | 定位 | 反向依赖特征 | 包含模块 |
 |------|------|--------------|----------|
-| **MVP0** | **零/单一入口叶子模块（最先动刀清障）** | 0 个或仅 1 个调用点，改坏/下线几乎不波及其他模块 | `content/adminPanel.js` + `styles/admin-panel.css`、`content/webBindBridge.js`、~~`content/searchPrecheck.js`~~（✅ 已重构迁出至 `modules/card-marker/`）、`pages/sharePoster.js`、`content/uiExport.js` |
+| **MVP0** | **零/单一入口叶子模块（✅ 已全部完成）** | 0 个或仅 1 个调用点，改坏/下线几乎不波及其他模块 | ~~`adminPanel.js`~~（✅ `modules/admin-panel/`）、~~`webBindBridge.js`~~（✅ `core/bridge/`）、~~`searchPrecheck.js`~~（✅ `modules/card-marker/`）、~~`sharePoster.js`~~（✅ `modules/share-poster/`）、~~`uiExport.js`~~（✅ `modules/note-export/`） |
 | **MVP1** | **独立页面与外围抽屉** | 无其他核心业务模块反向依赖，只需对齐共享底座接口 | `pages/popup.html` / `popup.js` / `styles/popup.css`、`pages/options.html` / `options.js` / `optionsAccount.js` / `styles/options.css`、`content/uiOpsPanel.js` / `styles/ops-drawer.css` |
 | **MVP2** | **视频页核心业务协同环** | 模块间存在双向协作（侧栏 ↔ 状态 ↔ 商业化 ↔ 检测），须摸清边界后再改 | `content/uiCommerce.js`、`content/uiDockStatus.js`、`content/ui.js`、`styles/dock-layout.css`、`styles/notes-stream.css`、`styles/theme-stationery.css`、`styles/adDetection.css`、`content/videoMonitor.js`、`content/adDetection.js`、`content/core.js` |
 | **MVP3** | **高扇入核心底座与全局真源（最后收口）** | 全仓强依赖，牵一发动全身；等外围调用点全部摸清后再统一收口 | `styles/tokens.css`、`styles/icons.css`、`shared/icons.js`、`shared/stateMachine.js`、`shared/accountClient.js`、`shared/storage.js`、`shared/utils.js`、`shared/communication.js`、`services/serviceIndex.js`、`background.js`、`manifest.json`、`assets/stationery/`、`icons/` |
+
+### 目标「搬家式整理」目录蓝图（新旧物理隔离）
+
+- **新房子（已完成重构的新代码，0 混装）**：
+  - `core/` — 工程能力层（跨页复用基础设施）：`core/bridge/`（✅ `webBindBridge.js`）、`core/storage/`、`core/bilibili/`、`core/utils/`（以及后续独立排期的 `core/telemetry/` 一方轻埋点底座）
+  - `modules/` — 业务能力层（JS + CSS 内聚）：`card-marker/`（✅）、`admin-panel/`（✅）、`share-poster/`（✅）、`note-export/`（✅）、`ops-drawer/`（MVP1）、`playback-dock/`（MVP2）
+  - `views/` — 独立扩展页面薄壳：`views/popup/`、`views/options/`
+- **旧房子（待搬空清单，收官时归零）**：`shared/`、`services/`、`content/`、`pages/`；`styles/` 业务样式全部属地化搬走后，**最终仅保留全站公共底座 `styles/tokens.css` 与 `styles/icons.css`**。
+- **跨端后续独立项（不塞入本轮前端搬家）**：
+  - `core/telemetry/` 一方轻埋点底座（前后端协同，严守不采集未分析浏览历史红线）；
+  - `https://indew.izumitech.com/` 官网首页落地页（按设备引导安装，承接已发出的分享海报二维码；根路由欢迎语已先行改为 `InDew API Service is running!`）。
 
 ---
 
@@ -43,16 +54,16 @@
 | Check | 路径 | 归属层 | 反向依赖（谁依赖它） | 档位 | 盘点要点 |
 |:---:|------|--------|----------------------|:---:|----------|
 | - [ ] | `content/adDetection.js` | 业务能力层 | `core.js`、`ui.js`、`uiDockStatus.js`、`uiCommerce.js`、`uiOpsPanel.js`、`adminPanel.js` | MVP2 | `updateVideoStatus` 收口状态与 `button.dataset` 缓存；仅注释提及与 `adminPanel` 字段兼容 |
-| - [ ] | `content/adminPanel.js` | 1.x 遗留调试弹窗 | 仅 `uiOpsPanel.js:749` 一处调用（`adskipAdmin.showAdminPanel()`） | **MVP0** | **无核心反向依赖**；存在 `adskip_insight_*` 混入广告列表 bug 与失效的 1.x 退出逻辑 |
+| - [x] | `content/adminPanel.js` | 1.x 遗留调试弹窗 | 仅 `uiOpsPanel.js:749` 一处调用（`adskipAdmin.showAdminPanel()`） | **MVP0** | ✅ 已迁至 `modules/admin-panel/`（空壳暂留对比） |
 | - [ ] | `content/core.js` | 业务流程层 | 视频页入口脚本，无外部调用 | MVP2 | 核对启动主干是否读起来像产品步骤序列，是否混入工程细节 |
 | - [x] | `content/searchPrecheck.js` | 独立业务子系统 | 无（已删旧混装入口） | **MVP0** | ✅ 已删旧混装入口，迁至 `modules/card-marker/`（已完成首个独立 MVP 模块样板） |
 | - [ ] | `content/ui.js` | 业务流程 + 能力混杂 | `core.js`、`adDetection.js`、`uiCommerce.js`、`uiDockStatus.js`、`uiOpsPanel.js`、`adminPanel.js` | MVP2 | 约 2300 行，混有骨架、分栏、字幕轴、空态、贴图注入；含 Slice 7/8 预留位 |
 | - [ ] | `content/uiCommerce.js` | 业务能力层 | `ui.js`、`uiDockStatus.js`、`adDetection.js` | MVP2 | `ACTION_ACCESS_RULES` 对象化门控（后续 Decision 新动作挂接位） |
 | - [ ] | `content/uiDockStatus.js` | 业务能力层 | `ui.js`、`uiCommerce.js`、`adDetection.js` | MVP2 | `applySessionStatusToDock` 仍把受限写回按钮 `ACCOUNT_RESTRICTED` |
-| - [ ] | `content/uiExport.js` | 业务能力 / 工具 | `ui.js`、`uiDockStatus.js` | **MVP0** | 边界最干净的导出与冷饭徽标模块，低风险可先检查 |
+| - [x] | `content/uiExport.js` | 业务能力 / 工具 | `ui.js`、`uiDockStatus.js` | **MVP0** | ✅ 已迁至 `modules/note-export/`（空壳暂留对比） |
 | - [ ] | `content/uiOpsPanel.js` | 业务能力层 | `ui.js`、`uiCommerce.js`、`uiDockStatus.js` | MVP1 | 设置抽屉交互；内部含管理员入口（调用 `adminPanel.js`）；仍用旧按钮皮肤 `adskip-btn-*` |
 | - [ ] | `content/videoMonitor.js` | 业务能力层 | `adDetection.js`、`core.js`、`uiDockStatus.js` | MVP2 | 播放监控与进度条广告标记（需用真实有广告视频验证） |
-| - [ ] | `content/webBindBridge.js` | 独立桥接脚本 | 无（仅 `manifest.json` 注入 `/pay` `/gift` `/auth/*`） | **MVP0** | 0 反向依赖；确认同源换票与 `data-indew-ext-installed` 打标 |
+| - [x] | `content/webBindBridge.js` | 工程能力层（跨端桥接） | 无（仅 `manifest.json` 注入 `/pay` `/gift` `/auth/*`） | **MVP0** | ✅ 已迁至 `core/bridge/webBindBridge.js`（空壳暂留对比） |
 
 ### `modules/card-marker/`（7 个 · ✅ 首个已完成重构的独立 MVP 模块）
 
@@ -211,14 +222,15 @@ location.reload();
 - [ ] **后续备忘（并入 MVP3 `storage.js`）**：`saveAdTimestampsForVideo` 在番剧页未拿到普通视频标题时回落写为「未知视频」，且番剧页双键（`ep828751` + `BV1eS411A7uT`）在列表里并列展示，后续可由 `storage.js` 统一传参 `videoInfo` 并收口键归一策略。
 - [x] **本站拍板方向**：作为 `modules/` 第二个重构样板收官；功能保持轻维护、视觉 100% 统一。
 
-#### 站 0-B：`content/webBindBridge.js`
+#### 站 0-B：`content/webBindBridge.js` → ✅ 已重构迁入 `core/bridge/webBindBridge.js`
 
-- **反向依赖**：0（仅在 `/pay`、`/gift`、`/auth/*` 注入）。
+- **归属层**：工程能力层（跨端通信桥接基础设施），0 反向依赖。
+- **旧文件处理**：`content/webBindBridge.js` 暂留迁移说明空壳供 IDE 对比差异。
 
-- [ ] 在 `http://localhost:2233/pay` 或 `http://127.0.0.1:2233/pay`（或线上对应页）确认根节点写入 `data-indew-ext-installed="true"`。
-- [ ] 核对 `/gift` 与 `/auth/*` 页面探测标记正常。
-- [ ] 核对 `INDEW_BIND_REQUEST` / `INDEW_BIND_ACK` 的来源校验与同源 `baseUrlOverride`（避免本地 2233 与线上环境错配）。
-- [ ] **本站拍板方向**：`__________________________`
+- [x] 已迁入 `core/bridge/webBindBridge.js` 并更新 `manifest.json` 注入路径。
+- [x] 已移除多余的 `adskipStorage.exchangePairingCode` 存在性兜底（`manifest.json` 保证依赖先行加载）。
+- [x] 保留同源 `event.origin` 校验与 `baseUrlOverride: window.location.origin` 防跨环境错配。
+- [x] **本站拍板方向**：作为 `core/` 工程能力层首个落位文件收官。
 
 #### 站 0-C：`content/searchPrecheck.js` → ✅ 已重构为 `modules/card-marker/`
 
@@ -233,21 +245,25 @@ location.reload();
 - [ ] **遗留备忘（并入后续 MVP3 `storage.js` 收口）**：字幕缓存键 `adskip_search_subtitle_cache` 仍直写 `chrome.storage.local` 且损坏缓存 `JSON.parse` 未兜底。
 - [x] **本站拍板方向**：作为新目录 `modules/` 的首个标准样板收官；后续 Decision 5W1H 卡片信号签直接按 `README.md` 槽位扩展。
 
-#### 站 0-D：`pages/sharePoster.js`
+#### 站 0-D：`pages/sharePoster.js` → ✅ 已重构迁入 `modules/share-poster/`
 
-- **反向依赖**：仅 `popup.js:1032` 一处调用（`IndewSharePoster.mount`）。
+- **归属层**：业务能力层（Popup 独立业务模块，含 `sharePoster.js` + `share-poster.css`）。
+- **旧文件处理**：`pages/sharePoster.js` 暂留迁移说明空壳；原 `styles/popup.css` 中 115 行分享海报样式（含重复手写下载按钮）已清理。
 
-- [ ] 触发分享海报，检查绘制中、成功、失败三种状态与文案反馈。
-- [ ] 记录 canvas 内自管的色值与字体清单（目前未走 `tokens.css` 真源）。
-- [ ] **本站拍板方向**：`__________________________`
+- [x] 二维码目标链接切换为官网 `https://indew.izumitech.com/?source=share_poster`，移除第三方 `api.counterapi.dev` 计数请求。
+- [x] 提升页脚「扫码洁净观影」及右下角 `Recorded by` 署名在苇叶水彩上的墨色对比度与纸色柔光可读性。
+- [x] 配套 `share-poster.css` 统一消费 `tokens.css` 令牌，下载按钮改用 `.indew-btn`，移除 `typeof chrome` / `typeof IndewSharePoster` 兜底与内联 `style.display`。
+- [x] **本站拍板方向**：收官；后续配合官网 `/` 落地页与 `core/telemetry/` 一方轻埋点闭环。
 
-#### 站 0-E：`content/uiExport.js`
+#### 站 0-E：`content/uiExport.js` → ✅ 已重构迁入 `modules/note-export/`
 
-- **反向依赖**：仅 `ui.js`、`uiDockStatus.js`。
+- **归属层**：业务能力层（`noteExport.js` + `note-export.css`）。
+- **旧文件处理**：`content/uiExport.js` 暂留迁移说明空壳；原 `styles/notes-stream.css` 中导出弹出菜单样式已迁出。
 
-- [ ] 逐个点击复制菜单全部 4 种导出模式，核对 Markdown 格式、字段完整度与 Toast 提示。
-- [ ] 核对 `buildStaleBadgeInfo` 冷饭/旧闻徽标阈值与文案，确认无混入 DOM 或网络副作用。
-- [ ] **本站拍板方向**：`__________________________`
+- [x] 修复导出菜单偏窄时左侧「复制全 / 部」标题折行 bug（`white-space: nowrap; flex-shrink: 0;` + 右侧描述 `text-align: right;`）。
+- [x] 修复 Markdown 导出头来源链接兼容番剧 `ep` 剧集（`/bangumi/play/ep...`）。
+- [x] 配套 `note-export.css` 统一消费 `tokens.css` 令牌（0 裸 `#hex` / 0 裸 `z-index`）；移除未使用死函数 `formatCopyPayload`。
+- [x] **本站拍板方向**：MVP0 全部 5 站收官，下一步转入 MVP1（站 1-A 运维抽屉 / 站 1-B Popup / 站 1-C Options）。
 
 ---
 

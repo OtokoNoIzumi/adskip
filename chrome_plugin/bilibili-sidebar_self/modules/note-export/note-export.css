@@ -1,0 +1,79 @@
+/* ==========================================================================
+ * 未晞手书 · 笔记与字幕导出菜单样式
+ * 职责：对应 modules/note-export/noteExport.js 的四档导出弹出菜单
+ * 约束：色值、间距、圆角、阴影与层级统一消费 styles/tokens.css 令牌
+ * ========================================================================== */
+
+.adskip-copy-menu {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + var(--indew-space-2));
+  left: 0;
+  right: 0;
+  background: var(--indew-bg-paper);
+  border: 1px solid var(--indew-border-strong);
+  border-radius: var(--indew-radius-lg);
+  box-shadow: var(--indew-shadow-soft);
+  padding: var(--indew-space-1);
+  z-index: var(--indew-z-export-menu);
+  flex-direction: column;
+  gap: 2px;
+}
+
+.adskip-copy-menu.open {
+  display: flex;
+}
+
+.adskip-copy-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--indew-space-2);
+  width: 100%;
+  border: none;
+  border-radius: var(--indew-radius-md);
+  background: transparent;
+  padding: 7px var(--indew-space-2);
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--indew-dur-fast) ease;
+}
+
+.adskip-copy-menu-item:hover {
+  background: var(--indew-bg-tint);
+}
+
+.adskip-copy-menu-item.active {
+  background: var(--indew-bg-tint);
+}
+
+.adskip-copy-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.adskip-copy-menu-item:disabled:hover {
+  background: transparent;
+}
+
+.adskip-copy-menu-item .mode-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--indew-space-1);
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--indew-text-main);
+}
+
+.adskip-copy-menu-item.active .mode-title {
+  color: var(--indew-brand-ink);
+}
+
+.adskip-copy-menu-item .mode-desc {
+  min-width: 0;
+  text-align: right;
+  font-size: 10px;
+  color: var(--indew-text-muted);
+}

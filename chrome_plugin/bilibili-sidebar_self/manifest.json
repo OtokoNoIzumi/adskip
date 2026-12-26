@@ -43,7 +43,7 @@
         "shared/stateMachine.js",
         "services/serviceIndex.js",
         "content/videoMonitor.js",
-        "content/uiExport.js",
+        "modules/note-export/noteExport.js",
         "content/uiCommerce.js",
         "content/uiDockStatus.js",
         "content/ui.js",
@@ -59,6 +59,7 @@
         "styles/ops-drawer.css",
         "modules/admin-panel/admin-panel.css",
         "styles/notes-stream.css",
+        "modules/note-export/note-export.css",
         "styles/theme-stationery.css",
         "styles/adDetection.css",
         "modules/card-marker/card-marker.css"
@@ -137,7 +138,7 @@
         "shared/utils.js",
         "shared/storage.js",
         "shared/accountClient.js",
-        "content/webBindBridge.js"
+        "core/bridge/webBindBridge.js"
       ],
       "run_at": "document_end"
     }

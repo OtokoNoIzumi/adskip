@@ -1,6 +1,7 @@
 /**
- * webBindBridge.js - 独立收银台与老友领礼页一键回绑桥接脚本
- * 负责监听页面 postMessage（INDEW_BIND_REQUEST），调用扩展 storage 换取会话并回执（INDEW_BIND_ACK）。
+ * core/bridge/webBindBridge.js - 独立收银台与老友领礼页一键回绑桥接脚本
+ * 负责在根节点写入扩展安装标记，监听同源 postMessage（INDEW_BIND_REQUEST），
+ * 调用扩展会话能力换取票据并回执（INDEW_BIND_ACK）。
  */
 (function () {
   "use strict";
@@ -31,12 +32,6 @@
 
     const pairingCode = String(msg.pairing_code || "").trim();
     try {
-      if (
-        !window.adskipStorage ||
-        typeof window.adskipStorage.exchangePairingCode !== "function"
-      ) {
-        throw new Error("扩展会话模块尚未就绪，请刷新页面后重试");
-      }
       // 使用当前网页同源地址换票，避免本地 2233 与线上 indew.izumitech.com 跨环境错配
       const result = await window.adskipStorage.exchangePairingCode(
         pairingCode,

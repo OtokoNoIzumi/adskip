@@ -1,12 +1,11 @@
 /**
- * sharePoster.js - 分享海报业务模块（Popup 独立业务能力）
- * 职责：拉取分享统计、匹配文案档位、拉取高容错梅红二维码、绘制「白露未晞 · 把时间还给自己」出版物明信片
+ * modules/share-poster/sharePoster.js - 分享海报业务模块（Popup 独立业务能力）
+ * 职责：拉取分享统计、匹配文案档位、生成官网高容错梅红二维码、绘制「白露未晞 · 把时间还给自己」出版物明信片
  */
 (function (globalScope) {
   "use strict";
 
-  const SHARE_TARGET_URL =
-    "https://otokonoizumi.github.io/?source=adskip-post#projects";
+  const SHARE_TARGET_URL = "https://indew.izumitech.com/?source=share_poster";
   const POSTER_FONT_FAMILY =
     '"LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
   const SERIF_FONT_FAMILY =
@@ -31,14 +30,6 @@
    */
   function loadExtensionImage(relPath) {
     return new Promise((resolve) => {
-      if (
-        typeof chrome === "undefined" ||
-        !chrome.runtime ||
-        typeof chrome.runtime.getURL !== "function"
-      ) {
-        resolve(null);
-        return;
-      }
       const img = new Image();
       img.onload = () => resolve(img);
       img.onerror = () => resolve(null);
@@ -316,7 +307,7 @@
     initialSize,
     minSize,
     color,
-    fontFamily = POSTER_FONT_FAMILY
+    fontFamily = POSTER_FONT_FAMILY,
   ) {
     let size = initialSize;
     ctx.fillStyle = color;
@@ -346,7 +337,7 @@
 
       const config = {
         main_title: stripDecorativeEmoji(
-          selectedConfig.main_title || "把时间还给自己"
+          selectedConfig.main_title || "把时间还给自己",
         ),
         conversion_unit_minutes: selectedConfig.conversion_unit_minutes || 1,
         conversion_template:
@@ -354,27 +345,14 @@
         illustration_url: selectedConfig.illustration_url,
       };
 
-      const [
-        paperTileImg,
-        reedDewImg,
-        sealImg,
-        logoImg,
-        qrCodeDataUrl,
-      ] = await Promise.all([
-        loadExtensionImage("assets/stationery/paper_tile.webp"),
-        loadPosterIllustration(config.illustration_url),
-        loadExtensionImage("assets/stationery/deco_seal_indew.webp"),
-        loadExtensionImage("icons/icon48.png"),
-        generateQRCode(SHARE_TARGET_URL),
-      ]);
-
-      try {
-        await fetch("https://api.counterapi.dev/v2/adskip/share-post/up", {
-          method: "GET",
-        });
-      } catch (error) {
-        console.log("countapi统计失败:", error);
-      }
+      const [paperTileImg, reedDewImg, sealImg, logoImg, qrCodeDataUrl] =
+        await Promise.all([
+          loadExtensionImage("assets/stationery/paper_tile.webp"),
+          loadPosterIllustration(config.illustration_url),
+          loadExtensionImage("assets/stationery/deco_seal_indew.webp"),
+          loadExtensionImage("icons/icon48.png"),
+          generateQRCode(SHARE_TARGET_URL),
+        ]);
 
       const qrImg = await loadDataUrlImage(qrCodeDataUrl);
 
@@ -418,10 +396,12 @@
         ctx.restore();
       }
 
-      // 3. 中下部与右侧铺放「白露未晞 · 苇叶托晨露」主视觉无字插画（自然避让左上文本区与大号数字）
+      // 3. 中下部与右侧铺放「白露未晞 · 苇叶托晨露」主视觉无字插画
       if (reedDewImg) {
         const targetW = 668;
-        const targetH = Math.round((reedDewImg.height / reedDewImg.width) * targetW);
+        const targetH = Math.round(
+          (reedDewImg.height / reedDewImg.width) * targetW,
+        );
         const drawX = cardX + cardW - targetW + 26;
         const drawY = cardY + cardH - targetH + 46;
         ctx.save();
@@ -430,12 +410,12 @@
         ctx.restore();
       }
 
-      ctx.restore(); // 结束 card 主体剪裁
+      ctx.restore();
 
       // 极细双线印刷定位外框（内缩 14px，四角方框装饰）
       drawOrnamentFrame(ctx, cardX + 14, cardY + 14, cardW - 28, cardH - 28);
 
-      // 4. 上部约 15%：非对称编辑部页眉（左 Logo + 品牌；右日期 + 微倾 8° 齿孔邮票）
+      // 4. 上部页眉（左 Logo + 品牌；右日期 + 微倾 8° 齿孔邮票）
       const headerY = 66;
       if (logoImg) {
         ctx.drawImage(logoImg, 64, headerY, 48, 48);
@@ -449,10 +429,10 @@
       const dayText = String(now.getDate());
       const ymdText = `${now.getFullYear()}.${now.getMonth() + 1}.${now.getDate()}`;
       ctx.textAlign = "right";
-      ctx.fillStyle = "#3d312a";
+      ctx.fillStyle = "#38312e";
       ctx.font = `500 30px ${SERIF_FONT_FAMILY}`;
       ctx.fillText(dayText, 662, headerY + 24);
-      ctx.fillStyle = "#7c6d60";
+      ctx.fillStyle = "#5c4d49";
       ctx.font = `400 14px ${POSTER_FONT_FAMILY}`;
       ctx.fillText(ymdText, 662, headerY + 46);
 
@@ -480,7 +460,7 @@
       }
       ctx.restore();
 
-      // 5. 中上部核心情绪焦点（彻底告别白色卡片与看板条框）
+      // 5. 中上部核心情绪焦点
       const contentLeft = 74;
       drawFittedLeftText(
         ctx,
@@ -491,15 +471,15 @@
         "700",
         46,
         32,
-        "#3d312a"
+        "#38312e",
       );
 
       ctx.textAlign = "left";
-      ctx.fillStyle = "#6e5f53";
+      ctx.fillStyle = "#5c4d49";
       ctx.font = `400 20px ${POSTER_FONT_FAMILY}`;
       ctx.fillText("累计省下的广告时间", contentLeft, 250);
 
-      // 主角：超大号深梅红衬线数字（96–106px，确保缩小预览依然一目了然）
+      // 主角：超大号深梅红衬线数字
       drawFittedLeftText(
         ctx,
         userStats.timeSaved,
@@ -510,10 +490,9 @@
         104,
         58,
         "#8f2d4b",
-        SERIF_FONT_FAMILY
+        SERIF_FONT_FAMILY,
       );
 
-      // 一至两行极简留白统计，不抢主数字风头
       const videoText = `在 ${userStats.videoCount} 个含广告的视频里`;
       drawFittedLeftText(
         ctx,
@@ -524,15 +503,15 @@
         "500",
         24,
         18,
-        "#4a3e35"
+        "#38312e",
       );
 
       const conversionText = stripDecorativeEmoji(
         calculateConversionText(
           totalSeconds,
           config.conversion_unit_minutes,
-          config.conversion_template
-        )
+          config.conversion_template,
+        ),
       );
       if (conversionText) {
         drawFittedLeftText(
@@ -544,7 +523,7 @@
           "400",
           19,
           15,
-          "#7c6d60"
+          "#5c4d49",
         );
       }
 
@@ -598,13 +577,13 @@
             badgeCx - badgeR,
             badgeCy - badgeR,
             badgeR * 2,
-            badgeR * 2
+            badgeR * 2,
           );
         }
       } else {
         ctx.fillStyle = "#f6f0ea";
         ctx.fillRect(qrBoxX, qrBoxY, qrSize, qrSize);
-        ctx.fillStyle = "#8c7f70";
+        ctx.fillStyle = "#5c4d49";
         ctx.font = `400 12px ${POSTER_FONT_FAMILY}`;
         ctx.textAlign = "center";
         ctx.fillText("QR", qrBoxX + qrSize / 2, qrBoxY + qrSize / 2 + 4);
@@ -612,28 +591,33 @@
 
       const brandX = qrBoxX + qrSize + 14;
       ctx.textAlign = "left";
-      ctx.fillStyle = "#3d312a";
+      ctx.fillStyle = "#38312e";
       ctx.font = `600 22px ${POSTER_FONT_FAMILY}`;
       ctx.fillText("未晞手书", brandX, 2);
-      ctx.fillStyle = "#8c7f70";
+      // 加深副标题墨色，提升贴纸上文字可读性
+      ctx.fillStyle = "#5c4d49";
       ctx.font = `400 12px ${POSTER_FONT_FAMILY}`;
       ctx.fillText("扫码洁净观影", brandX, 24);
       ctx.restore();
 
-      // 右下：Recorded by + 用户名 + 圆形红泥印章
+      // 右下：Recorded by + 用户名 + 圆形红泥印章（叠加轻柔纸色光晕确保在水彩草叶上清晰可读）
       const sealCx = 708;
       const sealCy = 930;
       const sealR = 25;
 
       ctx.save();
       ctx.textAlign = "right";
-      ctx.fillStyle = "#7c6d60";
+      ctx.shadowColor = "rgba(253, 251, 247, 0.92)";
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = "#5c4d49";
       ctx.font = `400 14px ${SERIF_FONT_FAMILY}`;
       ctx.fillText("Recorded by", sealCx - sealR - 14, sealCy - 8);
 
-      ctx.fillStyle = "#3d312a";
+      ctx.fillStyle = "#38312e";
       ctx.font = `600 26px ${POSTER_FONT_FAMILY}`;
       ctx.fillText(userStats.userName, sealCx - sealR - 14, sealCy + 22);
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
 
       ctx.shadowColor = "rgba(100, 80, 60, 0.12)";
       ctx.shadowBlur = 8;
@@ -658,7 +642,7 @@
           sealCx - (sealR - 3),
           sealCy + 4 - (sealR - 3),
           (sealR - 3) * 2,
-          (sealR - 3) * 2
+          (sealR - 3) * 2,
         );
         ctx.restore();
       }
@@ -680,7 +664,11 @@
       ctx.fillStyle = "#8f2d4b";
       ctx.font = `600 34px ${POSTER_FONT_FAMILY}`;
       ctx.textAlign = "center";
-      ctx.fillText("生成海报时出错，请稍后重试", canvas.width / 2, canvas.height / 2);
+      ctx.fillText(
+        "生成海报时出错，请稍后重试",
+        canvas.width / 2,
+        canvas.height / 2,
+      );
 
       return await new Promise((resolve) => {
         canvas.toBlob(resolve, "image/png", 0.92);
@@ -689,7 +677,7 @@
   }
 
   /**
-   * 展示生成的分享海报及下载按钮（全部样式归口到 popup.css）
+   * 展示生成的分享海报及下载按钮（下载按钮复用 .indew-btn 统一皮肤）
    * @param {HTMLElement} shareStatus
    * @param {Blob} imageBlob
    */
@@ -705,7 +693,7 @@
       const downloadLink = document.createElement("a");
       downloadLink.href = imageUrl;
       downloadLink.download = `未晞手书_分享海报_${Date.now()}.png`;
-      downloadLink.className = "share-download-btn";
+      downloadLink.className = "indew-btn indew-btn--secondary indew-btn--sm";
       downloadLink.innerHTML = `${IconManager.render("export_md", "sm indew-icon-inline")}保存到本地`;
 
       const actionsDiv = document.createElement("div");
@@ -721,7 +709,7 @@
       shareStatus.appendChild(previewImg);
       shareStatus.appendChild(actionsDiv);
       shareStatus.appendChild(successText);
-      shareStatus.style.display = "block";
+      shareStatus.hidden = false;
 
       setTimeout(() => {
         URL.revokeObjectURL(imageUrl);
@@ -730,7 +718,7 @@
       console.log("显示分享图片失败:", error);
       shareStatus.className = "share-status-box is-error";
       shareStatus.innerHTML = `${IconManager.render("error", "sm indew-icon-inline")}显示图片失败`;
-      shareStatus.style.display = "block";
+      shareStatus.hidden = false;
     }
   }
 
@@ -748,7 +736,7 @@
         shareButton.disabled = true;
         shareButton.innerHTML = `${IconManager.render("refresh", "sm indew-icon-inline")}绘制中...`;
         shareStatus.className = "share-status-box is-loading";
-        shareStatus.style.display = "block";
+        shareStatus.hidden = false;
         shareStatus.textContent = "正在绘制手账海报，请稍候...";
 
         await adskipStorage.incrementShareClickCount();
@@ -758,7 +746,7 @@
       } catch (error) {
         console.log("生成分享图片失败:", error);
         shareStatus.className = "share-status-box is-error";
-        shareStatus.style.display = "block";
+        shareStatus.hidden = false;
         shareStatus.innerHTML = `${IconManager.render("error", "sm indew-icon-inline")}生成失败，请稍后重试`;
       } finally {
         shareButton.disabled = false;

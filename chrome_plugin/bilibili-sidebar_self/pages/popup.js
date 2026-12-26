@@ -52,7 +52,7 @@ document.addEventListener("DOMContentLoaded", function () {
   const shareStatus = document.createElement("div");
   shareStatus.id = "share-status";
   shareStatus.className = "share-status-box";
-  shareStatus.style.display = "none";
+  shareStatus.hidden = true;
 
   shareContainer.appendChild(shareButton);
   shareContainer.appendChild(shareStatus);
@@ -1024,15 +1024,10 @@ document.addEventListener("DOMContentLoaded", function () {
   // 启动加载
   loadAccountDashboard();
 
-  // 挂载独立分享海报模块（sharePoster.js）
-  if (
-    window.IndewSharePoster &&
-    typeof window.IndewSharePoster.mount === "function"
-  ) {
-    window.IndewSharePoster.mount({
-      shareButton,
-      shareStatus,
-      getUserPayload,
-    });
-  }
+  // 挂载独立分享海报模块（modules/share-poster/sharePoster.js）
+  window.IndewSharePoster.mount({
+    shareButton,
+    shareStatus,
+    getUserPayload,
+  });
 });
