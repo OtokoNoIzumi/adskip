@@ -519,6 +519,197 @@ function updateVideoStatus(status, data = {}, reason = "未知原因") {
 }
 
 /**
+ * 校验字幕数据是否与当前页面 videoId 匹配。
+ * 独立校验 bvid（含多P _pN）与归一化 epid（忽略 ep 前缀），
+ * 避免番剧页同时返回 bvid 和 epid 时因 if/else if 短路误判为视频已切换。
+ * @param {string} videoId - 当前页面视频ID（可能为 BVxxx、BVxxx_p2 或 ep123456）
+ * @param {Object} subtitleData - 字幕数据对象
+ * @returns {boolean}
+ */
+function isSubtitleDataMatchingVideoId(videoId, subtitleData) {
+  if (
+    !videoId ||
+    !subtitleData ||
+    (!subtitleData.bvid && !subtitleData.epid)
+  ) {
+    return false;
+  }
+
+  if (subtitleData.bvid) {
+    if (subtitleData.bvid === videoId) {
+      return true;
+    }
+    if (videoId.includes("_p") && videoId.startsWith(subtitleData.bvid)) {
+      adskipUtils.logDebug(
+        `[AdSkip广告检测] 多P视频ID匹配成功: ${videoId} (基础BV: ${subtitleData.bvid})`,
+      );
+      return true;
+    }
+  }
+
+  if (subtitleData.epid) {
+    const normalizedVideoId = String(videoId).replace(/^ep/i, "");
+    const normalizedEpid = String(subtitleData.epid).replace(/^ep/i, "");
+    if (normalizedVideoId && normalizedVideoId === normalizedEpid) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * 尝试通过 0 晨露公共库查询（/api/insight/lookup）命中已有分析记录（含历史 v0_legacy_ad 与完整手书）。
+ * 用于无软字幕视频或番剧页在落入 NO_SUBTITLE 前优先恢复已有跳过段与笔记。
+ * @param {string} videoId - 当前页面视频ID
+ * @param {string} resolvedBvid - 归一化后的真实 BV 号
+ * @param {Object} subtitleData - 字幕/元数据对象
+ * @param {number} fallbackDuration - 兜底视频时长（秒）
+ * @returns {Promise<Object|null>} 命中时返回状态摘要，未命中或受限时返回 null
+ */
+async function tryCloudLookupForVideo(
+  videoId,
+  resolvedBvid,
+  subtitleData,
+  fallbackDuration = 0,
+) {
+  if (!resolvedBvid || !/^BV/i.test(resolvedBvid)) {
+    return null;
+  }
+
+  const sess = await adskipStorage.getSessionStatus().catch(() => null);
+  if (
+    sess?.status === "restricted" ||
+    sess?.status === "expired" ||
+    sess?.status === "manual_logout"
+  ) {
+    return null;
+  }
+
+  const lookupRes = await adskipStorage.lookupVideoInsight(
+    resolvedBvid,
+    subtitleData?.mid,
+  );
+  if (!lookupRes?.ok || !lookupRes.data) {
+    return null;
+  }
+
+  const resData = lookupRes.data;
+  if (resData.dew_status && typeof resData.dew_status === "object") {
+    window.adskipUI?.syncDewFooter?.(resData.dew_status);
+  }
+  if (!resData.hit || !resData.data) {
+    return null;
+  }
+
+  if (adskipUtils.getCurrentVideoId().id !== videoId) {
+    return null;
+  }
+
+  const payload = resData.data;
+  const adTimestamps = Array.isArray(payload.ad_timestamps)
+    ? payload.ad_timestamps
+    : [];
+  const judgment =
+    payload.judgment && typeof payload.judgment === "object"
+      ? payload.judgment
+      : {};
+  const timeline = Array.isArray(payload.timeline) ? payload.timeline : [];
+  const timelineGaps = Array.isArray(payload.timeline_gaps)
+    ? payload.timeline_gaps
+    : [];
+  const visualAnchors = Array.isArray(payload.visual_anchors)
+    ? payload.visual_anchors
+    : [];
+  const rawTimeContext = payload.time_context || payload.time_relevance;
+  const timeContext =
+    rawTimeContext &&
+    typeof rawTimeContext === "object" &&
+    !Array.isArray(rawTimeContext)
+      ? rawTimeContext
+      : null;
+  const valueScore =
+    typeof judgment.value_score === "number"
+      ? judgment.value_score
+      : typeof judgment.recommend_score === "number"
+        ? judgment.recommend_score
+        : typeof payload.value_score === "number"
+          ? payload.value_score
+          : null;
+  const recommendationReason =
+    typeof judgment.recommendation_reason === "string"
+      ? judgment.recommendation_reason.trim()
+      : typeof payload.recommendation_reason === "string"
+        ? payload.recommendation_reason.trim()
+        : "";
+  const mainPoint =
+    typeof payload.main_point === "string" ? payload.main_point.trim() : "";
+  const isTruncated = Boolean(
+    resData.truncated ?? payload.truncated ?? judgment.truncated,
+  );
+  const rawTotalCount = Number(payload.timeline_total_count);
+  const timelineTotalCount = Number.isFinite(rawTotalCount)
+    ? Math.max(timeline.length, Math.trunc(rawTotalCount))
+    : timeline.length;
+  const insightDuration = Number(payload.duration || fallbackDuration) || 0;
+
+  const insightStatusData = {
+    main_point: mainPoint,
+    recommendation_reason: recommendationReason,
+    timeline,
+    timeline_gaps: timelineGaps,
+    visual_anchors: visualAnchors,
+    time_context: timeContext,
+    value_score: valueScore,
+    truncated: isTruncated,
+    timeline_total_count: timelineTotalCount,
+    from_cache: true,
+    duration: insightDuration,
+  };
+
+  const hasInsightFields = Boolean(
+    mainPoint || recommendationReason || timeline.length > 0 || isTruncated,
+  );
+
+  await applyAuthoritativeAdState(
+    videoId,
+    adTimestamps,
+    "公共库缓存命中",
+    insightStatusData,
+  );
+  if (hasInsightFields) {
+    await adskipStorage.saveVideoInsightData(videoId, insightStatusData);
+  }
+
+  // 番剧页等 URL videoId 与真实 BV 不一致时，同步以 BV 键沉淀本地缓存，便于跨入口复用
+  if (resolvedBvid !== videoId) {
+    if (adTimestamps.length > 0) {
+      await adskipStorage.saveAdTimestampsForVideo(resolvedBvid, adTimestamps);
+    } else {
+      await adskipStorage.addVideoToNoAdsWhitelist(resolvedBvid);
+    }
+    if (hasInsightFields) {
+      await adskipStorage.saveVideoInsightData(resolvedBvid, insightStatusData);
+    }
+  }
+
+  if (
+    adTimestamps.length > 0 &&
+    typeof adskipCore !== "undefined" &&
+    adskipCore.applyNewAdTimestamps
+  ) {
+    adskipCore.applyNewAdTimestamps(adTimestamps);
+  }
+
+  return {
+    status:
+      adTimestamps.length > 0 ? VIDEO_STATUS.HAS_ADS : VIDEO_STATUS.NO_ADS,
+    adTimestamps,
+    insightStatusData,
+  };
+}
+
+/**
  * 处理视频的广告状态（核心逻辑）- 重构版
  * 优先级: URL > Storage > Whitelist > Prepare/Detect
  * @param {string} videoId - 当前视频ID
@@ -768,30 +959,7 @@ async function processVideoAdStatus(
     );
     const subtitleData = await getVideoSubtitleData(!isInitialLoad);
 
-    // 判断bvid和videoId是否一致，或者videoId和epid是否一致（允许epid作为videoId的情况，不加'ep'前缀）
-    // 支持多P视频ID匹配（格式：BV1234567890_p2）
-    let isVideoIdMatch = false;
-    if (subtitleData && subtitleData.bvid) {
-      // 直接匹配BV ID
-      if (subtitleData.bvid === videoId) {
-        isVideoIdMatch = true;
-      } else if (
-        videoId.includes("_p") &&
-        videoId.startsWith(subtitleData.bvid)
-      ) {
-        // 匹配多P格式：BV1234567890_p2
-        isVideoIdMatch = true;
-        adskipUtils.logDebug(
-          `[AdSkip广告检测] 多P视频ID匹配成功: ${videoId} (基础BV: ${subtitleData.bvid})`,
-        );
-      }
-    } else if (
-      subtitleData &&
-      subtitleData.epid &&
-      videoId === subtitleData.epid
-    ) {
-      isVideoIdMatch = true;
-    }
+    const isVideoIdMatch = isSubtitleDataMatchingVideoId(videoId, subtitleData);
 
     if (
       !subtitleData ||
@@ -806,13 +974,177 @@ async function processVideoAdStatus(
       return statusResult; // 返回默认错误结果
     }
 
+    // 解析真实 BV 号（番剧 ep 页场景下与 URL videoId 不同）
+    const resolvedBvid = subtitleData.bvid
+      ? String(subtitleData.bvid).split("_")[0].trim()
+      : "";
+
     // 更新结果对象中的字幕信息
     statusResult.hasSubtitle = subtitleData.hasSubtitle;
     statusResult.duration =
       subtitleData.duration || basicVideoInfo?.duration || 0;
 
-    // 12. 处理无字幕情况
+    // 当 URL videoId 为番剧 ep 等非 BV 标识时，先用真实 BV 回查一次本地缓存
+    if (resolvedBvid && resolvedBvid !== videoId) {
+      let bvidStoredTimestamps = [];
+      try {
+        bvidStoredTimestamps =
+          await adskipStorage.loadAdTimestampsForVideo(resolvedBvid);
+      } catch (e) {
+        adskipUtils.logDebug(
+          "[AdSkip广告检测] 按真实BV检查时间戳数据时出错:",
+          e,
+        );
+      }
+
+      if (bvidStoredTimestamps && bvidStoredTimestamps.length > 0) {
+        adskipUtils.logDebug(
+          `[AdSkip广告检测] 番剧页按真实BV(${resolvedBvid})命中本地广告时间戳.`,
+        );
+        statusResult.status = VIDEO_STATUS.HAS_ADS;
+        statusResult.source = "storage_bvid";
+        statusResult.currentAdTimestamps = bvidStoredTimestamps;
+        statusResult.statusData.ad_timestamps = bvidStoredTimestamps;
+        statusResult.statusData.duration = Number(statusResult.duration) || 0;
+        const cachedInsight =
+          await adskipStorage.loadVideoInsightData(resolvedBvid);
+        if (
+          cachedInsight.main_point ||
+          cachedInsight.recommendation_reason ||
+          cachedInsight.timeline?.length > 0 ||
+          cachedInsight.truncated
+        ) {
+          statusResult.statusData.main_point = cachedInsight.main_point;
+          statusResult.statusData.recommendation_reason =
+            cachedInsight.recommendation_reason;
+          statusResult.statusData.timeline = cachedInsight.timeline || [];
+          statusResult.statusData.timeline_gaps = cachedInsight.timeline_gaps;
+          statusResult.statusData.visual_anchors = cachedInsight.visual_anchors;
+          statusResult.statusData.value_score =
+            cachedInsight.value_score ?? null;
+          statusResult.statusData.time_context =
+            cachedInsight.time_context || null;
+          statusResult.statusData.truncated = Boolean(cachedInsight.truncated);
+          statusResult.statusData.timeline_total_count =
+            cachedInsight.timeline_total_count || 0;
+          statusResult.statusData.from_cache = Boolean(
+            cachedInsight.from_cache,
+          );
+          statusResult.statusData.duration =
+            cachedInsight.duration || statusResult.duration || 0;
+        }
+        updateVideoStatus(
+          statusResult.status,
+          statusResult.statusData,
+          `Source: ${statusResult.source}`,
+        );
+        if (cachedInsight.truncated) {
+          refreshTruncatedCacheIfUnlocked(
+            videoId,
+            statusResult.status,
+            statusResult.statusData,
+            resolvedBvid,
+          );
+        }
+        return statusResult;
+      }
+
+      const bvidInWhitelist =
+        await adskipStorage.checkVideoInNoAdsWhitelist(resolvedBvid);
+      if (bvidInWhitelist) {
+        adskipUtils.logDebug(
+          `[AdSkip广告检测] 番剧页按真实BV(${resolvedBvid})命中无广告白名单.`,
+        );
+        statusResult.status = VIDEO_STATUS.NO_ADS;
+        statusResult.source = "whitelist_bvid";
+        statusResult.statusData.duration = Number(statusResult.duration) || 0;
+        const cachedInsight =
+          await adskipStorage.loadVideoInsightData(resolvedBvid);
+        if (
+          cachedInsight.main_point ||
+          cachedInsight.recommendation_reason ||
+          cachedInsight.timeline?.length > 0 ||
+          cachedInsight.truncated
+        ) {
+          statusResult.statusData.main_point = cachedInsight.main_point;
+          statusResult.statusData.recommendation_reason =
+            cachedInsight.recommendation_reason;
+          statusResult.statusData.timeline = cachedInsight.timeline || [];
+          statusResult.statusData.timeline_gaps = cachedInsight.timeline_gaps;
+          statusResult.statusData.visual_anchors = cachedInsight.visual_anchors;
+          statusResult.statusData.value_score =
+            cachedInsight.value_score ?? null;
+          statusResult.statusData.time_context =
+            cachedInsight.time_context || null;
+          statusResult.statusData.truncated = Boolean(cachedInsight.truncated);
+          statusResult.statusData.timeline_total_count =
+            cachedInsight.timeline_total_count || 0;
+          statusResult.statusData.from_cache = Boolean(
+            cachedInsight.from_cache,
+          );
+          statusResult.statusData.duration =
+            cachedInsight.duration || statusResult.duration || 0;
+        }
+        updateVideoStatus(
+          statusResult.status,
+          statusResult.statusData,
+          `Source: ${statusResult.source}`,
+        );
+        if (cachedInsight.truncated) {
+          refreshTruncatedCacheIfUnlocked(
+            videoId,
+            statusResult.status,
+            statusResult.statusData,
+            resolvedBvid,
+          );
+        }
+        return statusResult;
+      }
+
+      const bvidBlockedState =
+        await adskipStorage.loadContentBlockedState(resolvedBvid);
+      if (bvidBlockedState) {
+        adskipUtils.logDebug(
+          `[AdSkip广告检测] 番剧页按真实BV(${resolvedBvid})命中内容拦截终态，跳过自动检测`,
+        );
+        statusResult.source = "content_blocked_cache_bvid";
+        statusResult.status = VIDEO_STATUS.CONTENT_BLOCKED;
+        statusResult.statusData = {
+          ui_label: bvidBlockedState.uiLabel,
+          user_message: bvidBlockedState.userMessage,
+        };
+        updateVideoStatus(
+          statusResult.status,
+          statusResult.statusData,
+          "Source: content_blocked_cache_bvid",
+        );
+        return statusResult;
+      }
+    }
+
+    // 12. 处理无字幕情况（落入无字幕前优先执行一次 0 晨露公共库回查，恢复已有记录）
     if (!statusResult.hasSubtitle) {
+      if (resolvedBvid) {
+        const cloudHit = await tryCloudLookupForVideo(
+          videoId,
+          resolvedBvid,
+          subtitleData,
+          statusResult.duration,
+        );
+        if (cloudHit) {
+          adskipUtils.logDebug(
+            `[AdSkip广告检测] 无软字幕视频(${resolvedBvid})命中公共库已有记录.`,
+          );
+          statusResult.status = cloudHit.status;
+          statusResult.source = "cloud_lookup";
+          statusResult.currentAdTimestamps = cloudHit.adTimestamps;
+          statusResult.statusData = {
+            ...cloudHit.insightStatusData,
+            ad_timestamps: cloudHit.adTimestamps,
+          };
+          return statusResult;
+        }
+      }
       adskipUtils.logDebug("[AdSkip广告检测] 视频无字幕信息.");
       statusResult.status = VIDEO_STATUS.NO_SUBTITLE;
       statusResult.source = "no_subtitle";
@@ -1983,7 +2315,7 @@ async function triggerManualDetectionForCurrentVideo() {
     adskipUtils.logDebug("[AdSkip广告检测] - 获取字幕数据...");
     const subtitleData = await getVideoSubtitleData();
 
-    if (!subtitleData || subtitleData.bvid !== videoId) {
+    if (!isSubtitleDataMatchingVideoId(videoId, subtitleData)) {
       adskipUtils.logDebug(
         "[AdSkip广告检测] - 获取字幕数据失败或视频已切换，取消手动检测",
       );
@@ -1991,6 +2323,20 @@ async function triggerManualDetectionForCurrentVideo() {
     }
 
     if (!subtitleData.hasSubtitle) {
+      const resolvedBvid = subtitleData.bvid
+        ? String(subtitleData.bvid).split("_")[0].trim()
+        : "";
+      if (resolvedBvid) {
+        const cloudHit = await tryCloudLookupForVideo(
+          videoId,
+          resolvedBvid,
+          subtitleData,
+          subtitleData.duration || 0,
+        );
+        if (cloudHit) {
+          return;
+        }
+      }
       adskipUtils.logDebug("[AdSkip广告检测] - 无法检测：该视频没有字幕");
       updateVideoStatus(
         VIDEO_STATUS.NO_SUBTITLE,
@@ -2232,10 +2578,11 @@ async function refreshTruncatedCacheIfUnlocked(
   videoId,
   currentStatus,
   currentStatusData,
+  overrideBvid = "",
 ) {
   try {
-    const cleanBvid = String(videoId || "").split("_")[0].trim();
-    if (!cleanBvid) {
+    const cleanBvid = String(overrideBvid || videoId || "").split("_")[0].trim();
+    if (!cleanBvid || !/^BV/i.test(cleanBvid)) {
       return;
     }
     const lookupRes = await adskipStorage.lookupVideoInsight(cleanBvid);

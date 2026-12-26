@@ -13,7 +13,7 @@
 
 | 档位 | 定位 | 反向依赖特征 | 包含模块 |
 |------|------|--------------|----------|
-| **MVP0** | **零/单一入口叶子模块（最先动刀清障）** | 0 个或仅 1 个调用点，改坏/下线几乎不波及其他模块 | `content/adminPanel.js` + `styles/admin-panel.css`、`content/webBindBridge.js`、`content/searchPrecheck.js`、`pages/sharePoster.js`、`content/uiExport.js` |
+| **MVP0** | **零/单一入口叶子模块（最先动刀清障）** | 0 个或仅 1 个调用点，改坏/下线几乎不波及其他模块 | `content/adminPanel.js` + `styles/admin-panel.css`、`content/webBindBridge.js`、~~`content/searchPrecheck.js`~~（✅ 已重构迁出至 `modules/card-marker/`）、`pages/sharePoster.js`、`content/uiExport.js` |
 | **MVP1** | **独立页面与外围抽屉** | 无其他核心业务模块反向依赖，只需对齐共享底座接口 | `pages/popup.html` / `popup.js` / `styles/popup.css`、`pages/options.html` / `options.js` / `optionsAccount.js` / `styles/options.css`、`content/uiOpsPanel.js` / `styles/ops-drawer.css` |
 | **MVP2** | **视频页核心业务协同环** | 模块间存在双向协作（侧栏 ↔ 状态 ↔ 商业化 ↔ 检测），须摸清边界后再改 | `content/uiCommerce.js`、`content/uiDockStatus.js`、`content/ui.js`、`styles/dock-layout.css`、`styles/notes-stream.css`、`styles/theme-stationery.css`、`styles/adDetection.css`、`content/videoMonitor.js`、`content/adDetection.js`、`content/core.js` |
 | **MVP3** | **高扇入核心底座与全局真源（最后收口）** | 全仓强依赖，牵一发动全身；等外围调用点全部摸清后再统一收口 | `styles/tokens.css`、`styles/icons.css`、`shared/icons.js`、`shared/stateMachine.js`、`shared/accountClient.js`、`shared/storage.js`、`shared/utils.js`、`shared/communication.js`、`services/serviceIndex.js`、`background.js`、`manifest.json`、`assets/stationery/`、`icons/` |
@@ -45,7 +45,7 @@
 | - [ ] | `content/adDetection.js` | 业务能力层 | `core.js`、`ui.js`、`uiDockStatus.js`、`uiCommerce.js`、`uiOpsPanel.js`、`adminPanel.js` | MVP2 | `updateVideoStatus` 收口状态与 `button.dataset` 缓存；仅注释提及与 `adminPanel` 字段兼容 |
 | - [ ] | `content/adminPanel.js` | 1.x 遗留调试弹窗 | 仅 `uiOpsPanel.js:749` 一处调用（`adskipAdmin.showAdminPanel()`） | **MVP0** | **无核心反向依赖**；存在 `adskip_insight_*` 混入广告列表 bug 与失效的 1.x 退出逻辑 |
 | - [ ] | `content/core.js` | 业务流程层 | 视频页入口脚本，无外部调用 | MVP2 | 核对启动主干是否读起来像产品步骤序列，是否混入工程细节 |
-| - [ ] | `content/searchPrecheck.js` | 独立业务子系统 | 无（仅 `manifest.json` 单独注入搜索页） | **MVP0** | 0 反向依赖；未加载 `accountClient.js` / `stateMachine.js` |
+| - [x] | `content/searchPrecheck.js` | 独立业务子系统 | 无（已删旧混装入口） | **MVP0** | ✅ 已删旧混装入口，迁至 `modules/card-marker/`（已完成首个独立 MVP 模块样板） |
 | - [ ] | `content/ui.js` | 业务流程 + 能力混杂 | `core.js`、`adDetection.js`、`uiCommerce.js`、`uiDockStatus.js`、`uiOpsPanel.js`、`adminPanel.js` | MVP2 | 约 2300 行，混有骨架、分栏、字幕轴、空态、贴图注入；含 Slice 7/8 预留位 |
 | - [ ] | `content/uiCommerce.js` | 业务能力层 | `ui.js`、`uiDockStatus.js`、`adDetection.js` | MVP2 | `ACTION_ACCESS_RULES` 对象化门控（后续 Decision 新动作挂接位） |
 | - [ ] | `content/uiDockStatus.js` | 业务能力层 | `ui.js`、`uiCommerce.js`、`adDetection.js` | MVP2 | `applySessionStatusToDock` 仍把受限写回按钮 `ACCOUNT_RESTRICTED` |
@@ -53,6 +53,18 @@
 | - [ ] | `content/uiOpsPanel.js` | 业务能力层 | `ui.js`、`uiCommerce.js`、`uiDockStatus.js` | MVP1 | 设置抽屉交互；内部含管理员入口（调用 `adminPanel.js`）；仍用旧按钮皮肤 `adskip-btn-*` |
 | - [ ] | `content/videoMonitor.js` | 业务能力层 | `adDetection.js`、`core.js`、`uiDockStatus.js` | MVP2 | 播放监控与进度条广告标记（需用真实有广告视频验证） |
 | - [ ] | `content/webBindBridge.js` | 独立桥接脚本 | 无（仅 `manifest.json` 注入 `/pay` `/gift` `/auth/*`） | **MVP0** | 0 反向依赖；确认同源换票与 `data-indew-ext-installed` 打标 |
+
+### `modules/card-marker/`（7 个 · ✅ 首个已完成重构的独立 MVP 模块）
+
+| Check | 路径 | 归属层 | 反向依赖（谁依赖它） | 档位 | 盘点要点 |
+|:---:|------|--------|----------------------|:---:|----------|
+| - [x] | `modules/card-marker/cardMarkerEngine.js` | 业务能力层 | `searchAdapter.js`、`homeAdapter.js`、`spaceAdapter.js`、`headerPopoverAdapter.js` | **MVP0** | ✅ 单一宿主挂载、多适配器并行、`rAF` 分帧 + `IntersectionObserver` 视口懒预检、防竞态防抖缓存、打通 `adskip_insight_*` 与多 P 主 BV 归一 |
+| - [x] | `modules/card-marker/card-marker.css` | 模块专属样式 | 搜索页 / 首页 / 空间页 / 播放页 | **MVP0** | ✅ 100% 消费 `tokens.css`（0 裸 `#hex` / 0 裸 `z-index`）、手账纸签/印章风、`--indew-z-card-badge: 5`、原生 CSS Anchor Positioning |
+| - [x] | `modules/card-marker/searchAdapter.js` | 页面适配器 | `manifest.json` 搜索页 | **MVP0** | ✅ 仅声明搜索页选择器与广告判定 |
+| - [x] | `modules/card-marker/homeAdapter.js` | 页面适配器 | `manifest.json` 首页 | **MVP0** | ✅ 仅声明首页选择器与广告判定（计费域名 `cm.bilibili.com` 优先） |
+| - [x] | `modules/card-marker/spaceAdapter.js` | 页面适配器 | `manifest.json` 空间/收藏夹 | **MVP0** | ✅ 过滤「已失效视频」避免无效字幕请求 |
+| - [x] | `modules/card-marker/headerPopoverAdapter.js` | 全站浮层适配器 | 搜索页 / 首页 / 空间页 / 播放页 | **MVP0** | ✅ 覆盖顶栏「动态」「收藏」紧凑横条（`compact: true`），原生锚定封面内侧 |
+| - [x] | `modules/card-marker/README.md` | 意图规范文档 | 无 | — | ✅ 沉淀两层选点原则、原生锚定、DOM+计算样式采集清单与 Decision 5W1H 槽位方向 |
 
 ### `icons/`（资源目录）
 
@@ -92,7 +104,7 @@
 
 | Check | 路径 | 归属层 | 反向依赖（谁依赖它） | 档位 | 盘点要点 |
 |:---:|------|--------|----------------------|:---:|----------|
-| - [ ] | `styles/adDetection.css` | 业务样式 | 视频页 + 搜索页（`manifest.json`） | MVP2 | 实测 5 处裸色；残留测试按钮 `#adskip-test-status-button` 与裸 `z-index: 9999` |
+| - [ ] | `styles/adDetection.css` | 业务样式 | 视频页（`manifest.json`） | MVP2 | 已迁出搜索页旧角标规则至 `modules/card-marker/card-marker.css`；残留测试按钮 `#adskip-test-status-button` 与裸 `z-index: 9999` |
 | - [ ] | `styles/admin-panel.css` | 1.x 遗留样式 | 仅 `content/adminPanel.js`（另被 `theme-stationery.css` 覆写） | **MVP0** | 实测 43 处裸色；随 `adminPanel.js` 一并评估下线或收敛 |
 | - [ ] | `styles/dock-layout.css` | 骨架样式 | 视频页侧栏（`ui.js`） | MVP2 | 实测 17 处裸色 |
 | - [ ] | `styles/icons.css` | 工程样式 | 视频页 + 搜索页 + Popup + Options | MVP3 | 实测 14 处裸色 |
@@ -101,7 +113,7 @@
 | - [ ] | `styles/options.css` | 独立页样式 | `pages/options.html` | MVP1 | 实测 73 处裸色 |
 | - [ ] | `styles/popup.css` | 独立页样式 | `pages/popup.html` | MVP1 | 实测 88 处裸色；旧按钮类 `indew-popup-primary-btn` |
 | - [ ] | `styles/theme-stationery.css` | 主题皮肤覆写 | 视频页（`manifest.json`） | MVP2 | 实测 127 处裸色（全仓最高），含约 300 行针对 `admin-panel` 的覆写（L915 起） |
-| - [ ] | `styles/tokens.css` | 视觉令牌真源 | 全仓所有页面 | MVP3 | 实测 86 处色值（真源自身）；核查重复变量与 `.indew-btn` 规范 |
+| - [ ] | `styles/tokens.css` | 视觉令牌真源 | 全仓所有页面 | MVP3 | 实测 86 处色值（真源自身）；已新增 `--indew-z-card-badge: 5`；待核查重复变量与 `.indew-btn` 规范 |
 
 ---
 
@@ -213,15 +225,18 @@ location.reload();
 - [ ] 核对 `INDEW_BIND_REQUEST` / `INDEW_BIND_ACK` 的来源校验与同源 `baseUrlOverride`（避免本地 2233 与线上环境错配）。
 - [ ] **本站拍板方向**：`__________________________`
 
-#### 站 0-C：`content/searchPrecheck.js`
+#### 站 0-C：`content/searchPrecheck.js` → ✅ 已重构为 `modules/card-marker/`
 
-- **反向依赖**：0（独立注入 `*://search.bilibili.com/*`）。
+- **状态**：已完成首个独立 MVP 模块重构样板，旧混装文件 `content/searchPrecheck.js` 已删除。
+- **已落地范围**：搜索页（`searchAdapter.js`）+ 首页（`homeAdapter.js`）+ 个人空间/收藏夹（`spaceAdapter.js`）+ 全站顶栏「动态/收藏」下拉浮层（`headerPopoverAdapter.js`）+ 播放页顶栏浮层挂载。
+- **架构与视觉收口**：单一宿主挂载点、同页多适配器并行、`rAF` 分帧 + `IntersectionObserver` 视口懒预检、降并发礼让、防竞态内存+防抖缓存、打通 `adskip_insight_*` 与多 P 主 BV、100% 消费 `tokens.css`（0 裸 `#hex` / 0 裸 `z-index`）、原生 CSS Anchor Positioning 锚定紧凑浮层封面。
 
-- [ ] 打开 `https://search.bilibili.com/all?keyword=test`，核对已读标记与无字幕徽标显示。
-- [ ] 在 Options 基本设置中开关「搜索页字幕预检」「搜索页已读标记」，确认开关生效与整页重载提示。
-- [ ] 验证悬停预检（停留卡片 ≥ 0.7s）与全局预检两种模式。
-- [ ] 检查徽标与 B 站原卡片标题/封面是否存在遮挡、重叠或截断。
-- [ ] **本站拍板方向**：`__________________________`
+- [x] 已完成旧 `searchPrecheck.js` 拆解与 `manifest.json` 切换，通过主程审阅与实机验证。
+- [x] 搜索页、首页、空间收藏夹三类互斥角标（广告 > 已读 > 无字幕）正常，滚出视口收于顶栏下。
+- [x] 顶栏「动态/收藏」浮层紧凑小纸签使用原生 CSS Anchor Positioning 精准落进各自封面内侧。
+- [x] 已沉淀分层架构与采集规范至 `modules/card-marker/README.md`（预留后续 Decision 5W1H 信号签槽位）。
+- [ ] **遗留备忘（并入后续 MVP3 `storage.js` 收口）**：字幕缓存键 `adskip_search_subtitle_cache` 仍直写 `chrome.storage.local` 且损坏缓存 `JSON.parse` 未兜底。
+- [x] **本站拍板方向**：作为新目录 `modules/` 的首个标准样板收官；后续 Decision 5W1H 卡片信号签直接按 `README.md` 槽位扩展。
 
 #### 站 0-D：`pages/sharePoster.js`
 
@@ -361,6 +376,8 @@ paint(S.UNDETECTED, { failure_message: "分析未完成，请稍后重试" });
 - [ ] 跑完 9 种 `VIDEO_STATUS` 强制态 + `HAS_ADS` 单条/分组时间轴 + 裁剪墙 + 失败空态。
 - [ ] 评估 `button.dataset` 兼任「状态机输入 + 笔记数据缓存」的承载上限，确定后续 Decision 5W1H 字段落点。
 - [ ] 核对 `core.js` 主干流程是否清晰、无混层。
+- [x] **番剧页专项已修（2026-12-26 实测 `ep828751` / `BV1eS411A7uT`《王泪里的建筑怎么样？》）**：
+  - 已于 2026-12-26 原地修复并通过实机验证与风控复核：独立校验 `bvid`/`epid`、真实 `BV` 本地缓存回查、无软字幕 0 晨露公共库回查（遵守 `restricted`/`expired`/`manual_logout` 三态不自动发请求）及 `refreshTruncatedCacheIfUnlocked` 真实 `BV` 传参。
 - [ ] **本站拍板方向**：`__________________________`
 
 #### 站 2-B：会话态 × 侧栏四处表面 & 晨露门控（`content/uiDockStatus.js`、`content/uiCommerce.js`）
