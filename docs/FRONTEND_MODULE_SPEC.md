@@ -2,6 +2,7 @@
 
 > **定位**：`chrome_plugin/bilibili-sidebar_self` 的模块落地与审阅标准。
 > **上位原则**：后端仓 `reference_dont_use_direct/REFACTOR_STANDARD.md`（三层架构、拆分判定、产品策略对象化）。
+> **跨领域心法与协作策略母版**：`C:\Users\A\Product_AIDiet\docs\ATTENTION_STRATEGY_AND_PHILOSOPHY.md`（完整推演、边界与 Agent 协作 4 条规则；产品侧投影见同目录 `SYSTEM_PHILOSOPHY_AND_METHODOLOGY.md`）。
 > **唯一标杆样板**：`modules/note-export/noteExport.js` + `note-export.css`（当前阶段唯一按本规范完成打磨的示范模块；其余已完成迁移的模块仅先归档待后续逐站对齐）。
 
 ---

@@ -39,28 +39,6 @@ document.addEventListener("DOMContentLoaded", function () {
   const userStatsArea = document.getElementById("user-stats-area");
   const legacyGiftBanner = document.getElementById("legacy-gift-banner");
 
-  // 分享海报区挂载在页脚之后
-  const shareContainer = document.createElement("div");
-  shareContainer.id = "share-container";
-  shareContainer.style.marginTop = "12px";
-  shareContainer.style.textAlign = "center";
-
-  const shareButton = document.createElement("button");
-  shareButton.className = "indew-popup-share-btn";
-  shareButton.textContent = "分享给朋友";
-
-  const shareStatus = document.createElement("div");
-  shareStatus.id = "share-status";
-  shareStatus.className = "share-status-box";
-  shareStatus.hidden = true;
-
-  shareContainer.appendChild(shareButton);
-  shareContainer.appendChild(shareStatus);
-
-  if (footer) {
-    footer.insertAdjacentElement("afterend", shareContainer);
-  }
-
   // region 工具函数
   function escapeHtml(raw) {
     return String(raw === null || raw === undefined ? "" : raw)
@@ -1026,8 +1004,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // 挂载独立分享海报模块（modules/share-poster/sharePoster.js）
   window.IndewSharePoster.mount({
-    shareButton,
-    shareStatus,
+    container: document.getElementById("share-poster-slot"),
     getUserPayload,
   });
 });

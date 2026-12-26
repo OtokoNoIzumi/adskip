@@ -1,18 +1,67 @@
 /* ==========================================================================
- * 未晞手书 · 分享海报预览与状态卡样式
+ * 未晞手书 · 分享海报挂载区与预览托盘样式
  * 职责：对应 modules/share-poster/sharePoster.js（Popup 独立业务能力）
- * 约束：色值、间距、圆角与投影统一消费 styles/tokens.css 令牌；下载按钮复用 .indew-btn
+ * 约束：色值、间距、圆角、投影与层级统一消费 styles/tokens.css 令牌（零裸色、零裸层级）
  * ========================================================================== */
+
+@font-face {
+  font-family: "Patrick Hand";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../assets/fonts/patrick-hand-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Lora";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../../assets/fonts/lora-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Lora";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../assets/fonts/lora-600.woff2") format("woff2");
+}
+
+.share-poster-slot {
+  margin-top: var(--indew-space-3);
+}
+
+/* 触发按钮复用 .indew-btn，右侧火漆信封章避开 ::before/::after 内车线层 */
+.share-trigger-btn {
+  position: relative;
+}
+
+.share-trigger-seal {
+  position: absolute;
+  right: var(--indew-space-2);
+  top: 50%;
+  z-index: var(--indew-z-card-badge);
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  background-image: url("../../assets/stationery/deco_wax_envelope.webp");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  opacity: 0.96;
+  pointer-events: none;
+}
 
 .share-status-box {
   margin-top: var(--indew-space-3);
-  padding: var(--indew-space-3) var(--indew-space-2);
+  padding: var(--indew-space-3);
   border-radius: var(--indew-radius-lg);
   font-size: 12px;
   text-align: center;
-  background: var(--indew-surface-bg);
-  border: 1px dashed var(--indew-border-strong);
-  border-left: 3px solid var(--indew-brand-plum);
+  background: var(--indew-bg-paper);
+  border: 1px solid var(--indew-border);
+  box-shadow: var(--indew-shadow-soft);
   color: var(--indew-text-heading);
 }
 
@@ -22,42 +71,71 @@
 
 .share-status-box.is-loading {
   background: var(--indew-warning-bg);
-  border-left-color: var(--indew-warning-border);
+  border-color: var(--indew-warning-border);
   color: var(--indew-warning);
+  box-shadow: none;
 }
 
 .share-status-box.is-success {
   background: var(--indew-bg-paper);
-  border-left-color: var(--indew-brand-plum);
+  border-color: var(--indew-border);
   color: var(--indew-text-heading);
 }
 
 .share-status-box.is-error {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--indew-space-1);
+  width: 100%;
+  box-sizing: border-box;
   background: var(--indew-danger-bg);
-  border-left-color: var(--indew-danger);
+  border-color: var(--indew-danger-border);
   color: var(--indew-danger);
+  box-shadow: none;
+}
+
+.share-status-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--indew-space-2);
+  margin-bottom: var(--indew-space-2);
+}
+
+.share-success-note {
+  font-size: 12px;
+  color: var(--indew-text-heading);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--indew-space-1);
 }
 
 .share-preview-img {
   max-width: 276px;
   width: 100%;
-  border-radius: var(--indew-radius-lg);
-  margin: var(--indew-space-1) auto var(--indew-space-3);
+  height: auto;
+  border-radius: var(--indew-radius-md);
+  margin: 0 auto var(--indew-space-3);
   display: block;
-  border: 1px solid var(--indew-border-strong);
+  border: 1px solid var(--indew-border);
   box-shadow: var(--indew-shadow-soft);
 }
 
 .share-actions-row {
-  text-align: center;
-  margin-top: var(--indew-space-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--indew-space-2);
+  flex-wrap: wrap;
 }
 
-.share-success-note {
+.share-copy-feedback {
   margin-top: var(--indew-space-2);
   font-size: 12px;
-  color: var(--indew-text-muted);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--indew-space-1);
+  color: var(--indew-text-heading);
+}
+
+.share-copy-feedback[hidden] {
+  display: none;
 }

@@ -21,6 +21,10 @@
   --indew-brand-ink: #b63d61;
   --indew-vermilion: #b8322a;
   --indew-reed: #7a8a74;
+  --indew-poster-frame: #d6cbbd;
+  --indew-poster-sticker-bg: #ffffff;
+  --indew-poster-seal-bg: #faf3eb;
+  --indew-poster-tape: rgba(218, 208, 192, 0.88);
 
   /* 1.1 语义三元组（文字 / 浅底 / 描边） */
   --indew-success: #36682c;
