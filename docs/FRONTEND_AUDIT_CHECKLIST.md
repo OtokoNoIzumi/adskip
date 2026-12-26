@@ -198,23 +198,18 @@ location.reload();
 
 ### 【MVP0】叶子模块率先清障（爆炸半径最小）
 
-#### 站 0-A：`content/adminPanel.js` + `styles/admin-panel.css`
+#### 站 0-A：`content/adminPanel.js` + `styles/admin-panel.css` → ✅ 已重构为 `modules/admin-panel/`
 
-- **反向依赖**：仅 `uiOpsPanel.js:749` 一处运行时入口；样式另被 `theme-stationery.css`（L915 起约 300 行）强行覆写。
-- **定位定性**：1.x 时代的内部调试弹窗遗产，**不建议投入精力修皮**。
+- **状态**：已完成独立模块重构并迁入 `modules/admin-panel/`，同步清理 `styles/theme-stationery.css` 中 360 行旧管理员覆写样式。
+- **架构与视觉收口**：100% 消费 `styles/tokens.css`（0 裸 `#hex` / 0 裸 `z-index`）、所有按钮复用 `.indew-btn` 统一皮肤；补充轻遮罩（支持点遮罩与 `Esc` 关闭）、统一提示条；消除内联 `style` / `onclick` 与 JSON 单引号属性截断。
 
-**已知实锤问题（对照 2026-12-26 实测）**：
-- 「视频数据」Tab 通过 `getVideoDataKeys()` 扫描 `adskip_` 前缀，**把 2.0 笔记缓存 `adskip_insight_BV...` 误扫为广告视频记录**，显示成「未知视频 / `ID: insight_BV1uBuzzAEer` / 无广告时间段」，点「跳转」会拼出错误链接 `.../video/insight_BV1uBuzzAEer/`。
-- 底部「退出登录」实为退出管理员权限，内部仍残留 1.x 已删除的 DOM 调用（`adskip-panel`、`createLinkGenerator`），点击会异常。
-- 混用原生 `confirm` / `prompt` / `alert` 与 1.x 裸色样式硬贴 2.0 纸纹。
-
-- [ ] 核对「常规」Tab：确认是否还有任何不可替代的信息（与 DevTools 重复）。
-- [ ] 核对「视频数据」Tab：决定是过滤掉 `adskip_insight_` 前缀修好，还是直接下线该旧列表。
-- [ ] 核对「无广告视频」Tab：确认是否仍有使用价值（与白名单能力的关系）。
-- [ ] 核对「API 信息」Tab：**唯一高价值诊断页**（B 站登录态、字幕拉取结果、字幕预览、`keyParams`、字幕 URL 与一键复制 JSON），决定保留位置与最小去留方案。
-- [ ] 核对「底部 3 按钮」：确认「清除所有数据 / 导出数据 / 退出管理员」去留，标记修复或移除失效的 `adskip-panel` / `createLinkGenerator` 调用。
-- [ ] 核对 `theme-stationery.css` L915 起约 300 行针对 `.adskip-admin-panel` 的覆写样式，若下线/简化弹窗可一并减重。
-- [ ] **本站拍板方向**：`__________________________`
+- [x] 默认打开「API 诊断」页，并行拉取凭证、元数据与字幕响应，支持「重新拉取」与完整复制。
+- [x] 「常规与状态」移除废弃的 URL 广告段数，补充当前页面 ID、扩展会话状态与脱敏 UID。
+- [x] 「本地视频数据」按 `videoId` 合并广告段与 2.0 `adskip_insight_*` 笔记缓存，展示类型徽标、摘要与大纲完整度，支持番剧 `ep` 跳转与关联键联删。
+- [x] 「无广告白名单」兼容 `ep` 跳转并补齐添加/移除反馈提示。
+- [x] 修复底部「退出管理员」调用废弃 `#adskip-panel` / `createLinkGenerator` 的报错，以及「视频数据」卡片底部虚线上下留白不对称问题（改为 `8px / 8px` 对称）。
+- [ ] **后续备忘（并入 MVP3 `storage.js`）**：`saveAdTimestampsForVideo` 在番剧页未拿到普通视频标题时回落写为「未知视频」，且番剧页双键（`ep828751` + `BV1eS411A7uT`）在列表里并列展示，后续可由 `storage.js` 统一传参 `videoInfo` 并收口键归一策略。
+- [x] **本站拍板方向**：作为 `modules/` 第二个重构样板收官；功能保持轻维护、视觉 100% 统一。
 
 #### 站 0-B：`content/webBindBridge.js`
 

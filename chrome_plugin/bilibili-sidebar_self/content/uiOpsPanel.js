@@ -365,7 +365,7 @@
         isAdmin
           ? `
       <div class="adskip-admin-container">
-        <button id="adskip-admin" class="adskip-admin-btn">${IconManager.render("settings", "sm indew-icon-inline")}管理员设置</button>
+        <button id="adskip-admin" class="indew-btn indew-btn--secondary indew-btn--sm indew-btn--block adskip-admin-btn">${IconManager.render("settings", "sm indew-icon-inline")}诊断与管理</button>
       </div>
       `
           : ""

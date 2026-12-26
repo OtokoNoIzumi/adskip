@@ -48,7 +48,7 @@
         "content/uiDockStatus.js",
         "content/ui.js",
         "content/uiOpsPanel.js",
-        "content/adminPanel.js",
+        "modules/admin-panel/adminPanel.js",
         "content/adDetection.js",
         "content/core.js"
       ],
@@ -57,7 +57,7 @@
         "styles/icons.css",
         "styles/dock-layout.css",
         "styles/ops-drawer.css",
-        "styles/admin-panel.css",
+        "modules/admin-panel/admin-panel.css",
         "styles/notes-stream.css",
         "styles/theme-stationery.css",
         "styles/adDetection.css",

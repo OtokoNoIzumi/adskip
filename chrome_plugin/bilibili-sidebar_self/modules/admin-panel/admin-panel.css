@@ -1,0 +1,642 @@
+/* ==========================================================================
+ * 未晞手书 · 诊断与管理面板（SSOT 令牌版）
+ * 职责：对应 modules/admin-panel/adminPanel.js 的弹窗骨架、标签页与调试卡片样式
+ * 约束：色值、间距、圆角、投影与层级统一消费 styles/tokens.css 令牌；按钮皮肤统一复用 .indew-btn，禁止重复手写
+ * ========================================================================== */
+
+/* 抽屉内「诊断与管理」入口容器 */
+.adskip-admin-container {
+  margin-top: var(--indew-space-3);
+  padding-top: var(--indew-space-3);
+  border-top: 1px dashed var(--indew-border-strong);
+}
+
+/* 弹窗轻遮罩 */
+.indew-admin-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--indew-z-admin);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--indew-space-4);
+  background: color-mix(in srgb, var(--indew-text-main) 34%, transparent);
+}
+
+/* 弹窗本体（手账纸纹底） */
+.indew-admin-panel {
+  width: min(680px, 94vw);
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--indew-bg-paper);
+  background-image: var(--indew-layer-paper);
+  background-repeat: repeat;
+  background-size: 320px auto;
+  border: 1px solid var(--indew-border-strong);
+  border-radius: var(--indew-radius-lg);
+  color: var(--indew-text-main);
+  box-shadow: var(--indew-shadow-soft);
+  font-family: var(--indew-font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.indew-admin-panel *,
+.indew-admin-panel *::before,
+.indew-admin-panel *::after {
+  box-sizing: border-box;
+}
+
+/* 顶栏 */
+.indew-admin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--indew-space-3);
+  padding: var(--indew-space-3) var(--indew-space-4);
+  border-bottom: 1px dashed var(--indew-border-strong);
+  flex-shrink: 0;
+}
+
+.indew-admin-title {
+  margin: 0;
+  font-family: var(--indew-font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--indew-text-heading);
+  letter-spacing: 0.02em;
+}
+
+/* 统一反馈提示条 */
+.indew-admin-toast {
+  margin: var(--indew-space-2) var(--indew-space-4) 0;
+  padding: var(--indew-space-2) var(--indew-space-3);
+  border-radius: var(--indew-radius-md);
+  border: 1px solid var(--indew-info-border);
+  background-color: var(--indew-info-bg);
+  color: var(--indew-info);
+  font-size: 12px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.indew-admin-toast[hidden] {
+  display: none;
+}
+
+.indew-admin-toast--success {
+  border-color: var(--indew-success-border);
+  background-color: var(--indew-success-bg);
+  color: var(--indew-success);
+}
+
+.indew-admin-toast--warning {
+  border-color: var(--indew-warning-border);
+  background-color: var(--indew-warning-bg);
+  color: var(--indew-warning);
+}
+
+.indew-admin-toast--danger {
+  border-color: var(--indew-danger-border);
+  background-color: var(--indew-danger-bg);
+  color: var(--indew-danger);
+}
+
+/* 面板内原位二次确认条（替代系统 confirm 弹窗） */
+.indew-admin-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--indew-space-2);
+  margin: var(--indew-space-2) var(--indew-space-4) 0;
+  padding: var(--indew-space-2) var(--indew-space-3);
+  border-radius: var(--indew-radius-md);
+  border: 1px solid var(--indew-warning-border);
+  background-color: var(--indew-warning-bg);
+  color: var(--indew-warning);
+  font-size: 12px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.indew-admin-confirm[hidden] {
+  display: none;
+}
+
+.indew-admin-confirm-text {
+  flex: 1;
+  min-width: 180px;
+  line-height: 1.4;
+}
+
+.indew-admin-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--indew-space-2);
+  flex-shrink: 0;
+}
+
+/* 标签页栏 */
+.indew-admin-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: var(--indew-space-1);
+  padding: var(--indew-space-2) var(--indew-space-4) 0;
+  border-bottom: 1px dashed var(--indew-border-strong);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.indew-admin-tab {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--indew-radius-md) var(--indew-radius-md) 0 0;
+  padding: var(--indew-space-2) var(--indew-space-3);
+  font-family: var(--indew-font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--indew-text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color var(--indew-dur-fast) ease,
+    background-color var(--indew-dur-fast) ease,
+    border-color var(--indew-dur-fast) ease;
+}
+
+.indew-admin-tab:hover {
+  color: var(--indew-brand-ink);
+  background-color: var(--indew-bg-tint);
+}
+
+.indew-admin-tab.is-active {
+  color: var(--indew-brand-ink);
+  background-color: var(--indew-bg-tint);
+  border-bottom-color: var(--indew-brand-plum);
+}
+
+/* 内容滚动区 */
+.indew-admin-body {
+  flex: 1;
+  min-height: 220px;
+  overflow-y: auto;
+  padding: var(--indew-space-3) var(--indew-space-4);
+}
+
+.indew-admin-body::-webkit-scrollbar,
+.indew-admin-subtitle-list::-webkit-scrollbar,
+.indew-admin-pre::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.indew-admin-body::-webkit-scrollbar-track,
+.indew-admin-subtitle-list::-webkit-scrollbar-track,
+.indew-admin-pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.indew-admin-body::-webkit-scrollbar-thumb,
+.indew-admin-subtitle-list::-webkit-scrollbar-thumb,
+.indew-admin-pre::-webkit-scrollbar-thumb {
+  background: var(--indew-border-strong);
+  border-radius: var(--indew-radius-pill);
+}
+
+.indew-admin-tab-panel {
+  display: none;
+}
+
+.indew-admin-tab-panel.is-active {
+  display: flex;
+  flex-direction: column;
+  gap: var(--indew-space-3);
+}
+
+/* 顶部快捷操作栏 */
+.indew-admin-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--indew-space-2);
+  flex-wrap: wrap;
+}
+
+.indew-admin-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--indew-space-2);
+  flex-wrap: wrap;
+}
+
+.indew-admin-count {
+  font-size: 12px;
+  color: var(--indew-text-meta);
+}
+
+/* 通用手账虚线卡片 */
+.indew-admin-card {
+  background-color: var(--indew-surface-bg);
+  border: 1px dashed var(--indew-border-strong);
+  border-radius: var(--indew-radius-md);
+  padding: var(--indew-space-3);
+}
+
+.indew-admin-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--indew-space-2);
+  margin: 0 0 var(--indew-space-2);
+  padding-bottom: var(--indew-space-1);
+  border-bottom: 1px dashed var(--indew-border);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--indew-brand-ink);
+}
+
+/* 键值行 */
+.indew-admin-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--indew-space-2);
+}
+
+.indew-admin-kv-row {
+  display: flex;
+  align-items: center;
+  gap: var(--indew-space-2);
+  font-size: 12.5px;
+  flex-wrap: wrap;
+}
+
+.indew-admin-kv-label {
+  min-width: 84px;
+  font-weight: 600;
+  color: var(--indew-text-heading);
+  flex-shrink: 0;
+}
+
+.indew-admin-kv-val {
+  color: var(--indew-text-main);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.indew-admin-kv-val.is-success {
+  color: var(--indew-success);
+  font-weight: 600;
+}
+
+.indew-admin-kv-val.is-warning {
+  color: var(--indew-warning);
+  font-weight: 600;
+}
+
+.indew-admin-kv-val.is-danger {
+  color: var(--indew-danger);
+  font-weight: 600;
+}
+
+.indew-admin-kv-val.is-brand {
+  color: var(--indew-brand-ink);
+  font-weight: 600;
+}
+
+.indew-admin-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--indew-radius-pill);
+  object-fit: cover;
+  border: 1px solid var(--indew-border);
+  display: block;
+}
+
+/* 说明提示块与错误块 */
+.indew-admin-note {
+  margin-top: var(--indew-space-2);
+  padding: var(--indew-space-2) var(--indew-space-3);
+  border-radius: var(--indew-radius-sm);
+  border-left: 3px solid var(--indew-border-strong);
+  background-color: var(--indew-bg-outer);
+  color: var(--indew-text-heading);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.indew-admin-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--indew-space-2);
+  padding: var(--indew-space-3);
+  border-radius: var(--indew-radius-md);
+  border: 1px solid var(--indew-danger-border);
+  background-color: var(--indew-danger-bg);
+  color: var(--indew-danger);
+  font-size: 12.5px;
+}
+
+/* 类型小徽标 */
+.indew-admin-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--indew-radius-sm);
+  border: 1px solid var(--indew-border);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.indew-admin-tag--ad {
+  background-color: var(--indew-bg-tint);
+  border-color: var(--indew-brand-plum);
+  color: var(--indew-brand-ink);
+}
+
+.indew-admin-tag--note {
+  background-color: var(--indew-info-bg);
+  border-color: var(--indew-info-border);
+  color: var(--indew-info);
+}
+
+.indew-admin-tag--both {
+  background-color: var(--indew-success-bg);
+  border-color: var(--indew-success-border);
+  color: var(--indew-success);
+}
+
+.indew-admin-tag--muted {
+  background-color: var(--indew-bg-outer);
+  border-color: var(--indew-border-strong);
+  color: var(--indew-text-muted);
+}
+
+/* 字幕预览区 */
+.indew-admin-subtitle-head {
+  margin-top: var(--indew-space-2);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--indew-text-heading);
+}
+
+.indew-admin-subtitle-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--indew-space-1);
+  max-height: 180px;
+  overflow-y: auto;
+  margin-top: var(--indew-space-1);
+  padding: var(--indew-space-2);
+  border: 1px solid var(--indew-border);
+  border-radius: var(--indew-radius-sm);
+  background-color: var(--indew-bg-tint);
+}
+
+.indew-admin-subtitle-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--indew-space-2);
+  padding: var(--indew-space-1) var(--indew-space-2);
+  border-radius: var(--indew-radius-sm);
+  background-color: var(--indew-surface-bg);
+  font-size: 12px;
+}
+
+.indew-admin-subtitle-time {
+  min-width: 48px;
+  flex-shrink: 0;
+  color: var(--indew-text-meta);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+
+.indew-admin-subtitle-text {
+  flex: 1;
+  color: var(--indew-text-main);
+  word-break: break-word;
+}
+
+/* 折叠 JSON 详情区 */
+.indew-admin-details {
+  margin-top: var(--indew-space-2);
+  border-top: 1px dashed var(--indew-border);
+  padding-top: var(--indew-space-2);
+}
+
+.indew-admin-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--indew-space-2);
+  padding: var(--indew-space-1) var(--indew-space-2);
+  border-radius: var(--indew-radius-sm);
+  background-color: var(--indew-bg-outer);
+  color: var(--indew-text-heading);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.indew-admin-summary::-webkit-details-marker {
+  display: none;
+}
+
+.indew-admin-summary-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.indew-admin-pre-subtitle {
+  margin: var(--indew-space-2) 0 var(--indew-space-1);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--indew-text-heading);
+}
+
+.indew-admin-pre {
+  margin: var(--indew-space-2) 0 0;
+  padding: var(--indew-space-2) var(--indew-space-3);
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--indew-border);
+  border-radius: var(--indew-radius-sm);
+  background-color: var(--indew-bg-outer);
+  color: var(--indew-text-main);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 开关行 */
+.indew-admin-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--indew-space-2);
+  font-size: 13px;
+  color: var(--indew-text-main);
+  cursor: pointer;
+}
+
+.indew-admin-toggle input[type="checkbox"] {
+  accent-color: var(--indew-brand-plum);
+  cursor: pointer;
+}
+
+/* 本地视频数据列表 */
+.indew-admin-record-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--indew-space-2);
+}
+
+.indew-admin-record-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--indew-space-1);
+  padding: var(--indew-space-3) var(--indew-space-3) var(--indew-space-2);
+  border: 1px dashed var(--indew-border-strong);
+  border-radius: var(--indew-radius-md);
+  background-color: var(--indew-surface-bg);
+}
+
+.indew-admin-record-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--indew-space-2);
+}
+
+.indew-admin-record-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--indew-text-heading);
+  word-break: break-word;
+}
+
+.indew-admin-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--indew-space-2) var(--indew-space-3);
+  font-size: 11.5px;
+  color: var(--indew-text-muted);
+}
+
+.indew-admin-record-detail {
+  font-size: 12px;
+  color: var(--indew-text-main);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.indew-admin-record-detail--muted {
+  color: var(--indew-text-muted);
+}
+
+.indew-admin-record-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--indew-space-2);
+  margin-top: var(--indew-space-2);
+  padding-top: var(--indew-space-2);
+  border-top: 1px dashed var(--indew-border);
+  flex-wrap: wrap;
+}
+
+.indew-admin-row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--indew-space-2);
+  flex-shrink: 0;
+}
+
+/* 白名单列表 */
+.indew-admin-whitelist-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--indew-space-2);
+}
+
+.indew-admin-whitelist-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--indew-space-3);
+  padding: var(--indew-space-2) var(--indew-space-3);
+  border: 1px dashed var(--indew-border-strong);
+  border-radius: var(--indew-radius-md);
+  background-color: var(--indew-surface-bg);
+}
+
+.indew-admin-whitelist-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.indew-admin-link {
+  color: var(--indew-brand-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.indew-admin-link:hover {
+  text-decoration: underline;
+}
+
+.indew-admin-subtext {
+  font-size: 11.5px;
+  color: var(--indew-text-muted);
+}
+
+/* 空态与加载态 */
+.indew-admin-empty {
+  padding: var(--indew-space-4);
+  text-align: center;
+  color: var(--indew-text-muted);
+  font-size: 12.5px;
+  border: 1px dashed var(--indew-border);
+  border-radius: var(--indew-radius-md);
+  background-color: var(--indew-surface-bg);
+}
+
+/* 底栏 */
+.indew-admin-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--indew-space-2);
+  padding: var(--indew-space-3) var(--indew-space-4);
+  border-top: 1px dashed var(--indew-border-strong);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.indew-admin-footer-group {
+  display: flex;
+  align-items: center;
+  gap: var(--indew-space-2);
+  flex-wrap: wrap;
+}
