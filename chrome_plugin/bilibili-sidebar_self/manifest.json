@@ -37,6 +37,8 @@
         "shared/utils.js",
         "shared/icons.js",
         "shared/storage.js",
+        "modules/card-marker/cardMarkerEngine.js",
+        "modules/card-marker/headerPopoverAdapter.js",
         "shared/accountClient.js",
         "shared/stateMachine.js",
         "services/serviceIndex.js",
@@ -58,7 +60,8 @@
         "styles/admin-panel.css",
         "styles/notes-stream.css",
         "styles/theme-stationery.css",
-        "styles/adDetection.css"
+        "styles/adDetection.css",
+        "modules/card-marker/card-marker.css"
       ],
       "run_at": "document_end"
     },
@@ -69,7 +72,8 @@
         "shared/icons.js",
         "shared/storage.js",
         "modules/card-marker/cardMarkerEngine.js",
-        "modules/card-marker/searchAdapter.js"
+        "modules/card-marker/searchAdapter.js",
+        "modules/card-marker/headerPopoverAdapter.js"
       ],
       "css": [
         "styles/tokens.css",
@@ -90,7 +94,8 @@
         "shared/icons.js",
         "shared/storage.js",
         "modules/card-marker/cardMarkerEngine.js",
-        "modules/card-marker/homeAdapter.js"
+        "modules/card-marker/homeAdapter.js",
+        "modules/card-marker/headerPopoverAdapter.js"
       ],
       "css": [
         "styles/tokens.css",
@@ -106,7 +111,8 @@
         "shared/icons.js",
         "shared/storage.js",
         "modules/card-marker/cardMarkerEngine.js",
-        "modules/card-marker/spaceAdapter.js"
+        "modules/card-marker/spaceAdapter.js",
+        "modules/card-marker/headerPopoverAdapter.js"
       ],
       "css": [
         "styles/tokens.css",

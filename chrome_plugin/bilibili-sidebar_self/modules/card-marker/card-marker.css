@@ -30,6 +30,25 @@
   opacity: 1;
 }
 
+/* 紧凑行模式淡化（无独立包装层时，仅淡化除角标外的子元素） */
+.indew-card-host--compact.is-ad > :not(.indew-card-badge) {
+  opacity: 0.16;
+  transition: opacity var(--indew-dur-base) ease;
+}
+
+.indew-card-host--compact.is-ad:hover > :not(.indew-card-badge) {
+  opacity: 0.42;
+}
+
+.indew-card-host--compact.is-read > :not(.indew-card-badge) {
+  opacity: 0.48;
+  transition: opacity var(--indew-dur-base) ease;
+}
+
+.indew-card-host--compact.is-read:hover > :not(.indew-card-badge) {
+  opacity: 1;
+}
+
 /* 统一手账纸签 / 印章基座（广告 > 已读 > 无字幕） */
 .indew-card-badge {
   position: absolute;
@@ -49,6 +68,56 @@
   box-shadow: var(--indew-shadow-soft);
   pointer-events: none;
   user-select: none;
+}
+
+/* 紧凑小纸签（顶栏下拉动态 / 收藏横条） */
+.indew-card-badge--compact {
+  padding: 1px 6px;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+/* 顶栏收藏（padding: 10px 10px 10px 20px）：落进左侧封面左上角内侧 */
+.indew-card-host[data-indew-adapter="header-fav"] > .indew-card-badge--compact {
+  top: calc(10px + var(--indew-space-1));
+  left: calc(20px + var(--indew-space-1));
+  right: auto;
+}
+
+/* 顶栏动态（padding: 12px 20px，右侧小封面固定高 46px 且垂直居中）：旧浏览器回退定位 */
+.indew-card-host[data-indew-adapter="header-dynamic"] > .indew-card-badge--compact {
+  top: 50%;
+  left: auto;
+  right: 22px;
+  transform: translateY(-21px);
+}
+
+/* 原生 CSS Anchor Positioning（Chrome 131+）：直接锚定封面图片边缘，零像素硬算 */
+@supports (anchor-name: --indew-card-media) and (anchor-scope: --indew-card-media) {
+  .indew-card-host[data-indew-adapter="header-dynamic"],
+  .indew-card-host[data-indew-adapter="header-fav"] {
+    anchor-scope: --indew-card-media;
+  }
+
+  .indew-card-host[data-indew-adapter="header-dynamic"] .header-dynamic__box--right .cover,
+  .indew-card-host[data-indew-adapter="header-fav"] picture {
+    anchor-name: --indew-card-media;
+  }
+
+  .indew-card-host[data-indew-adapter="header-dynamic"] > .indew-card-badge--compact {
+    position-anchor: --indew-card-media;
+    top: calc(anchor(top) + var(--indew-space-1));
+    right: calc(anchor(right) + var(--indew-space-1));
+    left: auto;
+    transform: none;
+  }
+
+  .indew-card-host[data-indew-adapter="header-fav"] > .indew-card-badge--compact {
+    position-anchor: --indew-card-media;
+    top: calc(anchor(top) + var(--indew-space-1));
+    left: calc(anchor(left) + var(--indew-space-1));
+    right: auto;
+  }
 }
 
 /* 广告：朱砂浅印章风 */
@@ -73,7 +142,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .indew-card-fade {
+  .indew-card-fade,
+  .indew-card-host--compact.is-ad > :not(.indew-card-badge),
+  .indew-card-host--compact.is-read > :not(.indew-card-badge) {
     transition: none;
   }
 }

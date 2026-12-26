@@ -1,7 +1,8 @@
 /**
  * cardMarkerEngine.js - 通用视频卡片标记引擎（业务能力层）
- * 职责：与具体页面 DOM 解耦，提供页面适配器注册、三级角标仲裁（广告 > 已读 > 无字幕）、
- *       4 并发字幕预检队列、防竞态内存+防抖持久化缓存及单一 MutationObserver 监听。
+ * 职责：与具体页面 DOM 解耦，提供同页多适配器注册、三级角标仲裁（广告 > 已读 > 无字幕）、
+ *       空闲帧时间片分批调度、IntersectionObserver 视口懒预检、降并发礼让队列、
+ *       防竞态内存+防抖持久化缓存及单一 MutationObserver 监听。
  * 对外唯一入口：window.adskipCardMarker
  * 依赖顺序（由 manifest.json 保证）：shared/storage.js -> cardMarkerEngine.js -> *Adapter.js
  */
@@ -11,7 +12,9 @@
   const CACHE_KEY = "adskip_search_subtitle_cache";
   const CACHE_TTL_MS = 60 * 60 * 1000;
   const CACHE_FLUSH_DEBOUNCE_MS = 300;
-  const MAX_CONCURRENT = 4;
+  const MAX_CONCURRENT = 2;
+  const QUEUE_INITIAL_DELAY_MS = 250;
+  const IDLE_FRAME_BUDGET_MS = 8;
   const HOVER_DELAY_MS = 700;
   const INSIGHT_SEGMENT = "insight_";
 
@@ -24,34 +27,46 @@
 
   const BADGE_CLASS = {
     BASE: "indew-card-badge",
+    COMPACT: "indew-card-badge--compact",
     AD: "indew-card-badge--ad",
     READ: "indew-card-badge--read",
     NO_SUBTITLE: "indew-card-badge--no-subtitle",
   };
 
   const adapters = [];
-  let activeAdapter = null;
+  let activeAdapters = [];
   let observer = null;
+  let cardIntersectionObserver = null;
   let hoverBound = false;
   let storageListenerBound = false;
   let isMounted = false;
+  let mountReady = false;
 
   // 运行时开关与状态
   let autoPrecheckEnabled = false;
   let readMarkEnabled = true;
   let readVideoIds = new Set();
 
+  // 分帧批处理状态
+  const pendingMutationNodes = new Set();
+  const pendingCards = new Map(); // HTMLElement -> adapter
+  let mutationDrainScheduled = false;
+  let cardsDrainScheduled = false;
+  const observedCardsForSubtitle = new WeakMap(); // HTMLElement -> { bv, adapter }
+
   // 内存字幕缓存（bv -> { hasSubtitle: boolean, timestamp: number }）
   const subtitleCache = new Map();
   let cacheLoaded = false;
   let cacheFlushTimer = null;
 
-  // 并发调度器状态
+  // 并发调度器状态（低并发 + 首次礼让主站请求）
   let runningCount = 0;
+  let queueStartTimer = null;
   const queue = [];
   const enqueuedBVs = new Set();
   const runningBVs = new Set();
   const processedHoverBVs = new Set();
+  // bv -> Map<HTMLElement, adapter>
   const bvToCards = new Map();
 
   function getStorage() {
@@ -64,6 +79,27 @@
 
   function getInsightPrefix() {
     return `${getVideoPrefix()}${INSIGHT_SEGMENT}`;
+  }
+
+  function scheduleNextFrame(fn) {
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(() => fn());
+    } else {
+      setTimeout(fn, 16);
+    }
+  }
+
+  function getCombinedCardSelector() {
+    return activeAdapters.map((a) => a.cardSelector).join(", ");
+  }
+
+  function matchAdapterForCard(card) {
+    for (const adapter of activeAdapters) {
+      if (card.matches(adapter.cardSelector)) {
+        return adapter;
+      }
+    }
+    return null;
   }
 
   function extractBvidFromHref(href) {
@@ -117,18 +153,37 @@
     } else {
       adapters.push(adapter);
     }
+
+    if (isMounted && adapter.matches(window.location)) {
+      const activeIdx = activeAdapters.findIndex(
+        (item) => item.name === adapter.name,
+      );
+      if (activeIdx >= 0) {
+        activeAdapters[activeIdx] = adapter;
+      } else {
+        activeAdapters.push(adapter);
+      }
+      if (mountReady) {
+        enqueueExistingCards(adapter);
+      }
+    }
+
     return true;
   }
 
-  function resolveAdapter(loc = window.location) {
-    return adapters.find((adapter) => Boolean(adapter.matches(loc))) || null;
+  function resolveAdapters(loc = window.location) {
+    return adapters.filter((adapter) => Boolean(adapter.matches(loc)));
   }
 
   function getActiveAdapter() {
-    return activeAdapter;
+    return activeAdapters[0] || null;
   }
 
-  // region 字幕缓存（内存 Map + 防抖落盘，消除 4 并发读写覆写竞态）
+  function getActiveAdapters() {
+    return [...activeAdapters];
+  }
+
+  // region 字幕缓存（内存 Map + 防抖落盘，消除并发读写覆写竞态）
   function scheduleCacheFlush() {
     if (cacheFlushTimer !== null) {
       clearTimeout(cacheFlushTimer);
@@ -225,9 +280,41 @@
   // endregion
 
   // region 角标渲染与三级优先级（广告 > 已读 > 无字幕）
+  function markCardHost(card, adapter) {
+    card.classList.add("indew-card-host");
+    card.dataset.indewAdapter = adapter.name;
+    if (adapter.compact) {
+      card.classList.add("indew-card-host--compact");
+    }
+  }
+
+  function createBadgeElement(variantClass, text, title, adapter) {
+    const badge = document.createElement("div");
+    badge.className = adapter.compact
+      ? `${BADGE_CLASS.BASE} ${BADGE_CLASS.COMPACT} ${variantClass}`
+      : `${BADGE_CLASS.BASE} ${variantClass}`;
+    badge.textContent = text;
+    if (title) {
+      badge.title = title;
+    }
+    return badge;
+  }
+
   function removeBadge(card, badgeClass) {
     const el = card.querySelector(`.${badgeClass}`);
     if (el) el.remove();
+  }
+
+  function applyFadeState(card, adapter, stateClass) {
+    const fade = adapter.findFadeContainer(card);
+    if (fade) {
+      fade.classList.remove("is-read", "is-ad");
+      fade.classList.add("indew-card-fade", stateClass);
+      card.classList.remove("is-read", "is-ad");
+    } else {
+      card.classList.remove("is-read", "is-ad");
+      card.classList.add(stateClass);
+    }
   }
 
   function applyAdMark(card, adapter) {
@@ -236,17 +323,10 @@
     removeBadge(card, BADGE_CLASS.READ);
     removeBadge(card, BADGE_CLASS.NO_SUBTITLE);
 
-    card.classList.add("indew-card-host");
-    const fade = adapter.findFadeContainer(card);
-    if (fade) {
-      fade.classList.remove("is-read");
-      fade.classList.add("indew-card-fade", "is-ad");
-    }
+    markCardHost(card, adapter);
+    applyFadeState(card, adapter, "is-ad");
 
-    const badge = document.createElement("div");
-    badge.className = `${BADGE_CLASS.BASE} ${BADGE_CLASS.AD}`;
-    badge.textContent = "广告";
-    card.appendChild(badge);
+    card.appendChild(createBadgeElement(BADGE_CLASS.AD, "广告", "", adapter));
   }
 
   function applyReadMark(card, adapter) {
@@ -256,34 +336,46 @@
 
     removeBadge(card, BADGE_CLASS.NO_SUBTITLE);
 
-    card.classList.add("indew-card-host");
-    const fade = adapter.findFadeContainer(card);
-    if (fade && !fade.classList.contains("is-ad")) {
-      fade.classList.add("indew-card-fade", "is-read");
+    markCardHost(card, adapter);
+    if (!card.classList.contains("is-ad")) {
+      const fade = adapter.findFadeContainer(card);
+      if (fade) {
+        if (!fade.classList.contains("is-ad")) {
+          fade.classList.add("indew-card-fade", "is-read");
+        }
+      } else {
+        card.classList.add("is-read");
+      }
     }
 
-    const badge = document.createElement("div");
-    badge.className = `${BADGE_CLASS.BASE} ${BADGE_CLASS.READ}`;
-    badge.textContent = "已读";
-    badge.title = "已观看或已生成手书记录";
-    card.appendChild(badge);
+    card.appendChild(
+      createBadgeElement(
+        BADGE_CLASS.READ,
+        "已读",
+        "已观看或已生成手书记录",
+        adapter,
+      ),
+    );
   }
 
   function clearReadMark(card, adapter) {
     removeBadge(card, BADGE_CLASS.READ);
+    card.classList.remove("is-read");
     const fade = adapter.findFadeContainer(card);
     if (fade) {
       fade.classList.remove("is-read");
     }
   }
 
-  function clearAllReadMarks(adapter) {
-    document.querySelectorAll(adapter.cardSelector).forEach((card) => {
-      clearReadMark(card, adapter);
+  function clearAllReadMarks() {
+    activeAdapters.forEach((adapter) => {
+      document.querySelectorAll(adapter.cardSelector).forEach((card) => {
+        clearReadMark(card, adapter);
+      });
     });
   }
 
-  function applyNoSubtitleMark(card) {
+  function applyNoSubtitleMark(card, adapter) {
     if (
       card.querySelector(`.${BADGE_CLASS.AD}`) ||
       card.querySelector(`.${BADGE_CLASS.READ}`) ||
@@ -292,16 +384,19 @@
       return;
     }
 
-    card.classList.add("indew-card-host");
-    const badge = document.createElement("div");
-    badge.className = `${BADGE_CLASS.BASE} ${BADGE_CLASS.NO_SUBTITLE}`;
-    badge.textContent = "无字幕";
-    badge.title = "检测到无字幕";
-    card.appendChild(badge);
+    markCardHost(card, adapter);
+    card.appendChild(
+      createBadgeElement(
+        BADGE_CLASS.NO_SUBTITLE,
+        "无字幕",
+        "检测到无字幕",
+        adapter,
+      ),
+    );
   }
   // endregion
 
-  // region 字幕预检并发调度（上限 4）
+  // region 字幕预检视口懒触发 + 降并发礼让队列
   async function fetchSubtitleStatus(bv) {
     try {
       const viewResp = await fetch(
@@ -337,22 +432,22 @@
     }
   }
 
-  function bindCardForBv(bv, card) {
+  function bindCardForBv(bv, card, adapter) {
     if (!card) return;
     if (!bvToCards.has(bv)) {
-      bvToCards.set(bv, new Set());
+      bvToCards.set(bv, new Map());
     }
-    bvToCards.get(bv).add(card);
+    bvToCards.get(bv).set(card, adapter);
   }
 
   function markCardsNoSubtitle(bv) {
-    const cards = bvToCards.get(bv);
-    if (!cards) return;
-    cards.forEach((card) => {
+    const cardsMap = bvToCards.get(bv);
+    if (!cardsMap) return;
+    cardsMap.forEach((adapter, card) => {
       if (card.isConnected) {
-        applyNoSubtitleMark(card);
+        applyNoSubtitleMark(card, adapter);
       } else {
-        cards.delete(card);
+        cardsMap.delete(card);
       }
     });
   }
@@ -361,7 +456,7 @@
     return readMarkEnabled && readVideoIds.has(bv);
   }
 
-  function pumpQueue(adapter) {
+  function pumpQueue() {
     while (runningCount < MAX_CONCURRENT && queue.length > 0) {
       const bv = queue.shift();
       enqueuedBVs.delete(bv);
@@ -379,19 +474,29 @@
         if (hasSubtitle === false) {
           markCardsNoSubtitle(bv);
         }
-        pumpQueue(adapter);
+        pumpQueue();
       });
     }
   }
 
+  function scheduleQueuePump() {
+    if (runningCount >= MAX_CONCURRENT || queueStartTimer !== null) {
+      return;
+    }
+    queueStartTimer = setTimeout(() => {
+      queueStartTimer = null;
+      pumpQueue();
+    }, QUEUE_INITIAL_DELAY_MS);
+  }
+
   function scheduleSubtitleCheck(bv, card, adapter) {
     if (!bv || isSkippedAsRead(bv)) return;
-    bindCardForBv(bv, card);
+    bindCardForBv(bv, card, adapter);
 
     const cached = getCachedSubtitle(bv);
     if (cached !== null) {
       if (cached === false) {
-        applyNoSubtitleMark(card);
+        applyNoSubtitleMark(card, adapter);
       }
       return;
     }
@@ -402,13 +507,41 @@
 
     queue.push(bv);
     enqueuedBVs.add(bv);
-    pumpQueue(adapter);
+    scheduleQueuePump();
+  }
+
+  function ensureIntersectionObserver() {
+    if (cardIntersectionObserver) return cardIntersectionObserver;
+    cardIntersectionObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const card = entry.target;
+          cardIntersectionObserver.unobserve(card);
+          const meta = observedCardsForSubtitle.get(card);
+          if (!meta) continue;
+          observedCardsForSubtitle.delete(card);
+          if (!autoPrecheckEnabled || isSkippedAsRead(meta.bv)) continue;
+          scheduleSubtitleCheck(meta.bv, card, meta.adapter);
+        }
+      },
+      { rootMargin: "120px 0px" },
+    );
+    return cardIntersectionObserver;
+  }
+
+  function observeCardForSubtitle(card, bv, adapter) {
+    if (observedCardsForSubtitle.has(card)) return;
+    observedCardsForSubtitle.set(card, { bv, adapter });
+    ensureIntersectionObserver().observe(card);
   }
   // endregion
 
-  // region 单一 MutationObserver、悬停预检与存储监听
+  // region 两阶段零阻塞空闲帧管线 + 单一 MutationObserver
   function processCard(card, adapter, options = {}) {
-    if (!card || card.nodeType !== Node.ELEMENT_NODE) return;
+    if (!card || card.nodeType !== Node.ELEMENT_NODE || !card.isConnected) {
+      return;
+    }
 
     if (adapter.isAdCard(card)) {
       applyAdMark(card, adapter);
@@ -423,45 +556,136 @@
       return;
     }
 
+    const cached = getCachedSubtitle(bv);
+    if (cached !== null) {
+      if (cached === false) {
+        applyNoSubtitleMark(card, adapter);
+      }
+      return;
+    }
+
     const allowAuto =
       options.allowAutoSubtitle !== undefined
         ? Boolean(options.allowAutoSubtitle)
         : autoPrecheckEnabled;
     if (allowAuto) {
-      scheduleSubtitleCheck(bv, card, adapter);
-    } else {
-      const cached = getCachedSubtitle(bv);
-      if (cached === false) {
-        applyNoSubtitleMark(card);
-      }
+      observeCardForSubtitle(card, bv, adapter);
     }
   }
 
-  function scanExistingCards(adapter) {
-    document.querySelectorAll(adapter.cardSelector).forEach((card) => {
+  function drainPendingCards() {
+    cardsDrainScheduled = false;
+    const start = performance.now();
+    const iter = pendingCards.entries();
+
+    while (pendingCards.size > 0) {
+      const next = iter.next();
+      if (next.done) break;
+      const [card, adapter] = next.value;
+      pendingCards.delete(card);
       processCard(card, adapter);
+
+      if (performance.now() - start >= IDLE_FRAME_BUDGET_MS) {
+        break;
+      }
+    }
+
+    if (pendingCards.size > 0) {
+      scheduleCardsDrain();
+    }
+  }
+
+  function scheduleCardsDrain() {
+    if (cardsDrainScheduled) return;
+    cardsDrainScheduled = true;
+    scheduleNextFrame(drainPendingCards);
+  }
+
+  function drainPendingNodes() {
+    mutationDrainScheduled = false;
+    const combinedSelector = getCombinedCardSelector();
+    if (!combinedSelector) {
+      pendingMutationNodes.clear();
+      return;
+    }
+
+    const start = performance.now();
+    for (const node of pendingMutationNodes) {
+      pendingMutationNodes.delete(node);
+      if (!node.isConnected) continue;
+
+      if (node.matches(combinedSelector)) {
+        const adapter = matchAdapterForCard(node);
+        if (adapter && !pendingCards.has(node)) {
+          pendingCards.set(node, adapter);
+        }
+      }
+
+      const matched = node.querySelectorAll(combinedSelector);
+      for (const card of matched) {
+        if (!pendingCards.has(card)) {
+          const adapter = matchAdapterForCard(card);
+          if (adapter) {
+            pendingCards.set(card, adapter);
+          }
+        }
+      }
+
+      if (performance.now() - start >= IDLE_FRAME_BUDGET_MS) {
+        break;
+      }
+    }
+
+    if (pendingMutationNodes.size > 0) {
+      scheduleMutationDrain();
+    }
+    if (pendingCards.size > 0) {
+      drainPendingCards();
+    }
+  }
+
+  function scheduleMutationDrain() {
+    if (mutationDrainScheduled) return;
+    mutationDrainScheduled = true;
+    scheduleNextFrame(drainPendingNodes);
+  }
+
+  function enqueueExistingCards(adapter) {
+    document.querySelectorAll(adapter.cardSelector).forEach((card) => {
+      if (!pendingCards.has(card)) {
+        pendingCards.set(card, adapter);
+      }
+    });
+    if (pendingCards.size > 0) {
+      scheduleCardsDrain();
+    }
+  }
+
+  function scanAllActiveAdapters() {
+    activeAdapters.forEach((adapter) => {
+      enqueueExistingCards(adapter);
     });
   }
 
-  function startSingleObserver(adapter) {
+  function startSingleObserver() {
     if (observer) return;
     observer = new MutationObserver((mutations) => {
-      const pendingCards = new Set();
+      // 回调热路径零 querySelectorAll、零 DOM 写入，并直接忽略自身插入的角标
+      let added = false;
       for (const mutation of mutations) {
         if (mutation.type !== "childList" || !mutation.addedNodes.length) {
           continue;
         }
         for (const node of mutation.addedNodes) {
           if (node.nodeType !== Node.ELEMENT_NODE) continue;
-          if (node.matches(adapter.cardSelector)) {
-            pendingCards.add(node);
-          }
-          node.querySelectorAll(adapter.cardSelector).forEach((c) => {
-            pendingCards.add(c);
-          });
+          if (node.classList.contains(BADGE_CLASS.BASE)) continue;
+          pendingMutationNodes.add(node);
+          added = true;
         }
       }
-      pendingCards.forEach((card) => processCard(card, adapter));
+      if (added) {
+        scheduleMutationDrain();
+      }
     });
 
     observer.observe(document.body, {
@@ -470,7 +694,17 @@
     });
   }
 
-  function bindHoverPrecheckOnce(adapter) {
+  function findClosestAdapterCard(target) {
+    for (const adapter of activeAdapters) {
+      const card = target.closest(adapter.cardSelector);
+      if (card) {
+        return { card, adapter };
+      }
+    }
+    return null;
+  }
+
+  function bindHoverPrecheckOnce() {
     if (hoverBound) return;
     hoverBound = true;
 
@@ -480,8 +714,9 @@
         if (autoPrecheckEnabled) return;
         const target = event.target;
         if (!target || target.nodeType !== Node.ELEMENT_NODE) return;
-        const card = target.closest(adapter.cardSelector);
-        if (!card) return;
+        const hit = findClosestAdapterCard(target);
+        if (!hit) return;
+        const { card, adapter } = hit;
 
         if (adapter.isAdCard(card)) {
           applyAdMark(card, adapter);
@@ -501,7 +736,7 @@
         if (cached !== null) {
           processedHoverBVs.add(bv);
           if (cached === false) {
-            applyNoSubtitleMark(card);
+            applyNoSubtitleMark(card, adapter);
           }
           return;
         }
@@ -521,7 +756,7 @@
     );
   }
 
-  function bindStorageListenerOnce(adapter) {
+  function bindStorageListenerOnce() {
     if (storageListenerBound) return;
     storageListenerBound = true;
 
@@ -533,7 +768,7 @@
         const nextEnabled = changes[KEYS.SEARCH_PRECHECK].newValue === true;
         autoPrecheckEnabled = nextEnabled;
         if (nextEnabled) {
-          scanExistingCards(adapter);
+          scanAllActiveAdapters();
         }
         return;
       }
@@ -543,10 +778,10 @@
         readMarkEnabled = nextReadEnabled;
         if (!nextReadEnabled) {
           // 关闭已读标记后，移除已读角标并重扫，使原已读卡片恢复参与字幕预检
-          clearAllReadMarks(adapter);
+          clearAllReadMarks();
           processedHoverBVs.clear();
         }
-        scanExistingCards(adapter);
+        scanAllActiveAdapters();
         return;
       }
 
@@ -562,7 +797,7 @@
         );
       if (readSourceChanged) {
         loadReadVideoIds().then(() => {
-          scanExistingCards(adapter);
+          scanAllActiveAdapters();
         });
       }
     });
@@ -570,12 +805,12 @@
   // endregion
 
   async function mountForCurrentPage() {
-    if (isMounted) return activeAdapter;
-    const adapter = resolveAdapter(window.location);
-    if (!adapter) return null;
+    if (isMounted) return getActiveAdapters();
+    const matched = resolveAdapters(window.location);
+    if (!matched.length) return [];
 
     isMounted = true;
-    activeAdapter = adapter;
+    activeAdapters = matched;
 
     await Promise.all([
       loadSubtitleCacheOnce(),
@@ -583,18 +818,20 @@
       loadReadVideoIds(),
     ]);
 
-    scanExistingCards(adapter);
-    startSingleObserver(adapter);
-    bindHoverPrecheckOnce(adapter);
-    bindStorageListenerOnce(adapter);
+    mountReady = true;
+    startSingleObserver();
+    bindHoverPrecheckOnce();
+    bindStorageListenerOnce();
+    scanAllActiveAdapters();
 
-    return adapter;
+    return getActiveAdapters();
   }
 
   globalScope.adskipCardMarker = {
     registerAdapter,
     mountForCurrentPage,
     getActiveAdapter,
+    getActiveAdapters,
     extractBvidFromHref,
   };
 })(typeof window !== "undefined" ? window : globalThis);
